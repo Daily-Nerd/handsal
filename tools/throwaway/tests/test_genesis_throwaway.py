@@ -4,23 +4,21 @@ The tool holds no rule. It fills the signer's payload from the checker's own con
 decides whether a receipt counts. A test compares against the signer's published bytes or against the checker.
 """
 import ast
-import base64
 import contextlib
 import importlib
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import tomllib
-import traceback
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
@@ -31,8 +29,11 @@ sys.path.insert(0, str(TOOLS))
 
 import genesis_build  # noqa: E402,F401  (first: it pins the checker of this checkout)
 import genesis_throwaway  # noqa: E402
-from handsal_check import (commands, emit, encoding, genesis, genesis_check, genesis_sigs, ijson, jws,  # noqa: E402
+from handsal_check import (commands, emit, encoding, genesis, genesis_check, genesis_sigs, ijson,  # noqa: E402
                            pinfile, profiles, render_genesis, verifier)
+
+from . import fixture_receipts  # noqa: E402
+from .fixture_receipts import Es256Vitni  # noqa: E402
 
 VECTOR = ROOT / "conformance" / "vectors" / "jcs.emit-genesis-sign-original.json"
 PYPROJECT = TOOLS / "throwaway" / "pyproject.toml"
@@ -58,7 +59,7 @@ class Payload(unittest.TestCase):
     def test_emit_payload_equals_the_signer_vector_anchor(self):   # S3.18
         vector = json.loads(VECTOR.read_text(encoding="utf-8"))
         sign_in = {key: vector["input"][key] for key in ("attachments", "draft")}
-        raw = genesis_throwaway.emit_payload(sign_in, vector["input"]["fixed"])
+        raw = fixture_receipts.emit_payload(sign_in, vector["input"]["fixed"])
         self.assertEqual(raw, bytes.fromhex(json.loads(vector["anchor"])["payload_hex"]))
 
     def test_a_change_document_has_no_payload(self):   # R3.11: originals only
@@ -66,7 +67,7 @@ class Payload(unittest.TestCase):
         sign_in = {key: vector["input"][key] for key in ("attachments", "draft")}
         sign_in["attachments"]["document"]["prev"] = "uEiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         with self.assertRaises(ValueError):
-            genesis_throwaway.emit_payload(sign_in, vector["input"]["fixed"])
+            fixture_receipts.emit_payload(sign_in, vector["input"]["fixed"])
 
 
 class HighS:
@@ -100,12 +101,12 @@ class Signing(unittest.TestCase):
     TS = "2026-11-18T10:00:00Z"
 
     def forced(self):
-        return genesis_throwaway.SoftwareKey(HighS(ec.generate_private_key(ec.SECP256R1())),
+        return fixture_receipts.SoftwareKey(HighS(ec.generate_private_key(ec.SECP256R1())),
                                              ec.generate_private_key(ec.SECP256R1()))
 
     def test_signature_is_low_s_self_verified_and_read_gated(self):   # S3.19
         wire = profiles.load().wire
-        for name, key in (("random", genesis_throwaway.SoftwareKey.generate()), ("forced high S", self.forced())):
+        for name, key in (("random", fixture_receipts.SoftwareKey.generate()), ("forced high S", self.forced())):
             with self.subTest(key=name):
                 message = b"the bytes to sign"
                 raw = key.sign(message)
@@ -118,7 +119,7 @@ class Signing(unittest.TestCase):
                 r, s = int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")
                 numbers.public_key().verify(encode_dss_signature(r, s), message, ec.ECDSA(hashes.SHA256()))
                 doc, sign_in = org_with(key)
-                made = genesis_throwaway.receipt(key, sign_in, "alice", self.TS, self.NONCE, wire)
+                made = fixture_receipts.receipt(key, sign_in, "alice", self.TS, self.NONCE, wire)
                 doc_hash = genesis.doc_hash(doc)
                 act = genesis_sigs.read(made["jws"], doc, doc_hash, doc_hash, wire)
                 self.assertIsNotNone(act)
@@ -130,20 +131,20 @@ class Signing(unittest.TestCase):
         self.assertGreater(s, ORDER // 2)
 
     def test_a_wrong_group_order_fails_loudly(self):   # the constant is checked at runtime, never trusted
-        with mock.patch.object(genesis_throwaway, "_N", ORDER - 2):
+        with mock.patch.object(fixture_receipts, "_N", ORDER - 2):
             with self.assertRaises(RuntimeError):
                 self.forced().sign(b"the bytes to sign")
 
     def test_a_receipt_the_checker_refuses_is_a_runtime_error(self):   # S3.19
-        key = genesis_throwaway.SoftwareKey.generate()
+        key = fixture_receipts.SoftwareKey.generate()
         _, sign_in = org_with(key)
         with self.assertRaises(RuntimeError):
-            genesis_throwaway.receipt(key, sign_in, "alice", "yesterday", self.NONCE, profiles.load().wire)
+            fixture_receipts.receipt(key, sign_in, "alice", "yesterday", self.NONCE, profiles.load().wire)
 
     def test_the_header_is_the_one_exact_form_and_the_id_is_the_payload_hash(self):   # R3.11
-        key = genesis_throwaway.SoftwareKey.generate()
+        key = fixture_receipts.SoftwareKey.generate()
         _, sign_in = org_with(key)
-        made = genesis_throwaway.receipt(key, sign_in, "alice", self.TS, self.NONCE, profiles.load().wire)
+        made = fixture_receipts.receipt(key, sign_in, "alice", self.TS, self.NONCE, profiles.load().wire)
         header, payload, _ = (encoding.b64u_decode(part) for part in made["jws"].split("."))
         self.assertEqual(header, b'{"alg":"ES256","kid":"%s"}' % key.pubkey()["kid"].encode("ascii"))
         self.assertEqual(made["receipt_id"], encoding.hashstr(payload))
@@ -151,14 +152,14 @@ class Signing(unittest.TestCase):
 
     def test_the_public_key_is_the_checker_shape(self):   # R3.3
         from handsal_check import devicekey
-        pub = genesis_throwaway.SoftwareKey.generate().pubkey()
+        pub = fixture_receipts.SoftwareKey.generate().pubkey()
         self.assertEqual(set(pub), {"agree", "class", "kid", "sign"})
         self.assertEqual(pub["class"], "apple-se-bio")
         self.assertIsNone(devicekey.defect(pub["kid"], pub["sign"], pub["agree"]))
 
     def test_the_public_key_has_the_same_shape_as_the_test_data(self):   # the data file holds the same kind of object
         keys = json.loads(PUBKEYS.read_text(encoding="utf-8"))
-        made = genesis_throwaway.SoftwareKey.generate().pubkey()
+        made = fixture_receipts.SoftwareKey.generate().pubkey()
         for name, ours in keys.items():
             with self.subTest(key=name):
                 self.assertEqual(set(made), set(ours))
@@ -169,51 +170,23 @@ class Signing(unittest.TestCase):
 
 
 class Source(unittest.TestCase):
-    def test_source_carries_root_cause_todo_for_unattested_class(self):   # S3.13
-        lines = [line.strip() for line in SOURCE.read_text(encoding="utf-8").splitlines()]
-        self.assertIn("# TODO(root-cause): class is declared, not attested (L7)", lines)
-
-    def test_source_has_no_seed_or_fixed_key_material(self):   # S3.10
+    def test_no_signing_code_remains_in_mint(self):   # S3.10
         tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+        defined = {node.name for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+        self.assertEqual(defined & {"SoftwareKey", "emit_payload", "_point", "receipt"}, set())
         names = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
         names |= {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
-        seeded = {"derive_private_key", "from_private_bytes", "from_private_numbers", "load_pem_private_key",
-                  "load_der_private_key", "seed", "randbytes"}
-        self.assertEqual(names & seeded, set())
-        self.assertIn("generate_private_key", names)
+        gone = {"_N", "DECLARED_CLASS", "generate_private_key", "ECDSA", "SECP256R1", "decode_dss_signature",
+                "encode_dss_signature", "derive_private_key", "from_private_bytes", "from_private_numbers",
+                "load_pem_private_key", "load_der_private_key", "seed", "randbytes", "is_low_s"}
+        self.assertEqual(names & gone, set())
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
                 text = node.value.decode("latin-1") if isinstance(node.value, bytes) else node.value
                 self.assertIsNone(re.search(r"[0-9a-fA-F]{64}", text), text)
 
-
-class Es256Vitni(verifier.Verifier):
-    """A test-only stand-in for vitni's verify contract: ES256 over the JWS with `cryptography`, the key and the
-    person taken from the map the checker passes, the method pinned. Like vitni it accepts a high S; the profile's
-    low-S rule is the checker's, so the tests can show that a high S is not counted."""
-
-    def __init__(self):
-        self.asked = 0
-
-    def verify(self, text, keys, method):
-        self.asked += 1
-        parsed = jws.parse(text)
-        payload = json.loads(parsed.payload)
-        if payload["method"] != method:
-            return "context_mismatch"
-        entry = keys.get(payload["performer_id"], {}).get(parsed.kid)
-        if entry is None:
-            return "unknown_key"
-        numbers = ec.EllipticCurvePublicNumbers(int.from_bytes(encoding.b64u_decode(entry["x"]), "big"),
-                                                int.from_bytes(encoding.b64u_decode(entry["y"]), "big"), ec.SECP256R1())
-        signing = text.rsplit(".", 1)[0].encode("ascii")
-        r, s = int.from_bytes(parsed.signature[:32], "big"), int.from_bytes(parsed.signature[32:], "big")
-        try:
-            numbers.public_key().verify(encode_dss_signature(r, s), signing, ec.ECDSA(hashes.SHA256()))
-        except InvalidSignature:
-            return "bad_signature"
-        return "ok"
-
+    def test_python_holds_no_class_literal(self):   # the class is the signer's word, read from `version`
+        self.assertNotIn("apple-se-bio", SOURCE.read_text(encoding="utf-8"))
 
 PEOPLE = ("alice", "bob", "carol")
 
@@ -225,7 +198,7 @@ class Org:
 
     def __init__(self):
         self.profile_set = profiles.load()
-        self.keys = {p: genesis_throwaway.SoftwareKey.generate() for p in PEOPLE}
+        self.keys = {p: fixture_receipts.SoftwareKey.generate() for p in PEOPLE}
         spec = {"name": "tmp-acme", "members": [{"id": p, "role": "maintainer"} for p in PEOPLE],
                 "devices": [{"person": p, "label": "throwaway software key " + p, "pubkey": k.pubkey()}
                             for p, k in self.keys.items()], "persons": "2", "relays": []}
@@ -237,7 +210,7 @@ class Org:
         return self.keys[person].pubkey()["kid"]
 
     def receipt(self, person, nonce=None):
-        return genesis_throwaway.receipt(self.keys[person], self.sign_in, person, "2026-11-18T10:00:00Z",
+        return fixture_receipts.receipt(self.keys[person], self.sign_in, person, "2026-11-18T10:00:00Z",
                                          nonce or self.NONCE, self.profile_set.wire)
 
     @staticmethod
@@ -448,26 +421,24 @@ class AssembleCli(unittest.TestCase):
 
 
 LABEL = "throwaway software key"
-CLOCK = "2026-11-18T10:00:00Z"
+SIGNER_VERSION = '{"class":"apple-se-bio","impl":"handsal-sign-software"}'
 
 
 class Mint(unittest.TestCase):
-    """Throwaway input over software devices. `new_key` counts every key it makes, so a refusal can be shown to
-    come before any key exists."""
+    """Throwaway input over software devices, signed by an in-process stand-in for the signer. The stand-in
+    records every call, so a refusal can be shown to come before any key exists."""
 
     def setUp(self):
-        self.made = []
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.keys = str(self.root / "keys")
+        self.out = str(self.root / "out")
+        self.signer = fixture_receipts.FakeSigner()
         self.profile_set = profiles.load()
 
-    def new_key(self):
-        key = genesis_throwaway.SoftwareKey.generate()
-        self.made.append(key)
-        return key
-
-    def mint(self, value):
-        counter = iter(range(1000))
-        return genesis_throwaway.mint(value, self.profile_set, self.new_key, lambda: CLOCK,
-                                      lambda: encoding.hashstr(b"nonce %d" % next(counter)))
+    def mint(self, value, signer=None):
+        return genesis_throwaway.mint(value, self.profile_set, signer or self.signer, self.keys, self.out)
 
     @staticmethod
     def value(name="tmp-acme", people=PEOPLE, **changes):
@@ -476,20 +447,23 @@ class Mint(unittest.TestCase):
         value.update(changes)
         return value
 
-    def refused(self, value):
+    def refused(self, value, signer=None):
         with self.assertRaises(genesis_build.Refusal) as caught:
-            self.mint(value)
+            self.mint(value, signer)
         return caught.exception
+
+    def nothing_made(self):
+        return (self.signer.keygens(), Path(self.out).exists(), Path(self.keys).exists())
 
     def test_name_without_tmp_prefix_is_refused_before_keygen(self):   # S3.1
         refusal = self.refused(self.value(name="acme"))
-        self.assertEqual((refusal.code, self.made), ("name_not_throwaway", []))
+        self.assertEqual((refusal.code, self.nothing_made()), ("name_not_throwaway", ([], False, False)))
 
     def test_software_label_without_phrase_is_refused(self):   # S3.2
         value = self.value()
         value["devices"][1]["label"] = "bob laptop"
         refusal = self.refused(value)
-        self.assertEqual((refusal.code, refusal.extra, self.made), ("label_not_throwaway", {"device": 1}, []))
+        self.assertEqual((refusal.code, refusal.extra, self.nothing_made()), ("label_not_throwaway", {"device": 1}, ([], False, False)))
         value["devices"][1]["label"] = LABEL + " bob"
         self.assertEqual(len(self.mint(value)["receipts"]), 3)
 
@@ -501,11 +475,11 @@ class Mint(unittest.TestCase):
     def test_throwaway_three_holders_validates_via_builder_core(self):   # S3.4
         out = self.mint(self.value())
         final = self.value()
-        for device, key in zip(final["devices"], self.made):
-            device["pubkey"] = key.pubkey()
+        for device, pubkey in zip(final["devices"], self.signer.made):
+            device["pubkey"] = pubkey
         core = genesis_build.compose(genesis_build.read_input(final), self.profile_set)
         self.assertEqual(out["draft_bytes"], core["draft_bytes"])
-        kids = sorted(key.pubkey()["kid"] for key in self.made)
+        kids = sorted(pubkey["kid"] for pubkey in self.signer.made)
         self.assertEqual((out["result"]["signed"], out["result"]["unsigned"]), (kids, []))
         self.assertEqual(sorted(out["receipts"]), kids)
 
@@ -517,12 +491,16 @@ class Mint(unittest.TestCase):
         value = self.value()
         value["devices"][2] = {"person": "carol", "label": "carol mac", "pubkey": real}
         out = self.mint(value)
-        self.assertEqual(len(self.made), 2)
+        self.assertEqual(len(self.signer.keygens()), 2)
         self.assertEqual((len(out["result"]["signed"]), out["result"]["unsigned"]), (2, [real["kid"]]))
         self.assertIn(real, [{k: d[k] for k in ("agree", "class", "kid", "sign")} for d in out["document"]["devices"]])
+        self.assertEqual(sorted(out["result"]["keys"].values()), ["0", "1"])   # one key directory per software device
 
     def test_two_runs_produce_different_keys(self):   # S3.7
-        first, second = self.mint(self.value()), self.mint(self.value())
+        first = self.mint(self.value())
+        shutil.rmtree(self.out)
+        shutil.rmtree(self.keys)
+        second = self.mint(self.value())
         self.assertEqual(set(first["receipts"]) & set(second["receipts"]), set())
         self.assertNotEqual(first["result"]["draft_hash"], second["result"]["draft_hash"])
 
@@ -540,158 +518,149 @@ class Mint(unittest.TestCase):
         value = self.value()
         value["devices"][0]["extra"] = "x"
         self.assertEqual(self.refused(value).code, "malformed_input")
-        self.assertEqual(self.made, [])
+        self.assertEqual(self.nothing_made(), ([], False, False))
+
+    def test_every_refusal_before_keygen_never_reaches_the_signer_for_keys(self):
+        class Strict(fixture_receipts.FakeSigner):
+            def keygen(self, home, label, person):
+                raise AssertionError("keygen was reached")
+
+            def sign(self, home, sign_in):
+                raise AssertionError("sign was reached")
+
+        for name, value in (("name", self.value(name="acme")), ("shape", self.value(extra="x")),
+                            ("label", self.value(devices=[{"person": "alice", "label": "alice laptop"}]))):
+            with self.subTest(case=name):
+                self.assertIsInstance(self.refused(value, Strict()), genesis_build.Refusal)
+                self.assertEqual((Path(self.out).exists(), Path(self.keys).exists()), (False, False))
+
+    def test_a_signer_that_is_not_the_software_one_is_unavailable(self):   # mint never drives the Touch ID signer
+        signer = fixture_receipts.FakeSigner(impl="handsal-sign-swift")
+        refusal = self.refused(self.value(), signer)
+        self.assertEqual((refusal.code, signer.calls, Path(self.out).exists(), Path(self.keys).exists()),
+                         ("signer_unavailable", [("version",)], False, False))
+
+    def test_keys_and_dir_are_separate(self):   # extends S3.9
+        out = self.mint(self.value())
+        keys = Path(self.keys)
+        self.assertEqual(keys.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(sorted(p.name for p in keys.iterdir()), ["0", "1", "2"])
+        self.assertEqual(sorted(out["result"]["keys"].values()), ["0", "1", "2"])
+        self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()),
+                         sorted(["draft.json"] + ["receipt-%s.json" % kid for kid in out["result"]["signed"]]))
+
+    def test_a_failure_after_keygen_removes_what_the_run_made(self):   # R3.7
+        with mock.patch.object(genesis_sigs, "read", return_value=None):   # the checker refuses the signer's receipt
+            with self.assertRaises(RuntimeError):
+                self.mint(self.value())
+        self.assertEqual((len(self.signer.keygens()), Path(self.out).exists(), Path(self.keys).exists()), (3, False, False))
+        self.assertEqual(self.refused(self.value(people=("alice", "bob"))).code, "policy_unreachable")
+        self.assertEqual((Path(self.out).exists(), Path(self.keys).exists()), (False, False))
+
+    def test_an_existing_directory_is_never_removed_by_a_refused_run(self):
+        Path(self.keys).mkdir()
+        (Path(self.keys) / "keep.txt").write_text("keep")
+        self.assertEqual(self.refused(self.value()).code, "file_exists")
+        self.assertEqual(([p.name for p in Path(self.keys).iterdir()], Path(self.out).exists(), self.signer.keygens()),
+                         (["keep.txt"], False, []))
+        shutil.rmtree(self.keys)
+        Path(self.out).mkdir()
+        self.assertEqual(self.refused(self.value()).code, "file_exists")
+        self.assertEqual((Path(self.out).exists(), Path(self.keys).exists(), self.signer.keygens()), (True, False, []))
 
 
 class Cli(unittest.TestCase):
+    """`main` against a real child process: a script that answers like a signer, so the contract is the wire."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.scalars = []
-        self.keys_made = 0
+        self.log = self.root / "log"
+        self.keys = self.root / "keys"
+        self.out = self.root / "out"
 
-    def tracking_generate(self):
-        """A stand-in for `SoftwareKey.generate` that makes real keys and remembers their private scalars."""
-        self.keys_made += 1
-        sign, agree = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
-        self.scalars += [sign.private_numbers().private_value, agree.private_numbers().private_value]
-        return genesis_throwaway.SoftwareKey(sign, agree)
+    def script(self, version=SIGNER_VERSION, version_status=0, other='{"error":"identity_mismatch"}', other_status=2,
+               mode=0o755, name="signer"):
+        path = self.root / name
+        path.write_text("#!/bin/sh\necho \"$1\" >> %s\ncase \"$1\" in\n  version) printf '%%s\\n' '%s'; exit %d;;\n"
+                        "  *) printf '%%s\\n' '%s'; exit %d;;\nesac\n" % (self.log, version, version_status, other, other_status))
+        path.chmod(mode)
+        return str(path)
 
-    def mint(self, value, out="out", people=PEOPLE):
-        """Run `mint` in this process: `(status, parsed stdout, raw stdout, stderr text, directory)`."""
+    def calls(self):
+        return self.log.read_text().split() if self.log.exists() else []
+
+    def run_main(self, args, value=None):
         stdout, stderr = io.BytesIO(), io.StringIO()
-        directory = self.root / out
-        with mock.patch.object(genesis_throwaway.SoftwareKey, "generate", self.tracking_generate):
-            with contextlib.redirect_stderr(stderr):
-                status = genesis_throwaway.main(["mint", str(directory)], io.BytesIO(json.dumps(value).encode()), stdout)
-        raw = stdout.getvalue()
-        return status, ijson.loads(raw), raw, stderr.getvalue(), directory
+        raw = json.dumps(Mint.value() if value is None else value).encode()
+        with contextlib.redirect_stderr(stderr):
+            status = genesis_throwaway.main(["mint", *args], io.BytesIO(raw), stdout)
+        return status, ijson.loads(stdout.getvalue()), stderr.getvalue()
 
-    @staticmethod
-    def value(people=PEOPLE, **changes):
-        value = {"name": "tmp-acme", "members": [{"id": p, "role": "maintainer"} for p in people],
-                 "devices": [{"person": p, "label": "%s %s" % (LABEL, p)} for p in people]}
-        value.update(changes)
-        return value
+    def mint(self, signer, keys=None, out=None):
+        return self.run_main(["--signer", signer, "--keys", str(keys or self.keys), str(out or self.out)])
 
-    @staticmethod
-    def forms(scalar):
-        """Every spelling of a private scalar the scan looks for, as bytes."""
-        raw = scalar.to_bytes(32, "big")
-        return {"raw": raw, "hex": raw.hex().encode(), "HEX": raw.hex().upper().encode(),
-                "base64": base64.b64encode(raw), "base64 unpadded": base64.b64encode(raw).rstrip(b"="),
-                "base64url": base64.urlsafe_b64encode(raw), "base64url unpadded": base64.urlsafe_b64encode(raw).rstrip(b"="),
-                "decimal": str(scalar).encode()}
+    def test_keys_dir_missing_or_relative_is_refused(self):
+        signer = self.script()
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as caught:
+            genesis_throwaway.main(["mint", "--signer", signer, str(self.out)], io.BytesIO(b"{}"), io.BytesIO())
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("--keys", stderr.getvalue())
+        status, result, _ = self.run_main(["--signer", signer, "--keys", "keys", str(self.out)])
+        self.assertEqual((status, result), (2, {"error": "keys_not_absolute"}))
+        self.assertEqual((self.calls(), self.out.exists(), self.keys.exists()), ([], False, False))   # not even `version`
 
-    @classmethod
-    def views(cls, data):
-        """`data` and what every base64url-looking run inside it decodes to: a scalar inside a JWS segment is
-        aligned differently from a scalar written alone."""
-        found = [data]
-        for run in re.findall(rb"[A-Za-z0-9_-]{22,}", data):
-            try:
-                found.append(encoding.b64u_decode(run.decode("ascii")))
-            except ValueError:
-                pass
-        return found
-
-    def leaks(self, *outputs):
-        hay = [view for data in outputs for view in self.views(data)]
-        return sorted({name for scalar in self.scalars for name, needle in self.forms(scalar).items()
-                       if any(needle in view for view in hay)})
-
-    def test_the_scan_sees_every_spelling_of_a_scalar(self):   # the scan is live
-        scalar = ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value
-        self.scalars = [scalar]
-        for name, needle in self.forms(scalar).items():
-            with self.subTest(form=name):
-                self.assertIn(name, self.leaks(b"before " + needle + b" after"))
-        shifted = b"header." + encoding.b64u_encode(b"xy" + scalar.to_bytes(32, "big")).encode() + b".tail"
-        self.assertIn("raw", self.leaks(shifted))   # inside a segment, the encoded forms are aligned differently
-        self.assertEqual(self.leaks(b"nothing to see"), [])
-
-    def test_no_private_scalar_appears_in_any_output(self):   # S3.8
-        status, result, raw, stderr, directory = self.mint(self.value())
-        self.assertEqual(status, 0)
-        self.assertEqual(len(self.scalars), 6)
-        files = [p.read_bytes() for p in sorted(directory.iterdir())]
-        helped = subprocess.run([sys.executable, "-I", str(SOURCE), "--help"], capture_output=True, check=False)
-        with mock.patch.object(genesis_sigs, "read", return_value=None):   # a forced failure after the keys exist
-            with self.assertRaises(RuntimeError) as caught:
-                genesis_throwaway.mint(self.value(), profiles.load(), self.tracking_generate, lambda: CLOCK,
-                                       lambda: encoding.hashstr(b"n"))
-        failure = "".join(traceback.format_exception(caught.exception)).encode()
-        self.assertEqual(self.leaks(raw, stderr.encode(), helped.stdout, helped.stderr, failure, *files), [])
-        self.assertEqual(len(self.scalars), 12)
-
-    def test_throwaway_writes_only_the_draft_and_receipts(self):   # S3.9
-        status, result, _, _, directory = self.mint(self.value())
-        self.assertEqual(status, 0)
-        self.assertEqual(sorted(p.name for p in directory.iterdir()),
-                         sorted(["draft.json"] + ["receipt-%s.json" % kid for kid in result["signed"]]))
-        self.assertEqual([p.name for p in self.root.iterdir()], ["out"])
-        self.assertEqual(sorted(result), ["document_hash", "draft_hash", "hash12", "signed", "unsigned"])
-        draft = (directory / "draft.json").read_bytes()
-        self.assertEqual(result["draft_hash"], encoding.hashstr(draft))
-        self.assertEqual(genesis_build.read_draft(draft)["name"], "tmp-acme")
-
-    def test_a_refused_mint_leaves_no_directory(self):   # R3.7
-        status, result, _, _, directory = self.mint(self.value(people=("alice", "bob")))
-        self.assertEqual((status, result, directory.exists()), (2, {"error": "policy_unreachable"}, False))
+    def test_existing_keys_dir_is_refused(self):
+        self.keys.mkdir()
+        (self.keys / "keep.txt").write_text("keep")
+        status, result, _ = self.mint(self.script())
+        self.assertEqual((status, result["error"], self.calls()), (2, "file_exists", ["version"]))
+        self.assertEqual(([p.name for p in self.keys.iterdir()], self.out.exists()), (["keep.txt"], False))
 
     def test_throwaway_cli_refuses_existing_output_before_keygen(self):   # S3.15
-        directory = self.root / "out"
-        directory.mkdir()
-        (directory / "keep.txt").write_text("keep")
-        status, result, _, _, _ = self.mint(self.value())
-        self.assertEqual((status, result["error"], self.keys_made), (2, "file_exists", 0))
-        self.assertEqual([p.name for p in directory.iterdir()], ["keep.txt"])
+        self.out.mkdir()
+        (self.out / "keep.txt").write_text("keep")
+        status, result, _ = self.mint(self.script())
+        self.assertEqual((status, result["error"], self.calls()), (2, "file_exists", ["version"]))
+        self.assertEqual(([p.name for p in self.out.iterdir()], self.keys.exists()), (["keep.txt"], False))
 
-    def test_mint_then_assemble_complete_and_partial(self):   # S3.20
-        status, result, _, _, directory = self.mint(self.value())
-        receipts = sorted(str(p) for p in directory.glob("receipt-*.json"))
-        out = io.BytesIO()
-        vitni = Es256Vitni()
-        self.assertEqual(genesis_build.main(["assemble", str(directory / "draft.json"), *receipts,
-                                             "--out", str(self.root / "ceremony")], io.BytesIO(b""), out, vitni), 0)
-        report = ijson.loads(out.getvalue())
-        self.assertEqual((report["state"], report["missing"]), ("complete", []))
-        lineage = ijson.loads((self.root / "ceremony" / "lineage.json").read_bytes())
-        checked = commands.table(commands.Build(False, False), vitni)["genesis-check"].handler(lineage)
-        self.assertEqual((checked["valid"], checked["pin"]), (True, report["pin"]))
-        real = json.loads(PUBKEYS.read_text(encoding="utf-8"))["carol"]
-        mixed = self.value()
-        mixed["devices"][2] = {"person": "carol", "label": "carol mac", "pubkey": real}
-        status, result, _, _, directory = self.mint(mixed, out="mixed")
-        out = io.BytesIO()
-        genesis_build.main(["assemble", str(directory / "draft.json"), *sorted(str(p) for p in directory.glob("receipt-*.json"))],
-                           io.BytesIO(b""), out, vitni)
-        report = ijson.loads(out.getvalue())
-        self.assertEqual((report["state"], report["signed"], report["missing"]), ("partial", 2, [real["kid"]]))
+    def test_missing_signer_is_signer_unavailable(self):
+        wrong = '{"class":"apple-se-bio","impl":"handsal-sign-swift"}'
+        cases = {"relative path": "signer", "missing file": str(self.root / "absent"),
+                 "not executable": self.script(mode=0o644, name="plain"),
+                 "version exits nonzero": self.script(version_status=1, name="failing"),
+                 "version is not json": self.script(version="nope", name="garbled"),
+                 "another implementation": self.script(version=wrong, name="other")}
+        for name, signer in cases.items():
+            with self.subTest(case=name):
+                self.log.unlink(missing_ok=True)
+                status, result, _ = self.mint(signer)
+                self.assertEqual((status, result), (2, {"error": "signer_unavailable"}))
+                self.assertEqual((self.out.exists(), self.keys.exists(), [c for c in self.calls() if c != "version"]),
+                                 (False, False, []))
 
-    def test_subprocess_mint_then_assemble_under_isolated_mode(self):   # S3.21
-        directory = self.root / "out"
-        minted = subprocess.run([sys.executable, "-I", str(SOURCE), "mint", str(directory)],
-                                input=json.dumps(self.value()).encode(), capture_output=True, check=False)
-        self.assertEqual((minted.returncode, minted.stderr), (0, b""))
-        draft = str(directory / "draft.json")
-        receipts = sorted(str(p) for p in directory.glob("receipt-*.json"))
-        self.assertEqual(len(receipts), 3)
-        bare = subprocess.run([sys.executable, "-I", str(TOOLS / "genesis_build.py"), "assemble", draft],
-                              capture_output=True, check=False)
-        self.assertEqual((bare.returncode, ijson.loads(bare.stdout)["state"]), (0, "unsigned"))
-        try:
-            verifier.check_admin_owned(verifier.INSTALLED[sys.platform][0])
-            branch, expected = "an administrator-owned vitni is installed", (0, "complete")
-        except (KeyError, verifier.VerifierUnavailable):
-            branch, expected = "no usable vitni is installed", (2, None)
-        done = subprocess.run([sys.executable, "-I", str(TOOLS / "genesis_build.py"), "assemble", draft, *receipts],
-                              capture_output=True, check=False)
-        parsed = ijson.loads(done.stdout)
-        self.assertEqual((done.returncode, parsed.get("state")), expected, branch)
-        if expected[1] is None:
-            self.assertEqual(parsed, {"error": "verifier_unavailable"}, branch)
+    def test_a_refusal_of_the_signer_is_reported_and_leaves_nothing(self):
+        status, result, _ = self.mint(self.script())
+        self.assertEqual((status, result), (2, {"error": "signer_refused", "signer": "identity_mismatch"}))
+        self.assertEqual((self.calls(), self.out.exists(), self.keys.exists()), (["version", "keygen"], False, False))
+
+    def test_an_answer_that_is_not_the_contract_crashes_loudly_and_leaves_nothing(self):
+        signer = self.script(other="not json", other_status=0)
+        with self.assertRaises(RuntimeError):
+            self.mint(signer)
+        self.assertEqual((self.out.exists(), self.keys.exists()), (False, False))
+
+    def test_the_signer_runs_with_only_its_home_in_the_environment(self):
+        capture = self.root / "env"
+        path = self.root / "env-signer"
+        path.write_text("#!/bin/sh\ncase \"$1\" in\n  version) printf '%%s\\n' '%s';;\n  *) printf '%%s\\n%%s\\n' \"$HANDSAL_SIGN_SOFTWARE_HOME\" "
+                        "\"$LEAK_CANARY\" > %s; printf '%%s\\n' '{\"error\":\"x\"}'; exit 2;;\nesac\n" % (SIGNER_VERSION, capture))
+        path.chmod(0o755)
+        with mock.patch.dict(os.environ, {"LEAK_CANARY": "inherited"}):
+            self.mint(str(path))
+        self.assertEqual(capture.read_text().split("\n"), [str(self.keys / "0"), "", ""])
 
     def test_help_text_states_declared_class_and_never_pin(self):   # S3.12
         done = subprocess.run([sys.executable, "-I", str(SOURCE), "--help"], capture_output=True, text=True, check=False)
@@ -700,20 +669,22 @@ class Cli(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, done.stdout)
 
-    def test_help_names_the_pyproject_requirement(self):   # S3.22
-        requirement = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["dependencies"]
-        self.assertEqual(requirement, ["cryptography>=43"])
-        self.assertIn(requirement[0], genesis_throwaway.__doc__)
+    def test_help_names_the_signer_requirement(self):   # S3.22
+        done = subprocess.run([sys.executable, "-I", str(SOURCE), "mint", "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0)
+        for phrase in ("--signer", "--keys", "handsal-sign-software"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, done.stdout)
+        self.assertIn("handsal-sign-software", genesis_throwaway.__doc__)
 
-    def test_missing_cryptography_exits_nonzero_and_writes_nothing(self):   # S3.17
-        directory = self.root / "out"
-        code = ("import runpy, sys\nsys.modules['cryptography'] = None\nsys.argv = ['genesis_throwaway.py', 'mint', %r]\n"
-                "runpy.run_path(%r, run_name='__main__')" % (str(directory), str(SOURCE)))
-        done = subprocess.run([sys.executable, "-I", "-c", code], input=b"{}", capture_output=True, check=False)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn(b"No module named 'cryptography", done.stderr)   # the import error of a missing dependency
+    def test_the_tool_runs_without_cryptography_and_reaches_signer_unavailable(self):   # S3.17
+        code = ("import runpy, sys\nsys.modules['cryptography'] = None\nsys.argv = ['genesis_throwaway.py', 'mint', "
+                "'--signer', '/nonexistent/signer', '--keys', %r, %r]\nrunpy.run_path(%r, run_name='__main__')"
+                % (str(self.keys), str(self.out), str(SOURCE)))
+        done = subprocess.run([sys.executable, "-I", "-c", code], input=json.dumps(Mint.value()).encode(),
+                              capture_output=True, check=False)
+        self.assertEqual((done.returncode, ijson.loads(done.stdout), done.stderr), (2, {"error": "signer_unavailable"}, b""))
         self.assertEqual(list(self.root.iterdir()), [])
-
 
 def surface(path):
     """`(modules, uses)` of the checker in the source at `path`: the modules it imports and every `module.attr`."""
@@ -732,24 +703,35 @@ class ImportSurface(unittest.TestCase):
     """The twin of the builder suite's guard: a checker rename fails here by name, and the throwaway reads the
     checker through the modules of the builder plus the envelope, nothing else."""
 
-    def test_every_checker_name_the_throwaway_uses_exists(self):   # XC-2 twin
+    def test_every_checker_name_the_throwaway_uses_exists(self):   # twin of the builder suite's guard
         _, uses = surface(SOURCE)
         self.assertTrue(uses)
         missing = ["handsal_check.%s has no attribute %s" % (module, attr) for module, attr in sorted(uses)
                    if not hasattr(importlib.import_module("handsal_check." + module), attr)]
         self.assertEqual(missing, [])
 
-    def test_the_throwaway_reads_no_more_of_the_checker_than_the_builder_and_the_envelope(self):   # XC-2 twin
+    def test_the_throwaway_reads_no_more_of_the_checker_than_the_builder_and_the_envelope(self):   # twin of the builder suite's guard
         self.assertLessEqual(surface(SOURCE)[0], surface(TOOLS / "genesis_build.py")[0] | {"envelope"})
 
 
 class Confinement(unittest.TestCase):
-    def test_only_throwaway_imports_cryptography(self):   # S3.14
-        tools = sorted(TOOLS.glob("genesis_*.py"))
-        self.assertEqual([p.name for p in tools], ["genesis_build.py", "genesis_throwaway.py"])
-        importing = [p.name for p in tools if "cryptography" in imported_modules(p)]
-        self.assertEqual(importing, ["genesis_throwaway.py"])
+    def test_no_tool_imports_cryptography(self):   # S3.14
+        tools = sorted(TOOLS.glob("*.py"))
+        self.assertIn("genesis_throwaway.py", [p.name for p in tools])
+        self.assertEqual([p.name for p in tools if "cryptography" in imported_modules(p)], [])
 
+    def test_dependencies_match_imports(self):
+        project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+        self.assertEqual(project["project"]["dependencies"], [])   # the tool needs nothing third party
+        dev = {re.split(r"[<>=!~\[ ]", spec, maxsplit=1)[0] for spec in project["dependency-groups"]["dev"]}
+        local = {"genesis_build", "genesis_throwaway", "handsal_check", "tests"}
+        tool = imported_modules(SOURCE) - set(sys.stdlib_module_names) - local
+        self.assertEqual(tool, set())
+        tested = set()
+        for path in sorted((ROOT / "tools" / "throwaway" / "tests").glob("*.py")):
+            tested |= imported_modules(path)
+        self.assertEqual(tested - set(sys.stdlib_module_names) - local, dev)
+        self.assertEqual(project["dependency-groups"]["dev"], ["cryptography>=43"])
 
 if __name__ == "__main__":
     unittest.main()
