@@ -40,6 +40,9 @@ jobs:
           python-version: "3.13" # checker/python/.python-version
           enable-cache: false # the harness has no dependencies, nothing to cache
 
+      - name: Checker environment
+        run: uv sync --project checker/python
+
       - name: Toolchain
         run: |
           rustup target add "$TARGET"

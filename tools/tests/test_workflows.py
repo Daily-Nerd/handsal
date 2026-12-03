@@ -40,10 +40,11 @@ def proof_setup():
 
 
 def proof_step_commands():
-    """The commands of the final-proof.sh steps that rest on its setup. The `sh tools/...` steps are the scripts
-    of the repo that bring what they need themselves, so a job may run them before the setup."""
+    """The commands of every final-proof.sh step. The setup runs before each of them there, so a job that mirrors
+    any one of them carries the setup first, scripts of the repo included: nothing here promises that a script
+    leaves the checker environment alone."""
     proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
-    return [l.split(" ", 2)[2].replace("$pl_uv", "uv", 1) for l in proof.splitlines() if l.startswith("step ") and not l.split(" ", 2)[2].startswith("sh tools/")]
+    return [l.split(" ", 2)[2].replace("$pl_uv", "uv", 1) for l in proof.splitlines() if l.startswith("step ")]
 
 
 def jobs_of(text):
@@ -222,8 +223,11 @@ class MirroredStepsCarryTheirSetup(unittest.TestCase):
 
     def test_every_job_that_mirrors_a_step_runs_the_setup_before_the_first_one(self):
         commands = proof_step_commands()
-        for path in ("macos.yml", "linux-server.yml"):
-            text = (WORKFLOWS / path).read_text(encoding="utf-8")
+        files = workflow_files()
+        self.assertTrue(files, "no workflow to check")
+        for file in files:
+            path = file.name
+            text = file.read_text(encoding="utf-8")
             for job in jobs_of(text):
                 steps = [" ".join(s.split()) for s in steps_of(job)]
                 first = next((i for i, s in enumerate(steps) if any(c in s for c in commands)), None)
