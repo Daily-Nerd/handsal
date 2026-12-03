@@ -346,6 +346,25 @@ struct SecureEnclaveTests {
         for use in uses { #expect(use.trimmingCharacters(in: .whitespaces) == "let context = LAContext()", "\(use)") }
         #expect(!source.contains("var context") && !source.contains("static let context"))
     }
+}
+
+/// Whether this machine can make the Secure Enclave keys the backend makes. It asks the backend itself, in a folder
+/// nobody keeps, so the answer is the one `create` gives and no second list of key flags lives here. `isAvailable`
+/// alone is not enough: a virtual machine can report the hardware as present and still refuse to make the keys.
+enum SecureEnclaveMachine {
+    static let canMakeTheKeys: Bool = {
+        let folder = NSTemporaryDirectory() + "handsal-se-probe-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        return (try? SecureEnclaveBackend(directory: folder).create(label: "probe", person: "probe") { _ in }) != nil
+    }()
+}
+
+/// T5.13, the part that needs the machine's own Secure Enclave. It runs on a Mac that has one and is skipped, by this
+/// one condition, anywhere else. Everything in `SecureEnclaveTests` runs on every machine.
+@Suite("Secure Enclave backend: the parts that need a Secure Enclave that makes keys (T5.13)",
+       .enabled(if: SecureEnclaveMachine.canMakeTheKeys))
+struct SecureEnclaveHardwareTests {
+    private func tempDirectory() -> String { NSTemporaryDirectory() + "handsal-se-\(UUID().uuidString)" }
 
     // MARK: the agreement key needs no presence (SG-16, KC-09)
 
@@ -358,9 +377,9 @@ struct SecureEnclaveTests {
 
     /// On this machine's Secure Enclave: a real agreement key, created without presence, derives a key with no finger,
     /// no context and no policy question, and a peer that holds a software key derives the same bytes. The
-    /// test runs unattended, so a key that needed a touch would fail it. Without a Secure Enclave there is nothing to measure.
-    @Test(.enabled(if: SecureEnclave.isAvailable))
-    func theSecureEnclaveAgreementKeyWorksWithNoPresence() throws {
+    /// test runs unattended, so a key that needed a touch would fail it. A machine that cannot make the keys has
+    /// nothing to measure, which the suite condition (`SecureEnclaveMachine.canMakeTheKeys`) already decided.
+    @Test func theSecureEnclaveAgreementKeyWorksWithNoPresence() throws {
         let asked = Count()
         let backend = SecureEnclaveBackend(directory: tempDirectory(), policy: BiometricPolicy { asked.hit(); return nil })
         let made = try backend.create(label: "laptop", person: "alice") { _ in }
