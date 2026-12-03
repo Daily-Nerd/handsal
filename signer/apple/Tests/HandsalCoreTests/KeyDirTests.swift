@@ -56,7 +56,7 @@ struct KeyDirTests {
     /// The software executable is the only place that reads the environment for a key directory, and it reads exactly the
     /// one variable it documents, in its entry point: no other name, no other file of its target.
     @Test func onlyTheSoftwareEntryPointReadsTheEnvironment() throws {
-        let banned = ["getenv", "ProcessInfo", "NSHomeDirectory", "homeDirectoryForCurrentUser", "CFFIXED_USER_HOME", "\"HOME\"", "environ["]
+        let banned = EnvironmentReads.banned
         for target in ["HandsalFileKey", "handsal-sign-software"] {
             let directory = Vector.root.appendingPathComponent("signer/apple/Sources/" + target)
             for file in try FileManager.default.contentsOfDirectory(atPath: directory.path) where file.hasSuffix(".swift") {

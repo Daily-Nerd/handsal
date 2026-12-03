@@ -33,6 +33,10 @@ public enum PrivateFile {
     /// anything is at `path`, a symbolic link included and never followed, and that is `key_exists`. A reader of `path`
     /// therefore sees nothing or the whole file, never a part. Directories on the way are made 0700 when absent; an
     /// existing one is used as it is.
+    ///
+    /// A SIGKILL, or a power loss, between the `open` and the `unlink` leaves a `<path>.tmp-<pid>-<random>` file
+    /// behind. It is harmless: every reader opens a fixed name, never a directory listing, so a leftover is never read
+    /// as a key or a binding, and it holds at most the bytes the caller was about to publish, mode 0600.
     public static func createExclusive(path: String, bytes: [UInt8]) throws {
         let directory = String(path[..<(path.lastIndex(of: "/") ?? path.startIndex)])
         if !directory.isEmpty {

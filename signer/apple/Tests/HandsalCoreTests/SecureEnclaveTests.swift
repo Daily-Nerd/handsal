@@ -134,7 +134,7 @@ struct SecureEnclaveTests {
     /// The one exception is the software executable and its target, which is not the shipped signer and takes its key
     /// directory from `HANDSAL_SIGN_SOFTWARE_HOME` on purpose; `onlyTheSoftwareEntryPointReadsTheEnvironment` bounds it.
     @Test func noSourceReadsTheEnvironmentForTheHome() throws {
-        let banned = ["getenv", "ProcessInfo", "NSHomeDirectory", "homeDirectoryForCurrentUser", "CFFIXED_USER_HOME", "\"HOME\"", "environ["]
+        let banned = EnvironmentReads.banned
         let sources = Vector.root.appendingPathComponent("signer/apple/Sources")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var seen = 0

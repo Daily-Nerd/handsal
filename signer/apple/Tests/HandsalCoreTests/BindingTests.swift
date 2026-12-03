@@ -155,7 +155,8 @@ struct BindingRuleTests {
         let out = rig.run(["sign"], approveInput(org: org), context: context)
         #expect(out.exit == 0, "\(lineText(out))")
         #expect(try rig.binding() == .bound(org: org))
-        // the same genesis again, and a genesis of a non-tmp name for the same org id, are the bound org's
+        // the same genesis again is the bound org's (a non-tmp name is a different document, so a different org id: the
+        // decision table above holds the bound-and-non-tmp row)
         #expect(rig.run(["sign"], try GenesisDocs.input(document), context: context).exit == 0)
     }
 
