@@ -27,6 +27,7 @@ let package = Package(
         .target(name: "HandsalIJSON", dependencies: ["HandsalCore"]),
         .target(name: "HandsalConformance", dependencies: ["HandsalCore", "HandsalIJSON"]),
         .target(name: "HandsalSecureEnclave", dependencies: ["HandsalCore"]),
+        .target(name: "HandsalFileKey", dependencies: ["HandsalCore"]),
         .target(name: "HandsalPinCore", dependencies: ["HandsalCore"]),
         .target(name: "HandsalLinkCore", dependencies: ["HandsalCore"]),
         .target(name: "HandsalCeremonyCore", dependencies: ["HandsalCore", "HandsalIJSON", "HandsalPinCore"]),
@@ -38,6 +39,6 @@ let package = Package(
         .testTarget(name: "HandsalPinTests", dependencies: ["HandsalCore", "HandsalPinCore", "HandsalKeyScan"]),
         .executableTarget(name: "handsal-sign", dependencies: ["HandsalCore", "HandsalSecureEnclave"]),
         .executableTarget(name: "handsal-sign-conformance", dependencies: ["HandsalCore", "HandsalConformance"]),
-        .testTarget(name: "HandsalCoreTests", dependencies: ["HandsalCore", "HandsalConformance", "HandsalIJSON", "HandsalSecureEnclave", "HandsalKeyScan"]),
+        .testTarget(name: "HandsalCoreTests", dependencies: ["HandsalCore", "HandsalConformance", "HandsalIJSON", "HandsalSecureEnclave", "HandsalFileKey", "HandsalKeyScan"]),
     ]
 )

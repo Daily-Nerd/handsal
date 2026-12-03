@@ -8,12 +8,6 @@ import Testing
 struct AuthorizeTests {
     private let context = Editions.context()
 
-    private func tmpOriginal(_ name: String) throws -> JValue {
-        guard case .object(var doc) = try GenesisDocs.original(profile: Editions.newProduction) else { throw Refusal("internal") }
-        doc["name"] = .string(name)
-        return .object(doc)
-    }
-
     @Test func signAsksOnceWithTheActScope() throws {
         let rig = Rig()
         let out = rig.run(["sign"], signInput(verdictDraft(), .object(["request_b64": jstr(requestB64)])))
@@ -23,7 +17,7 @@ struct AuthorizeTests {
 
     @Test func aGenesisSignAsksWithTheDocumentNameAndOrg() throws {
         let rig = Rig()
-        let document = try tmpOriginal("tmp-acme")
+        let document = try GenesisDocs.original(named: "tmp-acme")
         let out = rig.run(["sign"], try GenesisDocs.input(document), context: context)
         #expect(out.exit == 0, "\(lineText(out))")
         #expect(rig.backend.authorizations == [.genesis(org: Encoding.hashstr(try Emit.subset(document)), name: "tmp-acme")])

@@ -28,6 +28,14 @@ enum GenesisDocs {
         return .object(doc)
     }
 
+    /// An original of the current synthetic edition under `name`, so a test can say which org it is: the org id is the
+    /// hash of the document, and the name is what a software key looks at (`tmp-` or not).
+    static func original(named name: String) throws -> JValue {
+        guard case .object(var doc) = try original(profile: Editions.newProduction) else { throw Refusal("vector missing") }
+        doc["name"] = .string(name)
+        return .object(doc)
+    }
+
     /// A change of `previous` (an original) that names `profile`: `prev`, `org` and `head` are what GP-15 gives a change.
     static func change(of previous: JValue, profile: String) throws -> JValue {
         guard case .object(var doc) = try original(profile: profile) else { throw Refusal("vector missing") }

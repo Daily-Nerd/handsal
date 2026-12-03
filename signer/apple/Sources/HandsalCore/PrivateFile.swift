@@ -8,14 +8,15 @@ import Darwin
 public enum PrivateFile {
     private static func fail() -> Refusal { Refusal("key_unavailable") }
 
-    /// The bytes at `path`, nil when nothing is there. A symbolic link, a directory or an
-    /// unreadable file is `key_unavailable`.
+    /// The bytes at `path`, nil when nothing is there. A symbolic link, a directory, an unreadable file or a file
+    /// that a group or the world has any access to is `key_unavailable`: such a file is not private.
     public static func read(path: String) throws -> [UInt8]? {
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         if fd < 0 { if errno == ENOENT { return nil }; throw fail() }
         defer { close(fd) }
         var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size <= Int64(Limits.maxPayload) else { throw fail() }
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_mode & 0o077 == 0,
+              info.st_size <= Int64(Limits.maxPayload) else { throw fail() }
         var data: [UInt8] = []
         var chunk = [UInt8](repeating: 0, count: 4096)
         while true {
