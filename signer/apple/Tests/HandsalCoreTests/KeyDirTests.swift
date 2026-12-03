@@ -52,4 +52,24 @@ struct KeyDirTests {
         #expect(try backend.lockPath() == home + "/prompt.lock")
         #expect(throws: Refusal("key_unavailable")) { _ = try FileKeyBackend(home: { try FileKeyBackend.home(nil) }).lockPath() }
     }
+
+    /// The software executable is the only place that reads the environment for a key directory, and it reads exactly the
+    /// one variable it documents, in its entry point: no other name, no other file of its target.
+    @Test func onlyTheSoftwareEntryPointReadsTheEnvironment() throws {
+        let banned = ["getenv", "ProcessInfo", "NSHomeDirectory", "homeDirectoryForCurrentUser", "CFFIXED_USER_HOME", "\"HOME\"", "environ["]
+        for target in ["HandsalFileKey", "handsal-sign-software"] {
+            let directory = Vector.root.appendingPathComponent("signer/apple/Sources/" + target)
+            for file in try FileManager.default.contentsOfDirectory(atPath: directory.path) where file.hasSuffix(".swift") {
+                let source = try String(contentsOf: directory.appendingPathComponent(file), encoding: .utf8)
+                let code = source.split(separator: "\n", omittingEmptySubsequences: false).map { $0.components(separatedBy: "//")[0] }.joined(separator: "\n")
+                let reads = banned.filter { code.contains($0) }
+                if target == "handsal-sign-software" && file == "main.swift" {
+                    #expect(reads == ["getenv"], "main.swift reads \(reads)")
+                    #expect(code.components(separatedBy: "getenv(").count == 2 && code.contains(#"getenv("HANDSAL_SIGN_SOFTWARE_HOME")"#))
+                } else {
+                    #expect(reads.isEmpty, "\(target)/\(file) reads the environment: \(reads)")
+                }
+            }
+        }
+    }
 }

@@ -4,6 +4,8 @@ import HandsalIJSON
 import HandsalCore
 import Testing
 
+@testable import HandsalFileKey
+
 private func run(_ args: [String], _ stdin: [UInt8] = []) -> Outcome {
     ConformanceCLI.run(arguments: args, readStdin: { stdin })
 }
@@ -150,5 +152,79 @@ struct IJSONTests {
     @Test func leadingAndTrailingWhitespaceIsAllowed() {
         #expect(IJSON.parse(bytes(" \t\r\n{}\n ")) == .object([:]))
         #expect(IJSON.parse(bytes("{}x")) == nil)
+    }
+}
+
+
+/// The software signer meets the same conformance the shipped one does.
+@Suite("software signer conformance")
+struct SoftwareSignerConformanceTests {
+    private static func keys() throws -> JValue {
+        try TestJSON.parse([UInt8](try Data(contentsOf: Vector.root.appendingPathComponent("conformance/fixtures/keys.json"))))
+    }
+
+    /// A file key made of fixture scalars (public test material), written the way keygen writes one.
+    private static func install(in rig: FileRig, sign: [UInt8], agree: [UInt8], person: String = "alice") throws {
+        let record = StoredKey(keyClass: "apple-se-bio", label: FileKeyBackend.markerLabel + " fixture", person: person,
+                               signScalar: sign, agreeScalar: agree)
+        try PrivateFile.createExclusive(path: rig.keyPath, bytes: try FileKeyStore.encode(record))
+    }
+
+    /// CF-07 through the file backend: the output of `sign` passes `check-act` of the reference checker. The key is the
+    /// fixture key of alice, bound (as a genesis would bind it) to the org of the vector's own act.
+    @Test func aSoftwareSignPassesCheckAct() throws {
+        let checker = Vector.root.appendingPathComponent("checker/python/.venv/bin/handsal-check-conformance")
+        let python = Vector.root.appendingPathComponent("checker/python/.venv/bin/python")
+        let stand = Vector.root.appendingPathComponent("checker/python/tests/data/fake_vitni_cli.py")
+        for url in [checker, python] {
+            #expect(FileManager.default.isExecutableFile(atPath: url.path), "missing \(url.path): run `uv sync --project checker/python` first")
+        }
+        let vector = try #require(try Vector.load(commands: ["check-act"]).first { $0.name == "ok/approve" })
+        guard case .json(.object(var input)) = vector.input else { Issue.record("ok/approve is not a JSON input"); return }
+        let keys = try Self.keys()
+        let signScalar = Vector.decodeHex(try #require(keys["keys"]?["alice.sign"]?["d"]?.str))
+        let agreeScalar = Vector.decodeHex(try #require(keys["keys"]?["alice.agree"]?["d"]?.str))
+
+        let theirJws = try #require(input["jws"]?.str)
+        let theirs = try #require(SplitJWS(theirJws))
+        let payload = try TestJSON.parse(theirs.payload)
+        guard case .object(let act)? = payload["ext"]?["dev.handsal/act"] else { Issue.record("no act"); return }
+        var draft: [String: JValue] = ["body": .object([:]), "expires_in_s": jstr("3600"), "method": jstr(Methods.approve)]
+        for name in ["head", "org", "recipient", "relay", "request_id"] { draft[name] = act[name] }
+
+        let rig = FileRig()
+        try Self.install(in: rig, sign: signScalar, agree: agreeScalar)
+        try PrivateFile.createExclusive(path: rig.orgPath, bytes: try FileKeyStore.encode(org: try #require(act["org"]?.str)))
+        let out = rig.run(["sign"], signInput(.object(draft), .object(["request_b64": try #require(input["request_b64"])])))
+        #expect(out.exit == 0, "\(lineText(out))")
+        let mine = try #require(resultObject(out)["jws"])
+
+        input["jws"] = mine
+        let answer = try SignTests.checkAct(.object(input), checker: checker, python: python, verifier: stand)
+        #expect(answer["valid"] == .bool(true) && answer["reason"] == jstr("ok"), "check-act said \(answer)")
+        #expect(answer["receipt_id"] == resultObject(out)["receipt_id"])
+        #expect(answer["class"] == jstr("apple-se-bio"))
+
+        // the same key, not bound to that org, signs nothing
+        let other = FileRig()
+        try Self.install(in: other, sign: signScalar, agree: agreeScalar)
+        try PrivateFile.createExclusive(path: other.orgPath, bytes: try FileKeyStore.encode(org: hsh("a different org")))
+        let refused = other.run(["sign"], signInput(.object(draft), .object(["request_b64": try #require(input["request_b64"])])))
+        #expect(refused.exit == 2 && lineText(refused) == errorLine("identity_mismatch"))
+    }
+
+    /// SG-16 on the file key: the known answers of `conformance/fixtures/agree-kat.json`.
+    @Test func agreeMatchesTheKnownAnswers() throws {
+        let signScalar = Vector.decodeHex(try #require(try Self.keys()["keys"]?["alice.sign"]?["d"]?.str))
+        let vectors = try Known.all()
+        #expect(vectors.count >= 5)
+        for known in vectors {
+            let rig = FileRig()
+            try Self.install(in: rig, sign: signScalar, agree: known.scalar)
+            #expect(try rig.backend.bound()?.agree == known.own, "\(known.id): the agreement key is the fixture's")
+            let peer = JValue.object(["x": jstr(known.peer.x), "y": jstr(known.peer.y)])
+            let out = rig.run(["agree"], .object(["context": jstr(known.context), "peer": peer]))
+            #expect(out.exit == 0 && lineText(out) == #"{"key":"\#(known.key)"}"#, "\(known.id)")
+        }
     }
 }

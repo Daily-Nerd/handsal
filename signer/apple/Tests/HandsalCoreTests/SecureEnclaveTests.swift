@@ -131,12 +131,15 @@ struct SecureEnclaveTests {
 
     /// S2, SH12: nothing under Sources reads the environment (or a call that follows it) for the home. The directory
     /// service is the only source. Comments are ignored; a planted call is the check that this scan can fail.
+    /// The one exception is the software executable and its target, which is not the shipped signer and takes its key
+    /// directory from `HANDSAL_SIGN_SOFTWARE_HOME` on purpose; `onlyTheSoftwareEntryPointReadsTheEnvironment` bounds it.
     @Test func noSourceReadsTheEnvironmentForTheHome() throws {
         let banned = ["getenv", "ProcessInfo", "NSHomeDirectory", "homeDirectoryForCurrentUser", "CFFIXED_USER_HOME", "\"HOME\"", "environ["]
         let sources = Vector.root.appendingPathComponent("signer/apple/Sources")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var seen = 0
         for case let url as URL in files where url.pathExtension == "swift" {
+            if url.path.contains("/HandsalFileKey/") || url.path.contains("/handsal-sign-software/") { continue }
             seen += 1
             for (number, line) in try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                 let code = line.components(separatedBy: "//")[0]

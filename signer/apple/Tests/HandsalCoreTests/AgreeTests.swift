@@ -6,7 +6,7 @@ import Testing
 
 /// One answer of `conformance/fixtures/agree-kat.json`: public fixture keys, written by a pure Python
 /// derivation and recomputed by the `cryptography` package (`_gen/tests/test_agree_kat.py`).
-private struct Known {
+struct Known {
     let id: String
     let context: String
     let key: String

@@ -81,7 +81,7 @@ struct SignTests {
     }
 
     /// A vector input holds nulls, which the profile's subset (and so `Emit.subset`) refuses: plain JSON for the checker.
-    private static func foundation(_ value: JValue) -> Any {
+    static func foundation(_ value: JValue) -> Any {
         switch value {
         case .null: return NSNull()
         case .bool(let flag): return flag
@@ -92,7 +92,7 @@ struct SignTests {
         }
     }
 
-    private static func checkAct(_ input: JValue, checker: URL, python: URL, verifier: URL) throws -> [String: JValue] {
+    static func checkAct(_ input: JValue, checker: URL, python: URL, verifier: URL) throws -> [String: JValue] {
         let process = Process()
         process.executableURL = checker
         process.arguments = ["--vitni", python.path, "--vitni", verifier.path, "check-act"]
