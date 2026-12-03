@@ -86,7 +86,6 @@ say ""
 $pl_uv sync --project checker/python >/dev/null 2>&1 || pl_die "uv sync of the checker failed"
 
 step tools-tests $pl_uv run python -I -m unittest discover -s tools/tests -t tools
-step throwaway-tests $pl_uv run --project tools/throwaway python -I -m unittest discover -s tools/throwaway/tests -t tools/throwaway
 step checker-tests $pl_uv run --project checker/python python -I -m unittest discover -s checker/python/tests -t checker/python
 step conformance-tests $pl_uv run --no-project python -I -m unittest discover -s conformance/tests -t conformance
 step gen-tests $pl_uv run --project conformance/vectors/_gen python -I -m unittest discover -s conformance/vectors/_gen/tests -t conformance/vectors/_gen
@@ -105,6 +104,9 @@ step harness-checker-tags $pl_uv run --no-project python -I conformance/run.py -
 
 # the signers need their own builds; the Swift one is a debug build of the signer package
 step swift-tests sh signer/apple/scripts/test.sh
+# the throwaway suite signs through the software signer this build leaves in signer/apple/.build/debug, so it runs after
+# the Swift build: before it, a Mac would take the signer_unavailable path and pass without signing
+step throwaway-tests $pl_uv run --project tools/throwaway python -I -m unittest discover -s tools/throwaway/tests -t tools/throwaway
 sign_swift=$repo/signer/apple/.build/debug/handsal-sign-conformance
 if [ -x "$sign_swift" ]; then
     step_harness harness-signer-swift $pl_uv run --no-project python -I conformance/run.py --role signer --impl "$sign_swift"
