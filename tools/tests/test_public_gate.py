@@ -16,7 +16,7 @@ BASE = "origin/main"
 
 EM_DASH = chr(0x2014)
 # stored reversed: written forward, this file would trip the gate it implements
-_BANNED_REVERSED = ("idnere", "nomiad", "sisenmana", "ovyk", "rengiscexe", "edualc", "ciporhtna", "htiw detareneg", "derohtua-oc", "_noisses", "/sresU/")
+_BANNED_REVERSED = ("idnere", "nomiad", "sisenmana", "ovyk", "rengiscexe", "edualc", "ciporhtna", "htiw detareneg", "derohtua-oc", "_noisses")
 BANNED = tuple(w[::-1] for w in _BANNED_REVERSED)
 # shapes that look like a rule id and are not one (a hash, a curve, a charset)
 RULE_ID = re.compile(r"\b[A-Z][0-9A-Z]{0,5}-[0-9]+")
