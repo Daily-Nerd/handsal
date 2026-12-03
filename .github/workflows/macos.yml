@@ -5,7 +5,7 @@
 name: macos
 
 # A pull request runs it once per push; main runs it once per merge. No path filters: the
-# throwaway suite depends on the checker, so a filtered lane could miss a break.
+# throwaway suite depends on the checker, so a filtered job could miss a break.
 on:
   push:
     branches: [main]
@@ -34,6 +34,11 @@ jobs:
 
       - name: Toolchain
         run: swift --version
+
+      # The Swift suite runs the checker in its tests, so the checker environment comes first: the setup line
+      # of tools/release/final-proof.sh (tools/tests/test_workflows.py reads it from there).
+      - name: Checker environment
+        run: uv sync --project checker/python
 
       - name: Swift tests
         run: sh signer/apple/scripts/test.sh

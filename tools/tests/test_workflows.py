@@ -27,6 +27,32 @@ def proof_command(name):
     return lines[0][len("step %s " % name):].replace("$pl_uv", "uv", 1)
 
 
+def proof_setup():
+    """The setup lines of final-proof.sh that run before its steps (`$pl_uv sync ...`), read as plain `uv`. The
+    steps depend on them, so a workflow that mirrors the steps carries them too."""
+    proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
+    found = []
+    for line in proof.splitlines():
+        if line.startswith("$pl_uv sync "):
+            found.append(line.split(" >", 1)[0].replace("$pl_uv", "uv", 1))
+    assert found, "final-proof.sh has no setup line"
+    return found
+
+
+def proof_step_commands():
+    """The commands of the final-proof.sh steps that rest on its setup. The `sh tools/...` steps are the scripts
+    of the repo that bring what they need themselves, so a job may run them before the setup."""
+    proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
+    return [l.split(" ", 2)[2].replace("$pl_uv", "uv", 1) for l in proof.splitlines() if l.startswith("step ") and not l.split(" ", 2)[2].startswith("sh tools/")]
+
+
+def jobs_of(text):
+    """The job blocks of a workflow, split at each two-space job key under `jobs:`."""
+    head, _, body = text.partition("\njobs:\n")
+    blocks = re.split(r"(?m)^  (?=[A-Za-z0-9_-]+:\s*$)", body)
+    return [b for b in blocks if b.strip()]
+
+
 class WindowsWorkflow(unittest.TestCase):
     def test_the_windows_workflow_exists(self):
         self.assertTrue((WORKFLOWS / "windows.yml").is_file())
@@ -135,7 +161,7 @@ class LinuxServerWorkflow(unittest.TestCase):
 
 
 class MacosWorkflow(unittest.TestCase):
-    """The software signer is built and used only on a Mac, so a Mac lane runs the Swift suite and then the
+    """The software signer is built and used only on a Mac, so a Mac job runs the Swift suite and then the
     throwaway suite that needs the binary the Swift build leaves. Its commands are read from final-proof.sh."""
 
     @classmethod
@@ -149,12 +175,12 @@ class MacosWorkflow(unittest.TestCase):
         self.assertEqual(len(found), 1, command)
         return found[0]
 
-    def test_macos_lane_mirrors_final_proof(self):
+    def test_macos_job_mirrors_final_proof(self):
         self.assertTrue(self.path.is_file())
         self.assertRegex(self.text, r"runs-on:\s*macos-\d+\b")
         self.assertRegex(self.text, r"(?m)^  push:\s*\n\s+branches:\s*\[main\]")
         self.assertRegex(self.text, r"(?m)^  pull_request:\s*$")
-        # a filtered lane is a hidden link: the throwaway suite depends on the checker
+        # a filtered job is a hidden link: the throwaway suite depends on the checker
         self.assertNotRegex(self.text, r"(?m)^\s+(paths|paths-ignore):")
         # a cached build directory is a stale-binary risk for the link tests that read the binaries
         self.assertNotIn("actions/cache", self.text)
@@ -188,6 +214,28 @@ class MacosWorkflow(unittest.TestCase):
     def test_software_signer_is_a_package_executable_product(self):
         package = (ROOT / "signer" / "apple" / "Package.swift").read_text(encoding="utf-8")
         self.assertRegex(package, r'\.executable\(\s*name:\s*"handsal-sign-software"')
+
+
+class MirroredStepsCarryTheirSetup(unittest.TestCase):
+    """A job that copies steps of final-proof.sh without the setup those steps rely on fails only in CI, on a
+    machine that has no leftovers. The setup lines are read from final-proof.sh, never listed here."""
+
+    def test_every_job_that_mirrors_a_step_runs_the_setup_before_the_first_one(self):
+        commands = proof_step_commands()
+        for path in ("macos.yml", "linux-server.yml"):
+            text = (WORKFLOWS / path).read_text(encoding="utf-8")
+            for job in jobs_of(text):
+                steps = [" ".join(s.split()) for s in steps_of(job)]
+                first = next((i for i, s in enumerate(steps) if any(c in s for c in commands)), None)
+                if first is None:
+                    continue
+                for setup in proof_setup():
+                    with self.subTest(workflow=path, job=job.splitlines()[0], setup=setup):
+                        before = [i for i, s in enumerate(steps) if re.search(re.escape(setup) + r"(?!\S)", s)]
+                        self.assertTrue(before and before[0] < first, "no `%s` before the first mirrored step" % setup)
+
+    def test_the_setup_is_read_from_the_proof(self):
+        self.assertIn("uv sync --project checker/python", proof_setup())
 
 
 RELEASE = ROOT / "tools" / "release"
