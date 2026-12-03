@@ -4,6 +4,7 @@ The runner's active toolchain is full Xcode while a Command Line Tools install a
 Command Line Tools say nothing about the toolchain that builds. A fake `swift` records the arguments the script passes.
 """
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -12,15 +13,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "signer" / "apple" / "scripts" / "test.sh"
 PACKAGE = str(ROOT / "signer" / "apple")
+SH = shutil.which("sh")
 
 
 def run(developer_dir, *arguments):
     with tempfile.TemporaryDirectory() as scratch:
-        fake = Path(scratch) / "swift"
-        fake.write_text('#!/bin/sh\nfor a in "$@"; do echo "$a"; done\n', encoding="utf-8")
-        fake.chmod(0o755)
-        env = {"PATH": "%s:/usr/bin:/bin" % scratch, "DEVELOPER_DIR": str(developer_dir)}
-        done = subprocess.run(["sh", str(SCRIPT), *arguments], env=env, capture_output=True, text=True)
+        # The script calls `xcode-select`, `swift` and `dirname`. The PATH holds only these three, so no host tool
+        # (Linux has no `xcode-select`) can change the result, and the fake `xcode-select` names the developer directory.
+        bin_dir = Path(scratch)
+        swift = bin_dir / "swift"
+        swift.write_text('#!/bin/sh\nfor a in "$@"; do echo "$a"; done\n', encoding="utf-8")
+        swift.chmod(0o755)
+        select = bin_dir / "xcode-select"
+        select.write_text("#!/bin/sh\necho '%s'\n" % developer_dir, encoding="utf-8")
+        select.chmod(0o755)
+        (bin_dir / "dirname").symlink_to(shutil.which("dirname"))
+        env = {"PATH": str(bin_dir)}
+        done = subprocess.run([SH, str(SCRIPT), *arguments], env=env, capture_output=True, text=True)
     return done.returncode, done.stdout.splitlines(), done.stderr
 
 
