@@ -64,7 +64,7 @@ public struct SecureEnclaveBackend: KeyBackend {
     private func keyPath() throws -> String { try resolve() + "/key.json" }
 
     private func stored() throws -> StoredKey? {
-        guard let bytes = try KeyFile.read(path: try keyPath()) else { return nil }
+        guard let bytes = try PrivateFile.read(path: try keyPath()) else { return nil }
         return try KeyFile.decode(bytes)
     }
 
@@ -112,7 +112,7 @@ public struct SecureEnclaveBackend: KeyBackend {
         try accept(material)
         let record = StoredKey(label: label, person: person, keyClass: keyClass, sign: material.sign, agree: material.agree,
                                signBlob: [UInt8](signing.dataRepresentation), agreeBlob: [UInt8](agreement.dataRepresentation))
-        try KeyFile.createExclusive(path: try keyPath(), bytes: try KeyFile.encode(record))
+        try PrivateFile.createExclusive(path: try keyPath(), bytes: try KeyFile.encode(record))
         return material
     }
 

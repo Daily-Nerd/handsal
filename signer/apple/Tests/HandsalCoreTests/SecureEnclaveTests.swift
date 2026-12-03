@@ -183,11 +183,11 @@ struct SecureEnclaveTests {
     @Test func theFileIsCreatedPrivateAndNeverOverwritten() throws {
         let directory = tempDirectory()
         let path = directory + "/key.json"
-        #expect(try KeyFile.read(path: path) == nil)
-        try KeyFile.createExclusive(path: path, bytes: Array("first".utf8))
-        #expect(try KeyFile.read(path: path) == Array("first".utf8))
-        #expect(throws: Refusal("key_exists")) { try KeyFile.createExclusive(path: path, bytes: Array("second".utf8)) }
-        #expect(try KeyFile.read(path: path) == Array("first".utf8))
+        #expect(try PrivateFile.read(path: path) == nil)
+        try PrivateFile.createExclusive(path: path, bytes: Array("first".utf8))
+        #expect(try PrivateFile.read(path: path) == Array("first".utf8))
+        #expect(throws: Refusal("key_exists")) { try PrivateFile.createExclusive(path: path, bytes: Array("second".utf8)) }
+        #expect(try PrivateFile.read(path: path) == Array("first".utf8))
         let file = try FileManager.default.attributesOfItem(atPath: path)
         let folder = try FileManager.default.attributesOfItem(atPath: directory)
         #expect((file[.posixPermissions] as? Int) == 0o600 && (folder[.posixPermissions] as? Int) == 0o700)
@@ -200,8 +200,8 @@ struct SecureEnclaveTests {
         FileManager.default.createFile(atPath: target, contents: Data("planted".utf8))
         let path = directory + "/key.json"
         try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: target)
-        #expect(throws: Refusal("key_exists")) { try KeyFile.createExclusive(path: path, bytes: Array("mine".utf8)) }
-        #expect(throws: Refusal("key_unavailable")) { _ = try KeyFile.read(path: path) }
+        #expect(throws: Refusal("key_exists")) { try PrivateFile.createExclusive(path: path, bytes: Array("mine".utf8)) }
+        #expect(throws: Refusal("key_unavailable")) { _ = try PrivateFile.read(path: path) }
         #expect(try String(contentsOfFile: target, encoding: .utf8) == "planted")
     }
 
@@ -212,7 +212,7 @@ struct SecureEnclaveTests {
     @Test func aBackendReadsTheKeyFileAsItsBoundKey() throws {
         let directory = tempDirectory()
         let key = stored(person: "carol")
-        try KeyFile.createExclusive(path: directory + "/key.json", bytes: KeyFile.encode(key))
+        try PrivateFile.createExclusive(path: directory + "/key.json", bytes: KeyFile.encode(key))
         let bound = try #require(try SecureEnclaveBackend(directory: directory).bound())
         #expect(bound == KeyMaterial(keyClass: "apple-se-bio", person: "carol", sign: key.sign, agree: key.agree))
     }
@@ -286,7 +286,7 @@ struct SecureEnclaveTests {
 
     private func backendWithKey(policy: BiometricPolicy) throws -> SecureEnclaveBackend {
         let directory = tempDirectory()
-        try KeyFile.createExclusive(path: directory + "/key.json", bytes: KeyFile.encode(stored()))
+        try PrivateFile.createExclusive(path: directory + "/key.json", bytes: KeyFile.encode(stored()))
         return SecureEnclaveBackend(directory: directory, policy: policy)
     }
 

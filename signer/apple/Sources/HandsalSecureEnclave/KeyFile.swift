@@ -1,4 +1,3 @@
-import Darwin
 import HandsalCore
 
 /// The key a Secure Enclave backend remembers: not the private key, which never leaves the
@@ -22,8 +21,8 @@ public struct StoredKey: Equatable, Sendable {
 
 /// The key file: one canonical-subset JSON object in a private directory.
 ///
-/// Invariants: created exclusively, so a second keygen can never overwrite the first (`key_exists`);
-/// mode 0600 in a 0700 directory; a symbolic link at the path is never followed. The file is never
+/// Invariants: written through `PrivateFile`, so a second keygen can never overwrite the first (`key_exists`),
+/// the mode is 0600 in a 0700 directory and a symbolic link at the path is never followed. The file is never
 /// a keychain item. Reading anything that is not exactly the format written here is
 /// `key_unavailable`: a damaged key is a key the signer will not use, not a crash and not a repair.
 public enum KeyFile {
@@ -56,48 +55,5 @@ public enum KeyFile {
         guard case .object(let m)? = value, Set(m.keys) == ["x", "y"], let x = m["x"]?.str, let y = m["y"]?.str,
               Forms.isB64u32(x), Forms.isB64u32(y) else { return nil }
         return Point(x: x, y: y)
-    }
-
-    /// The bytes at `path`, nil when nothing is there. A symbolic link, a directory or an
-    /// unreadable file is `key_unavailable`.
-    public static func read(path: String) throws -> [UInt8]? {
-        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        if fd < 0 { if errno == ENOENT { return nil }; throw fail() }
-        defer { close(fd) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size <= Int64(Limits.maxPayload) else { throw fail() }
-        var data: [UInt8] = []
-        var chunk = [UInt8](repeating: 0, count: 4096)
-        while true {
-            let n = Darwin.read(fd, &chunk, chunk.count)
-            if n < 0 { throw fail() }
-            if n == 0 { break }
-            data.append(contentsOf: chunk[0..<n])
-        }
-        return data
-    }
-
-    /// Writes `bytes` to `path` only if nothing is there: `O_EXCL`, `O_NOFOLLOW`, mode 0600, in a
-    /// directory made 0700 when absent. Anything already there, a link included, is `key_exists`.
-    public static func createExclusive(path: String, bytes: [UInt8]) throws {
-        let directory = String(path[..<(path.lastIndex(of: "/") ?? path.startIndex)])
-        if !directory.isEmpty {
-            // intermediate directories 0700 as well; an existing directory is used as it is
-            var current = ""
-            for part in directory.split(separator: "/", omittingEmptySubsequences: true) {
-                current += "/" + part
-                if mkdir(current, 0o700) != 0 && errno != EEXIST { throw Refusal("internal") }
-            }
-        }
-        let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw Refusal(errno == EEXIST ? "key_exists" : "internal") }
-        defer { close(fd) }
-        var offset = 0
-        while offset < bytes.count {
-            let n = bytes[offset...].withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
-            guard n > 0 else { unlink(path); throw Refusal("internal") }
-            offset += n
-        }
-        guard fsync(fd) == 0 else { unlink(path); throw Refusal("internal") }
     }
 }
