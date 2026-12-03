@@ -1,0 +1,47 @@
+# Apple signer and the software signer on a real Mac. The Swift suite builds the debug
+# binaries; the throwaway suite then signs through the software one, so the order is the
+# order of tools/release/final-proof.sh and the commands are the same text
+# (tools/tests/test_workflows.py reads them from there). One job: macOS minutes count more.
+name: macos
+
+# A pull request runs it once per push; main runs it once per merge. No path filters: the
+# throwaway suite depends on the checker, so a filtered job could miss a break.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  signer:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.13" # checker/python/.python-version
+          enable-cache: false # no .build cache either: a stale binary would hide a link break
+
+      - name: Toolchain
+        run: swift --version
+
+      # The Swift suite runs the checker in its tests, so the checker environment comes first: the setup line
+      # of tools/release/final-proof.sh (tools/tests/test_workflows.py reads it from there).
+      - name: Checker environment
+        run: uv sync --project checker/python
+
+      - name: Swift tests
+        run: sh signer/apple/scripts/test.sh
+
+      - name: Throwaway tests
+        run: uv run --project tools/throwaway python -I -m unittest discover -s tools/throwaway/tests -t tools/throwaway

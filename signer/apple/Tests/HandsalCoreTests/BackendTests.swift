@@ -70,4 +70,35 @@ struct BackendLinkTests {
         #expect(try contains("handsal-sign", "SecureEnclaveBackend"))
         #expect(try !contains("handsal-sign-conformance", "SecureEnclaveBackend"))
     }
+
+    // MARK: the file backend stays out of the shipped binaries
+
+    @Test func theShippedBinariesHoldNoFileBackend() throws {
+        for file in ["handsal-sign", "handsal-sign-conformance"] {
+            #expect(try !contains(file, "FileKeyBackend"), "\(file)")
+            #expect(try !contains(file, "HandsalFileKey"), "\(file)")
+        }
+    }
+
+    @Test func theSoftwareBinaryHoldsNoSecureEnclave() throws {
+        let file = "handsal-sign-software"
+        #expect(try contains(file, "FileKeyBackend"), "positive control: the software binary holds its backend")
+        for needle in ["SecureEnclaveBackend", "SoftwareBackend", "RecordingDisplay"] {
+            #expect(try !contains(file, needle), "\(file) holds \(needle)")
+        }
+    }
+
+    /// The test-only names are what the byte grep above looks for: a production type that carried one would either
+    /// trip the grep or hide behind it.
+    @Test func newTypesAvoidTheTestOnlyName() throws {
+        let directory = Vector.root.appendingPathComponent("signer/apple/Sources/HandsalFileKey")
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") }
+        #expect(!files.isEmpty)
+        for file in files {
+            let source = try String(contentsOf: directory.appendingPathComponent(file), encoding: .utf8)
+            for needle in ["SoftwareBackend", "KeyFile", "RecordingDisplay", "SecureEnclave"] {
+                #expect(!source.contains(needle), "\(file) contains \(needle)")
+            }
+        }
+    }
 }

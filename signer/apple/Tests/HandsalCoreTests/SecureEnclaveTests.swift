@@ -84,7 +84,7 @@ struct SecureEnclaveTests {
     private struct SilentDisplay: Display { func show(_ text: String) throws {} }
 
     private func run(_ arguments: [String], _ stdin: String = "", backend: SecureEnclaveBackend) -> Outcome {
-        let environment = Environment(backend: backend, display: { SilentDisplay() }, now: { 0 }, nonce: { Encoding.emptyHash },
+        let environment = Environment(impl: "handsal-sign-swift", backend: backend, display: { SilentDisplay() }, now: { 0 }, nonce: { Encoding.emptyHash },
                                       prompts: PromptGuard(lockPath: { try backend.lockPath() }, clock: { 0 }))
         return CLI.run(arguments: arguments, readStdin: { Array(stdin.utf8) }, environment: environment)
     }
@@ -131,12 +131,15 @@ struct SecureEnclaveTests {
 
     /// S2, SH12: nothing under Sources reads the environment (or a call that follows it) for the home. The directory
     /// service is the only source. Comments are ignored; a planted call is the check that this scan can fail.
+    /// The one exception is the software executable and its target, which is not the shipped signer and takes its key
+    /// directory from `HANDSAL_SIGN_SOFTWARE_HOME` on purpose; `onlyTheSoftwareEntryPointReadsTheEnvironment` bounds it.
     @Test func noSourceReadsTheEnvironmentForTheHome() throws {
-        let banned = ["getenv", "ProcessInfo", "NSHomeDirectory", "homeDirectoryForCurrentUser", "CFFIXED_USER_HOME", "\"HOME\"", "environ["]
+        let banned = EnvironmentReads.banned
         let sources = Vector.root.appendingPathComponent("signer/apple/Sources")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var seen = 0
         for case let url as URL in files where url.pathExtension == "swift" {
+            if url.path.contains("/HandsalFileKey/") || url.path.contains("/handsal-sign-software/") { continue }
             seen += 1
             for (number, line) in try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                 let code = line.components(separatedBy: "//")[0]
@@ -183,11 +186,11 @@ struct SecureEnclaveTests {
     @Test func theFileIsCreatedPrivateAndNeverOverwritten() throws {
         let directory = tempDirectory()
         let path = directory + "/key.json"
-        #expect(try KeyFile.read(path: path) == nil)
-        try KeyFile.createExclusive(path: path, bytes: Array("first".utf8))
-        #expect(try KeyFile.read(path: path) == Array("first".utf8))
-        #expect(throws: Refusal("key_exists")) { try KeyFile.createExclusive(path: path, bytes: Array("second".utf8)) }
-        #expect(try KeyFile.read(path: path) == Array("first".utf8))
+        #expect(try PrivateFile.read(path: path) == nil)
+        try PrivateFile.createExclusive(path: path, bytes: Array("first".utf8))
+        #expect(try PrivateFile.read(path: path) == Array("first".utf8))
+        #expect(throws: Refusal("key_exists")) { try PrivateFile.createExclusive(path: path, bytes: Array("second".utf8)) }
+        #expect(try PrivateFile.read(path: path) == Array("first".utf8))
         let file = try FileManager.default.attributesOfItem(atPath: path)
         let folder = try FileManager.default.attributesOfItem(atPath: directory)
         #expect((file[.posixPermissions] as? Int) == 0o600 && (folder[.posixPermissions] as? Int) == 0o700)
@@ -200,8 +203,8 @@ struct SecureEnclaveTests {
         FileManager.default.createFile(atPath: target, contents: Data("planted".utf8))
         let path = directory + "/key.json"
         try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: target)
-        #expect(throws: Refusal("key_exists")) { try KeyFile.createExclusive(path: path, bytes: Array("mine".utf8)) }
-        #expect(throws: Refusal("key_unavailable")) { _ = try KeyFile.read(path: path) }
+        #expect(throws: Refusal("key_exists")) { try PrivateFile.createExclusive(path: path, bytes: Array("mine".utf8)) }
+        #expect(throws: Refusal("key_unavailable")) { _ = try PrivateFile.read(path: path) }
         #expect(try String(contentsOfFile: target, encoding: .utf8) == "planted")
     }
 
@@ -212,7 +215,7 @@ struct SecureEnclaveTests {
     @Test func aBackendReadsTheKeyFileAsItsBoundKey() throws {
         let directory = tempDirectory()
         let key = stored(person: "carol")
-        try KeyFile.createExclusive(path: directory + "/key.json", bytes: KeyFile.encode(key))
+        try PrivateFile.createExclusive(path: directory + "/key.json", bytes: KeyFile.encode(key))
         let bound = try #require(try SecureEnclaveBackend(directory: directory).bound())
         #expect(bound == KeyMaterial(keyClass: "apple-se-bio", person: "carol", sign: key.sign, agree: key.agree))
     }
@@ -286,7 +289,7 @@ struct SecureEnclaveTests {
 
     private func backendWithKey(policy: BiometricPolicy) throws -> SecureEnclaveBackend {
         let directory = tempDirectory()
-        try KeyFile.createExclusive(path: directory + "/key.json", bytes: KeyFile.encode(stored()))
+        try PrivateFile.createExclusive(path: directory + "/key.json", bytes: KeyFile.encode(stored()))
         return SecureEnclaveBackend(directory: directory, policy: policy)
     }
 
@@ -343,6 +346,25 @@ struct SecureEnclaveTests {
         for use in uses { #expect(use.trimmingCharacters(in: .whitespaces) == "let context = LAContext()", "\(use)") }
         #expect(!source.contains("var context") && !source.contains("static let context"))
     }
+}
+
+/// Whether this machine can make the Secure Enclave keys the backend makes. It asks the backend itself, in a folder
+/// nobody keeps, so the answer is the one `create` gives and no second list of key flags lives here. `isAvailable`
+/// alone is not enough: a virtual machine can report the hardware as present and still refuse to make the keys.
+enum SecureEnclaveMachine {
+    static let canMakeTheKeys: Bool = {
+        let folder = NSTemporaryDirectory() + "handsal-se-probe-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        return (try? SecureEnclaveBackend(directory: folder).create(label: "probe", person: "probe") { _ in }) != nil
+    }()
+}
+
+/// T5.13, the part that needs the machine's own Secure Enclave. It runs on a Mac that has one and is skipped, by this
+/// one condition, anywhere else. Everything in `SecureEnclaveTests` runs on every machine.
+@Suite("Secure Enclave backend: the parts that need a Secure Enclave that makes keys (T5.13)",
+       .enabled(if: SecureEnclaveMachine.canMakeTheKeys))
+struct SecureEnclaveHardwareTests {
+    private func tempDirectory() -> String { NSTemporaryDirectory() + "handsal-se-\(UUID().uuidString)" }
 
     // MARK: the agreement key needs no presence (SG-16, KC-09)
 
@@ -355,9 +377,9 @@ struct SecureEnclaveTests {
 
     /// On this machine's Secure Enclave: a real agreement key, created without presence, derives a key with no finger,
     /// no context and no policy question, and a peer that holds a software key derives the same bytes. The
-    /// test runs unattended, so a key that needed a touch would fail it. Without a Secure Enclave there is nothing to measure.
-    @Test(.enabled(if: SecureEnclave.isAvailable))
-    func theSecureEnclaveAgreementKeyWorksWithNoPresence() throws {
+    /// test runs unattended, so a key that needed a touch would fail it. A machine that cannot make the keys has
+    /// nothing to measure, which the suite condition (`SecureEnclaveMachine.canMakeTheKeys`) already decided.
+    @Test func theSecureEnclaveAgreementKeyWorksWithNoPresence() throws {
         let asked = Count()
         let backend = SecureEnclaveBackend(directory: tempDirectory(), policy: BiometricPolicy { asked.hit(); return nil })
         let made = try backend.create(label: "laptop", person: "alice") { _ in }

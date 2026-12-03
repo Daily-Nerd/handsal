@@ -1,15 +1,19 @@
 """Make a throwaway genesis org for tests: software keys, a draft, and the receipts that sign it.
 
-Usage: genesis_throwaway.py mint DIR          (input JSON on stdin)
+Usage: genesis_throwaway.py mint --signer PATH --keys KEYS DIR          (input JSON on stdin)
 
-It needs cryptography>=43, declared in tools/throwaway/pyproject.toml. Run it with that project:
+PATH is the absolute path of the handsal-sign-software binary (swift build, signer/apple). KEYS and DIR must not
+exist: KEYS gets one directory per software device (the signer's key directories), DIR gets the draft and the
+receipts. The tool needs nothing beyond Python and this checkout; run it with the checker's interpreter:
 
-  uv run --project tools/throwaway python -I tools/genesis_throwaway.py mint DIR < tmp-acme.json
+  python -I tools/genesis_throwaway.py mint --signer /abs/handsal-sign-software --keys /abs/keys out < tmp-acme.json
 
 What this is, in plain words:
 
-  This makes a throwaway org for tests. It generates software keys in memory, builds the draft with the same
-  code as genesis_build.py, signs one receipt per software key, and writes the draft and the receipts to DIR.
+  This makes a throwaway org for tests. It asks the software signer to make a key for each software device,
+  builds the draft with the same code as genesis_build.py, asks the signer to sign one receipt per software key,
+  and writes the draft and the receipts to DIR. It holds no key and signs nothing itself: the signer keeps each
+  key in KEYS, so the same key signs again later, bound to this org and to no other.
 
   The key class is declared, not attested, so the keys do not prove a person or a device.
 
@@ -20,12 +24,13 @@ What this is, in plain words:
 
 The input is the input of genesis_build.py with two changes. The name must start with tmp-. A device without a
 pubkey is a software device: its label must start with "throwaway software key" and a key is made for it.
+The tool refuses any signer that does not call itself handsal-sign-software, so it never drives the Touch ID one.
 """
 import argparse
 import os
-import secrets
+import shutil
+import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 # The directory of this file is not on sys.path under -I, and genesis_build pins the checker of this checkout
@@ -33,156 +38,126 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import genesis_build  # noqa: E402,F401
 
-from cryptography.exceptions import InvalidSignature  # noqa: E402
-from cryptography.hazmat.primitives import hashes  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import ec  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric.utils import (decode_dss_signature,  # noqa: E402
-                                                            encode_dss_signature)
+from handsal_check import emit, genesis, genesis_sigs, ijson, profiles  # noqa: E402
 
-from handsal_check import emit, encoding, envelope, genesis, genesis_sigs, profiles, verifier  # noqa: E402
-
-# TODO(root-cause): class is declared, not attested (L7)
-DECLARED_CLASS = "apple-se-bio"
 SOFTWARE_LABEL = "throwaway software key"
-# Stands in for the public key of a software device while the builder reads the shape of the input: its types are
-# right, its values are never used (a key made at run time replaces it before anything is built).
-_SLOT = {"agree": {}, "class": DECLARED_CLASS, "kid": "", "sign": {}}
-# The order of the P-256 group. It only folds S to the low form; every signature is then checked with is_low_s
-# and against the public key, so a wrong value here fails loudly and is never trusted.
-_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+SIGNER_IMPL = "handsal-sign-software"
+HOME_VARIABLE = "HANDSAL_SIGN_SOFTWARE_HOME"
 
 
-def emit_payload(sign_in, fixed):
-    """The bytes the signer's `emit` writes for the `genesis.sign` original described by `sign_in`
-    ({draft, attachments}) and `fixed` ({kid, nonce, performer, ts}). Every constant is the checker's."""
-    doc = sign_in["attachments"]["document"]
-    draft = sign_in["draft"]
-    if doc["prev"] is not None:
-        raise ValueError("originals only: a change document needs a head")
-    payload = {
-        **envelope.CONSTANTS,
-        **dict.fromkeys(envelope.NULLS),
-        "cost": dict(envelope.COST),
-        "ext": {envelope.EXT_KEY: {"body": draft["body"], "kid": fixed["kid"], "org": draft["org"]}},
-        "inputs_hash": genesis.doc_hash(doc),
-        "method": draft["method"],
-        "nonce": fixed["nonce"],
-        "outputs_hash": encoding.EMPTY_HASH,
-        "parent_performer_id": None,
-        "parent_receipt_hash": None,
-        "performer_id": fixed["performer"],
-        "ts": fixed["ts"],
-    }
-    return emit.emit_subset(payload)
+class Signer:
+    """The software signer at `path`, called one command per process. Its environment holds only its key
+    directory, its stderr is ours (the person sees each render), its stdout is one JCS line. No timeout and no
+    retry: the signer's own lock never blocks."""
 
+    def __init__(self, path):
+        self.path = path
 
-def _point(public_key):
-    numbers = public_key.public_numbers()
-    return {"x": encoding.b64u_encode(numbers.x.to_bytes(32, "big")),
-            "y": encoding.b64u_encode(numbers.y.to_bytes(32, "big"))}
-
-
-class SoftwareKey:
-    """A device made of two random P-256 keys that live in this process only: the signing key and the agreement
-    key. Nothing here prints, stores or reprs a private scalar."""
-
-    def __init__(self, sign_key, agree_key):
-        self._sign = sign_key
-        self._agree = agree_key
-
-    @classmethod
-    def generate(cls):
-        return cls(ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1()))
-
-    def pubkey(self):
-        """The public half as a document reads it: {agree, class, kid, sign}, the kid derived by the checker."""
-        sign = _point(self._sign.public_key())
-        return {"agree": _point(self._agree.public_key()), "class": DECLARED_CLASS,
-                "kid": encoding.thumbprint(sign["x"], sign["y"]), "sign": sign}
-
-    def sign(self, signing_input):
-        """The 64 raw bytes R||S of ES256 over `signing_input`, with the low S the profile counts (VR-04)."""
-        r, s = decode_dss_signature(self._sign.sign(signing_input, ec.ECDSA(hashes.SHA256())))
-        if s > _N // 2:
-            s = _N - s
-        raw = r.to_bytes(32, "big") + s.to_bytes(32, "big")
-        if not verifier.is_low_s(raw):
-            raise RuntimeError("the signature is not in the low form")
+    def _run(self, command, home, value):
+        if not os.path.isabs(self.path):
+            raise genesis_build.Refusal("signer_unavailable")
+        env = {} if home is None else {HOME_VARIABLE: home}
+        stdin = b"" if value is None else emit.emit_result(value)
         try:
-            self._sign.public_key().verify(encode_dss_signature(r, s), signing_input, ec.ECDSA(hashes.SHA256()))
-        except InvalidSignature:
-            raise RuntimeError("the signature does not verify with its own public key") from None
-        return raw
+            done = subprocess.run([self.path, command], input=stdin, stdout=subprocess.PIPE, env=env, check=False)
+        except OSError:
+            raise genesis_build.Refusal("signer_unavailable") from None
+        try:
+            answer = ijson.loads(done.stdout)
+        except ijson.Unparseable:
+            answer = None
+        return done.returncode, answer
+
+    def version(self):
+        status, answer = self._run("version", None, None)
+        if status != 0 or type(answer) is not dict:
+            raise genesis_build.Refusal("signer_unavailable")
+        return answer
+
+    def _call(self, command, home, value):
+        status, answer = self._run(command, home, value)
+        if status == 0 and type(answer) is dict:
+            return answer
+        if type(answer) is dict and set(answer) == {"error"} and type(answer["error"]) is str:
+            raise genesis_build.Refusal("signer_refused", signer=answer["error"])
+        raise RuntimeError("the signer answered %s with status %d and no result" % (command, status))
+
+    def keygen(self, home, label, person):
+        """The public key {agree, class, kid, sign} of a new key kept in the directory `home`."""
+        return self._call("keygen", home, {"label": label, "person": person})
+
+    def sign(self, home, sign_in):
+        """The receipt {jws, receipt_id} of the key in `home` over `sign_in` ({attachments, draft})."""
+        return self._call("sign", home, sign_in)
 
 
-def receipt(key, sign_in, person, ts, nonce, wire):
-    """The receipt {jws, receipt_id} of `person` and `key` over `sign_in`. It is returned only if the checker's
-    key-free reader accepts it as a genesis.sign of this document by this key."""
-    kid = key.pubkey()["kid"]
-    payload = emit_payload(sign_in, {"kid": kid, "nonce": nonce, "performer": person, "ts": ts})
-    signing = (encoding.b64u_encode(emit.emit_subset({"alg": "ES256", "kid": kid})) + "."
-               + encoding.b64u_encode(payload))
-    jws = signing + "." + encoding.b64u_encode(key.sign(signing.encode("ascii")))
-    doc = sign_in["attachments"]["document"]
-    act = genesis_sigs.read(jws, doc, genesis.doc_hash(doc), sign_in["draft"]["org"], wire)
-    if act is None or act.kid != kid:
-        raise RuntimeError("the checker does not read this receipt as a genesis.sign of the document")
-    return {"jws": jws, "receipt_id": envelope.receipt_id(payload)}
-
-
-def read_input(value):
+def read_input(value, signer_class):
     """`(spec, slots)`: the builder's `read_input` of `value`, and the indexes of its software devices, the ones
-    that have no pubkey. A software device is a `{person, label}` object; every other shape fault is the builder's."""
+    that have no pubkey. A software device is a `{person, label}` object; every other shape fault is the builder's.
+    A software device stands in with a placeholder of the signer's class while the builder reads the shape of the
+    input: its types are right, its values are never used (a key the signer made replaces it before anything is
+    built)."""
+    slot = {"agree": {}, "class": signer_class, "kid": "", "sign": {}}
     devices = value.get("devices") if type(value) is dict else None
     slots = [i for i, d in enumerate(devices) if type(d) is dict and "pubkey" not in d] if type(devices) is list else []
-    filled = {**value, "devices": [{**d, "pubkey": _SLOT} if i in slots else d for i, d in enumerate(devices)]} if slots else value
+    filled = {**value, "devices": [{**d, "pubkey": slot} if i in slots else d for i, d in enumerate(devices)]} if slots else value
     return genesis_build.read_input(filled), slots
 
 
-def mint(value, profile_set, new_key, now, nonce):
-    """The draft and the receipts of a throwaway org: `{document, draft_bytes, receipts: {kid: bytes}, result}`.
-    The marker is checked before any key exists. `new_key()` makes a SoftwareKey, `now()` a UTC time text and
-    `nonce()` a hashstr, all injected."""
-    spec, slots = read_input(value)
+def mint(value, profile_set, signer, keys, directory):
+    """The draft and the receipts of a throwaway org, written to the new directory `directory`, with the keys the
+    signer made in the new directory `keys` (one subdirectory per software device index):
+    `{document, draft_bytes, receipts: {kid: bytes}, result}`. Everything that can be refused is refused before
+    a directory or a key exists. A failure after that removes what this run made and is raised again."""
+    info = signer.version()
+    if info.get("impl") != SIGNER_IMPL or type(info.get("class")) is not str:
+        raise genesis_build.Refusal("signer_unavailable")
+    spec, slots = read_input(value, info["class"])
     if not spec["name"].startswith(genesis_build.THROWAWAY_PREFIX):
         raise genesis_build.Refusal("name_not_throwaway")
     for index in slots:
         if not spec["devices"][index]["label"].startswith(SOFTWARE_LABEL):
             raise genesis_build.Refusal("label_not_throwaway", device=index)
-    keys = {index: new_key() for index in slots}
-    for index, key in keys.items():
-        spec["devices"][index] = {**spec["devices"][index], "pubkey": key.pubkey()}
-    made = genesis_build.compose(spec, profile_set)
-    sign_in = genesis_build.sign_input(made["document"])
-    receipts = {}
-    for index, key in keys.items():
-        signed = receipt(key, sign_in, spec["devices"][index]["person"], now(), nonce(), profile_set.wire)
-        receipts[key.pubkey()["kid"]] = emit.emit_result(signed) + b"\n"
-    unsigned = sorted(d["kid"] for d in made["document"]["devices"] if d["kid"] not in receipts)
-    result = {"document_hash": made["document_hash"], "draft_hash": made["draft_hash"], "hash12": made["hash12"],
-              "signed": sorted(receipts), "unsigned": unsigned}
-    return {"document": made["document"], "draft_bytes": made["draft_bytes"], "receipts": receipts, "result": result}
-
-
-def _clock():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _nonce():
-    return encoding.hashstr(secrets.token_bytes(32))
+    made = []   # the directories this run created, and so the only ones it may remove
+    try:
+        for path in (directory, keys):
+            genesis_build.make_directory(path)
+            made.append(path)
+        os.chmod(keys, 0o700)
+        homes = {index: os.path.join(keys, str(index)) for index in slots}
+        for index, home in homes.items():
+            device = spec["devices"][index]
+            spec["devices"][index] = {**device, "pubkey": signer.keygen(home, device["label"], device["person"])}
+        composed = genesis_build.compose(spec, profile_set)
+        doc = composed["document"]
+        sign_in = genesis_build.sign_input(doc)
+        receipts, key_dirs = {}, {}
+        for index, home in homes.items():
+            kid = spec["devices"][index]["pubkey"]["kid"]
+            signed = signer.sign(home, sign_in)
+            act = genesis_sigs.read(signed["jws"], doc, genesis.doc_hash(doc), sign_in["draft"]["org"], profile_set.wire)
+            if act is None or act.kid != kid or set(signed) != {"jws", "receipt_id"}:
+                raise RuntimeError("the checker does not read this receipt as a genesis.sign of the document")
+            receipts[kid] = emit.emit_result(signed) + b"\n"
+            key_dirs[kid] = str(index)
+        unsigned = sorted(d["kid"] for d in doc["devices"] if d["kid"] not in receipts)
+        result = {"document_hash": composed["document_hash"], "draft_hash": composed["draft_hash"],
+                  "hash12": composed["hash12"], "keys": key_dirs, "signed": sorted(receipts), "unsigned": unsigned}
+        genesis_build.write_once(Path(directory) / "draft.json", composed["draft_bytes"])
+        for kid, data in receipts.items():
+            genesis_build.write_once(Path(directory) / ("receipt-%s.json" % kid), data)
+    except BaseException:
+        for path in reversed(made):
+            shutil.rmtree(path)
+        raise
+    return {"document": doc, "draft_bytes": composed["draft_bytes"], "receipts": receipts, "result": result}
 
 
 def _mint(args, stdin, stdout):
+    if not os.path.isabs(args.keys):
+        raise genesis_build.Refusal("keys_not_absolute")
     value = genesis_build.read_text(stdin.read())
-    genesis_build.make_directory(args.dir)   # first: an existing DIR is refused before any key is made
-    try:
-        out = mint(value, profiles.load(), SoftwareKey.generate, _clock, _nonce)
-    except BaseException:
-        os.rmdir(args.dir)   # the empty directory this run just made: a refused draft leaves nothing behind
-        raise
-    genesis_build.write_once(Path(args.dir) / "draft.json", out["draft_bytes"])
-    for kid, data in out["receipts"].items():
-        genesis_build.write_once(Path(args.dir) / ("receipt-%s.json" % kid), data)
+    out = mint(value, profiles.load(), Signer(args.signer), args.keys, args.dir)
     stdout.write(emit.emit_result(out["result"]) + b"\n")
 
 
@@ -191,6 +166,10 @@ def _parser():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     minted = commands.add_parser("mint", help="write a throwaway draft and its receipts to a new directory")
+    minted.add_argument("--signer", required=True, metavar="PATH",
+                        help="absolute path of the handsal-sign-software binary; any other signer is refused")
+    minted.add_argument("--keys", required=True, metavar="KEYS",
+                        help="absolute path of a new directory: the signer keeps one key directory per software device in it")
     minted.add_argument("dir", metavar="DIR")
     minted.set_defaults(run=_mint)
     return parser

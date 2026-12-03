@@ -104,7 +104,7 @@ def vector():
 
 
 def vector_spec():
-    """A builder input rebuilt from the document inside the signer's published vector (XC-3a)."""
+    """A builder input rebuilt from the document inside the signer's published vector."""
     doc = vector()["input"]["attachments"]["document"]
     return {"name": doc["name"], "members": doc["members"],
             "devices": [{"person": d["person"], "label": d["label"],
@@ -117,10 +117,10 @@ def vector_registry(profile_set, hash_):
 
 
 class Bootstrap(unittest.TestCase):
-    def test_the_draft_names_the_production_profile_of_this_checkout(self):   # XC-1b
+    def test_the_draft_names_the_production_profile_of_this_checkout(self):
         self.assertEqual(genesis_build.production_profile(profiles.load()), manifest.production_profile(ROOT))
 
-    def test_foreign_handsal_check_is_refused_and_no_crypto_loaded(self):   # XC-1c
+    def test_foreign_handsal_check_is_refused_and_no_crypto_loaded(self):
         with tempfile.TemporaryDirectory() as tmp:
             decoy = Path(tmp) / "decoy"
             (decoy / "handsal_check").mkdir(parents=True)
@@ -136,7 +136,7 @@ class Bootstrap(unittest.TestCase):
                          % str(TOOLS))
         self.assertEqual((clean.returncode, clean.stdout.strip()), (0, "[]"), clean.stderr)
 
-    def test_builder_imports_no_cryptography_and_no_throwaway(self):   # XC-1a
+    def test_builder_imports_no_cryptography_and_no_throwaway(self):
         found = imported_modules(BUILDER)
         self.assertNotIn("cryptography", found)
         self.assertNotIn("genesis_throwaway", found)
@@ -195,12 +195,12 @@ class Bytes(unittest.TestCase):
     def built(self, spec):
         return genesis_build.document(genesis_build.read_input(spec), self.document["profile"], self.reg)
 
-    def test_document_bytes_equal_conformance_vector_input(self):   # XC-3a
+    def test_document_bytes_equal_conformance_vector_input(self):
         doc = self.built(vector_spec())
         want = {k: v for k, v in self.vector["input"].items() if k != "fixed"}
         self.assertEqual(emit.emit_subset(genesis_build.sign_input(doc)), emit.emit_subset(want))
 
-    def test_input_order_does_not_change_bytes(self):   # XC-3b
+    def test_input_order_does_not_change_bytes(self):
         spec = vector_spec()
         spec["relays"] = ["r.example", "a.example"]
         shuffled = {key: spec[key] for key in reversed(list(spec))}
@@ -649,7 +649,7 @@ class WriteDirectory(unittest.TestCase):
         self.assertEqual([p.name for p in (self.parent / "dir").iterdir()], ["keep"])
 
 
-# The checker names the tools use, one list for both tools (XC-2). A rename in the checker fails here, naming the
+# The checker names the tools use, one list for both tools. A rename in the checker fails here, naming the
 # module and the attribute; a use that is not listed fails in `ImportSurface.test_the_list_covers_every_use`.
 USED = [("devicekey", "defect"), ("emit", "EmitError"), ("emit", "emit_result"), ("emit", "emit_subset"),
         ("encoding", "EMPTY_HASH"), ("encoding", "b64u_encode"), ("encoding", "hashstr"), ("encoding", "thumbprint"),
@@ -663,8 +663,7 @@ USED = [("devicekey", "defect"), ("emit", "EmitError"), ("emit", "emit_result"),
         ("verifier", "VitniCli"), ("verifier", "is_low_s")]
 SURFACE = {"genesis_build.py": {"devicekey", "emit", "encoding", "genesis", "genesis_check", "genesis_sigs", "ijson",
                                 "profiles", "render", "verifier"},
-           "genesis_throwaway.py": {"emit", "encoding", "envelope", "genesis", "genesis_sigs", "profiles",
-                                    "verifier"}}
+           "genesis_throwaway.py": {"emit", "genesis", "genesis_sigs", "ijson", "profiles"}}
 
 
 def checker_uses(path):
@@ -703,13 +702,13 @@ class ImportSurface(unittest.TestCase):
     def tools(self):
         return {name: TOOLS / name for name in SURFACE if (TOOLS / name).exists()}
 
-    def test_import_surface_every_used_checker_name_exists(self):   # XC-2a
+    def test_import_surface_every_used_checker_name_exists(self):
         self.assertEqual(unresolved(USED), [])
 
-    def test_a_missing_name_is_named_never_skipped(self):   # XC-2a
+    def test_a_missing_name_is_named_never_skipped(self):
         self.assertEqual(unresolved([("genesis", "NO_SUCH_NAME")]), ["handsal_check.genesis has no attribute NO_SUCH_NAME"])
 
-    def test_import_surface_list_covers_every_use_in_both_tools(self):   # XC-2b
+    def test_import_surface_list_covers_every_use_in_both_tools(self):
         self.assertEqual(sorted(self.tools()), ["genesis_build.py", "genesis_throwaway.py"])
         for name, path in self.tools().items():
             with self.subTest(tool=name):
@@ -717,7 +716,7 @@ class ImportSurface(unittest.TestCase):
                 self.assertLessEqual(uses, set(USED))
                 self.assertLessEqual(modules, {module for module, _ in USED})
 
-    def test_the_module_set_of_each_tool_is_pinned(self):   # XC-2
+    def test_the_module_set_of_each_tool_is_pinned(self):
         for name, path in self.tools().items():
             with self.subTest(tool=name):
                 self.assertEqual(checker_uses(path)[0], SURFACE[name])
@@ -754,7 +753,7 @@ class PublicVoice(unittest.TestCase):
               "request id": "id q" + "-0123456789ab", "home path": "/" + "Users" + "/someone/x",
               "vault link": "[" + "[note]]"}
 
-    def test_public_voice_scan_detects_each_forbidden_class(self):   # XC-4b
+    def test_public_voice_scan_detects_each_forbidden_class(self):
         self.assertEqual(set(self.TOKENS), set(VOICE))
         for name, token in self.TOKENS.items():
             with self.subTest(rule=name):
@@ -764,7 +763,7 @@ class PublicVoice(unittest.TestCase):
                     self.assertEqual(voice_violations(path.read_text(encoding="utf-8")), [name])
         self.assertEqual(voice_violations("acme builds a draft for r.example"), [])
 
-    def test_public_voice_scan_blocks_new_files(self):   # XC-4a
+    def test_public_voice_scan_blocks_new_files(self):
         files = scanned_files()
         for expected in (BUILDER, PUBKEYS, Path(__file__).resolve()):
             self.assertIn(expected, files)
@@ -772,7 +771,7 @@ class PublicVoice(unittest.TestCase):
             with self.subTest(path=str(path.relative_to(ROOT))):
                 self.assertEqual(voice_violations(path.read_text(encoding="utf-8")), [])
 
-    def test_the_cli_help_is_clean(self):   # XC-4a
+    def test_the_cli_help_is_clean(self):
         done = subprocess.run([sys.executable, "-I", str(BUILDER), "--help"], capture_output=True, text=True, check=False)
         self.assertEqual((done.returncode, voice_violations(done.stdout)), (0, []))
 

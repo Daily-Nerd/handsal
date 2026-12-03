@@ -28,6 +28,15 @@ public struct KeyMaterial: Equatable, Sendable {
     }
 }
 
+/// What an act is, as far as a backend's own rule about it is concerned. The core builds it from the payload it
+/// signs and the document it renders; a caller never supplies it.
+public enum ActScope: Equatable, Sendable {
+    /// A `genesis.sign`: the org id the payload commits to (the hash of the attached document, SG-13) and the document's name.
+    case genesis(org: String, name: String)
+    /// Every other method: its name and the org the payload commits to.
+    case act(method: String, org: String)
+}
+
 /// The key store and signer behind the signer's commands (KC-07, SG-03, SG-05, SG-16).
 ///
 /// Owner of: the private keys, which never leave it, and the user verification that guards the signing key.
@@ -66,6 +75,12 @@ public protocol KeyBackend: Sendable {
     /// Called before anything is shown or asked: throws `biometric_unavailable` when the platform
     /// cannot verify a person right now (SG-08). A backend with no such condition does nothing.
     func ready() throws
+
+    /// Step 4a of `sign`, after the render and before the display: may this key sign this act? A backend may record
+    /// state that the next call sees. A refusal is an SG-08 code, decided before anything is shown or asked. Required,
+    /// with no default: every backend states its own rule, so a new one cannot inherit "anything goes" by omission.
+    /// Only `sign` calls it; `render`, `emit`, `pubkey`, `agree` and `keygen` never do.
+    func authorize(_ scope: ActScope) throws
 }
 
 extension KeyBackend {

@@ -64,7 +64,7 @@ public struct SecureEnclaveBackend: KeyBackend {
     private func keyPath() throws -> String { try resolve() + "/key.json" }
 
     private func stored() throws -> StoredKey? {
-        guard let bytes = try KeyFile.read(path: try keyPath()) else { return nil }
+        guard let bytes = try PrivateFile.read(path: try keyPath()) else { return nil }
         return try KeyFile.decode(bytes)
     }
 
@@ -112,7 +112,7 @@ public struct SecureEnclaveBackend: KeyBackend {
         try accept(material)
         let record = StoredKey(label: label, person: person, keyClass: keyClass, sign: material.sign, agree: material.agree,
                                signBlob: [UInt8](signing.dataRepresentation), agreeBlob: [UInt8](agreement.dataRepresentation))
-        try KeyFile.createExclusive(path: try keyPath(), bytes: try KeyFile.encode(record))
+        try PrivateFile.createExclusive(path: try keyPath(), bytes: try KeyFile.encode(record))
         return material
     }
 
@@ -121,6 +121,9 @@ public struct SecureEnclaveBackend: KeyBackend {
     public func ready() throws {
         if let failure = policy.unavailability() { throw SecureEnclaveErrors.refusal(for: failure) }
     }
+
+    /// A hardware key signs any act its person decides on, so there is no rule here (the person's fresh verification is the gate).
+    public func authorize(_ scope: ActScope) throws {}
 
     public func sign(_ message: [UInt8], reason: String) throws -> [UInt8] {
         guard let record = try stored() else { throw Refusal("key_unavailable") }

@@ -15,7 +15,7 @@ struct Rig {
     static let nonce = Encoding.hashstr(Array("nonce".utf8))
 
     init(person: String? = "alice", keyClass: String = "test-sw-p256", display: RecordingDisplay? = RecordingDisplay(),
-         maxPrompts: Int = 1_000, label: String = "laptop", scalar: [UInt8]? = nil, agreeScalar: [UInt8]? = nil) {
+         maxPrompts: Int = 1_000, impl: String = "handsal-sign-swift", label: String = "laptop", scalar: [UInt8]? = nil, agreeScalar: [UInt8]? = nil) {
         let backend = SoftwareBackend(keyClass: keyClass, scalar: scalar, agreeScalar: agreeScalar)
         if let person { _ = try? backend.create(label: label, person: person) { _ in } }
         let path = NSTemporaryDirectory() + "handsal-test-\(UUID().uuidString).lock"
@@ -24,7 +24,7 @@ struct Rig {
         self.display = display
         self.lockPath = path
         self.env = Environment(
-            backend: backend,
+            impl: impl, backend: backend,
             display: { if let shown { return shown }; throw Refusal("no_display") },
             now: { Forms.epochSeconds(Rig.ts)! },
             nonce: { Rig.nonce },

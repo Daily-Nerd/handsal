@@ -173,12 +173,16 @@ wheels = [
 name = "handsal-throwaway"
 version = "0.0.0"
 source = { virtual = "." }
-dependencies = [
+
+[package.dev-dependencies]
+dev = [
     { name = "cryptography" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "cryptography", specifier = ">=43" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "cryptography", specifier = ">=43" }]
 
 [[package]]
 name = "pycparser"

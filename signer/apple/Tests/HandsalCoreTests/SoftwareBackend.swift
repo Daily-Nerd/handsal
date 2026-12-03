@@ -21,6 +21,8 @@ final class SoftwareBackend: KeyBackend, @unchecked Sendable {
     private var behavior: Mode = .normal
     private var asked: [String] = []
     private var created = 0
+    private var scopesSeen: [ActScope] = []
+    private var refusal: Refusal?
     private var agreed = 0
     /// `keygen` makes the agreement key equal to the signing key: a fault the signer must refuse.
     var makesEqualPair = false
@@ -46,6 +48,13 @@ final class SoftwareBackend: KeyBackend, @unchecked Sendable {
     var privateScalar: [UInt8]? { lock.withLock { signing.map { [UInt8]($0.rawRepresentation) } } }
     /// The agreement scalar, for the tests that check no output carries it or the secret it makes (SG-03, SG-16).
     var agreementScalar: [UInt8]? { lock.withLock { agreement.map { [UInt8]($0.rawRepresentation) } } }
+    /// Every scope `authorize` was asked about, in order (step 4a of `sign`).
+    var authorizations: [ActScope] { lock.withLock { scopesSeen } }
+    /// What `authorize` throws, when a test wants the backend's rule to refuse.
+    var authorizeRefusal: Refusal? {
+        get { lock.withLock { refusal } }
+        set { lock.withLock { refusal = newValue } }
+    }
     var creations: Int { lock.withLock { created } }
     /// How many agreements ran. None of them asks a person, so `prompts` stays as it was.
     var agreements: Int { lock.withLock { agreed } }
@@ -66,6 +75,14 @@ final class SoftwareBackend: KeyBackend, @unchecked Sendable {
     /// The precheck before a prompt: a sensor that cannot verify now is refused before anything is shown.
     func ready() throws {
         try lock.withLock { if behavior == .sensorUnavailable { throw Refusal("biometric_unavailable") } }
+    }
+
+    /// The software double has no org rule of its own: it records the scope and refuses on demand.
+    func authorize(_ scope: ActScope) throws {
+        try lock.withLock {
+            scopesSeen.append(scope)
+            if let refusal { throw refusal }
+        }
     }
 
     func create(label: String, person: String, accept: (KeyMaterial) throws -> Void) throws -> KeyMaterial {
