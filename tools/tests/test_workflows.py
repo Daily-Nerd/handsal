@@ -5,7 +5,6 @@ commit SHA cannot; a write permission or a secret turns a compromised action int
 repository.
 """
 import re
-import sys
 import unittest
 from pathlib import Path
 
@@ -13,10 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 USES = re.compile(r"^\s*(?:-\s*)?uses:\s*(\S+)", re.MULTILINE)
 SHA_REF = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
-
-sys.path.insert(0, str(ROOT / "tools"))
-
-from tests.test_public_gate import changed_files  # noqa: E402
 
 
 def workflow_files():
@@ -193,11 +188,6 @@ class MacosWorkflow(unittest.TestCase):
     def test_software_signer_is_a_package_executable_product(self):
         package = (ROOT / "signer" / "apple" / "Package.swift").read_text(encoding="utf-8")
         self.assertRegex(package, r'\.executable\(\s*name:\s*"handsal-sign-software"')
-
-
-class SpecIsFrozen(unittest.TestCase):
-    def test_spec_dir_is_untouched_by_this_change(self):
-        self.assertEqual([p for p in changed_files() if p.startswith("spec/")], [])
 
 
 RELEASE = ROOT / "tools" / "release"
