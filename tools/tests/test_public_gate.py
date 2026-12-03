@@ -6,8 +6,10 @@ file never holds a banned string and passes its own gate. The ids a text may nam
 spec carries, read from `spec/` at the time of the run and never listed by hand: a plan id with a
 prefix nobody thought of is caught because it is absent from the spec.
 """
+import os
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -51,19 +53,22 @@ def violations(text, allowed):
     return found
 
 
-def git(*args):
-    done = subprocess.run(["git", "-C", str(ROOT)] + list(args), capture_output=True, text=True, check=False)
+def git(*args, root=ROOT):
+    done = subprocess.run(["git", "-C", str(root)] + list(args), capture_output=True, text=True, check=False)
     if done.returncode != 0:
         raise RuntimeError("git %s failed: %s" % (" ".join(args), done.stderr.strip()))
     return done.stdout
 
 
-def changed_files():
-    """The files this change adds or modifies against origin/main, committed or not, as repo-relative paths.
-    A tree with no origin/main (a shallow clone) fails loudly: a gate that sees nothing is not a pass."""
-    git("rev-parse", "--verify", "--quiet", BASE + "^{commit}")
-    names = git("diff", "--name-only", "--diff-filter=d", BASE).splitlines()
-    names += git("ls-files", "--others", "--exclude-standard").splitlines()
+def changed_files(root=ROOT):
+    """The files this change adds or modifies since it left origin/main, committed or not, as repo-relative paths.
+    The base is the merge-base with origin/main, so a main that moved on since the branch was cut does not put
+    its own files in the list. A tree with no origin/main (a shallow clone) fails loudly: a gate that sees nothing
+    is not a pass."""
+    git("rev-parse", "--verify", "--quiet", BASE + "^{commit}", root=root)
+    base = git("merge-base", BASE, "HEAD", root=root).strip()
+    names = git("diff", "--name-only", "--diff-filter=d", base, root=root).splitlines()
+    names += git("ls-files", "--others", "--exclude-standard", root=root).splitlines()
     return sorted(set(n for n in names if n))
 
 
@@ -93,6 +98,47 @@ class Checker(unittest.TestCase):
 
     def test_a_broken_spec_read_fails_loudly(self):
         self.assertGreaterEqual(len(spec_ids()), MIN_SPEC_IDS)
+
+
+class ChangedFilesBase(unittest.TestCase):
+    """changed_files on a throwaway repository, so the base rule is tested and not the state of this clone."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.root = Path(self.dir.name)
+        self.run_git("init", "-q", "-b", "main")
+        self.commit("base.txt")
+
+    def run_git(self, *args):
+        env = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "PATH": os.environ["PATH"]}
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "-c", "commit.gpgsign=false"] + list(args), check=True, capture_output=True, env=env)
+
+    def commit(self, name):
+        (self.root / name).write_text(name + str(len(list(self.root.iterdir()))), encoding="utf-8")
+        self.run_git("add", name)
+        self.run_git("commit", "-q", "-m", "add " + name)
+
+    def test_a_main_that_moved_on_adds_none_of_its_files(self):
+        self.run_git("checkout", "-q", "-b", "feature")
+        self.commit("mine.txt")
+        self.run_git("checkout", "-q", "main")
+        self.commit("theirs.txt")
+        self.commit("base.txt")  # main edits a file the branch never touched
+        self.run_git("update-ref", "refs/remotes/origin/main", "main")
+        self.run_git("checkout", "-q", "feature")
+        self.assertEqual(changed_files(self.root), ["mine.txt"])
+
+    def test_uncommitted_and_untracked_files_count(self):
+        self.run_git("update-ref", "refs/remotes/origin/main", "main")
+        (self.root / "base.txt").write_text("edited", encoding="utf-8")
+        (self.root / "new.txt").write_text("new", encoding="utf-8")
+        self.assertEqual(changed_files(self.root), ["base.txt", "new.txt"])
+
+    def test_a_tree_without_origin_main_fails_loudly(self):
+        with self.assertRaises(RuntimeError):
+            changed_files(self.root)
 
 
 class ChangeFiles(unittest.TestCase):
