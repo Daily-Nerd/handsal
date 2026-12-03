@@ -5,6 +5,7 @@ commit SHA cannot; a write permission or a secret turns a compromised action int
 repository.
 """
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -13,9 +14,22 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 USES = re.compile(r"^\s*(?:-\s*)?uses:\s*(\S+)", re.MULTILINE)
 SHA_REF = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 
+sys.path.insert(0, str(ROOT / "tools"))
+
+from tests.test_public_gate import changed_files  # noqa: E402
+
 
 def workflow_files():
     return sorted(WORKFLOWS.glob("*.yml")) + sorted(WORKFLOWS.glob("*.yaml"))
+
+
+def proof_command(name):
+    """The command of a final-proof.sh step, with its `$pl_uv` wrapper read as plain `uv`: the one source of
+    the runner, so a CI step and the local proof cannot drift."""
+    proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
+    lines = [l for l in proof.splitlines() if l.startswith("step %s " % name)]
+    assert len(lines) == 1, "final-proof.sh has %d steps named %s" % (len(lines), name)
+    return lines[0][len("step %s " % name):].replace("$pl_uv", "uv", 1)
 
 
 class WindowsWorkflow(unittest.TestCase):
@@ -96,19 +110,11 @@ class LinuxServerWorkflow(unittest.TestCase):
         proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
         self.assertIn(command, proof)
 
-    def proof_command(self, name):
-        """The command of a final-proof.sh step, with its `$pl_uv` wrapper read as plain `uv`: the one source of
-        the runner, so the CI step and the local proof cannot drift."""
-        proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
-        lines = [l for l in proof.splitlines() if l.startswith("step %s " % name)]
-        self.assertEqual(len(lines), 1)
-        return lines[0][len("step %s " % name):].replace("$pl_uv", "uv", 1)
-
     def test_every_unit_suite_of_the_final_proof_runs_in_the_job_by_the_same_command(self):
         """A suite no gate runs is a hidden link: a checker change can break it unseen."""
         for name in ("tools-tests", "throwaway-tests", "checker-tests", "conformance-tests", "gen-tests"):
             with self.subTest(suite=name):
-                command = self.proof_command(name)
+                command = proof_command(name)
                 self.assertTrue(command.startswith("uv run "), command)
                 # the whole command: the narrower runs of the same suite (-p, -k) are not this step
                 found = [s for s in steps_of(self.text) if re.search(re.escape(command) + r"(?!\S)(?!\s+(?:-p|-k)\b)", " ".join(s.split()))]
@@ -121,7 +127,7 @@ class LinuxServerWorkflow(unittest.TestCase):
         """The check compares the class table with the one of the previous tag (a published class never changes). No
         other step runs it, so a pull request could change a class and pass. The step is the `catalog` step of
         tools/release/final-proof.sh, unconditional and not soft; the checkout it needs fetches every tag."""
-        command = self.proof_command("catalog")
+        command = proof_command("catalog")
         self.assertTrue(command.startswith("uv run "), command)
         found = [s for s in steps_of(self.text) if re.search(re.escape(command) + r"(?!\S)(?!\s+--)", " ".join(s.split()))]
         self.assertEqual(len(found), 1)
@@ -131,6 +137,67 @@ class LinuxServerWorkflow(unittest.TestCase):
 
     def test_it_runs_the_linux_installer_test(self):
         self.assertIn("tools/install/test-install-linux.sh", self.text)
+
+
+class MacosWorkflow(unittest.TestCase):
+    """The software signer is built and used only on a Mac, so a Mac lane runs the Swift suite and then the
+    throwaway suite that needs the binary the Swift build leaves. Its commands are read from final-proof.sh."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = WORKFLOWS / "macos.yml"
+        cls.text = cls.path.read_text(encoding="utf-8") if cls.path.is_file() else ""
+        cls.steps = steps_of(cls.text)
+
+    def step_index(self, command):
+        found = [i for i, s in enumerate(self.steps) if re.search(re.escape(command) + r"(?!\S)", " ".join(s.split()))]
+        self.assertEqual(len(found), 1, command)
+        return found[0]
+
+    def test_macos_lane_mirrors_final_proof(self):
+        self.assertTrue(self.path.is_file())
+        self.assertRegex(self.text, r"runs-on:\s*macos-\d+\b")
+        self.assertRegex(self.text, r"(?m)^  push:\s*\n\s+branches:\s*\[main\]")
+        self.assertRegex(self.text, r"(?m)^  pull_request:\s*$")
+        # a filtered lane is a hidden link: the throwaway suite depends on the checker
+        self.assertNotRegex(self.text, r"(?m)^\s+(paths|paths-ignore):")
+        # a cached build directory is a stale-binary risk for the link tests that read the binaries
+        self.assertNotIn("actions/cache", self.text)
+        self.assertNotRegex(self.text, r"enable-cache:\s*true")
+        self.assertRegex(self.text, r"(?m)^\s+timeout-minutes:\s*\d+")
+
+    def test_workflow_commands_mirror_final_proof(self):
+        for name in ("swift-tests", "throwaway-tests"):
+            with self.subTest(step=name):
+                found = self.steps[self.step_index(proof_command(name))]
+                self.assertNotRegex(found, r"(?m)^\s+if:")
+                for soft in ("|| true", "|| echo", "|| :", "set +e", "continue-on-error", "2>/dev/null"):
+                    self.assertNotIn(soft, found)
+        self.assertNotIn("continue-on-error", self.text)
+
+    def test_workflow_builds_swift_before_throwaway_tests(self):
+        self.assertLess(self.step_index(proof_command("swift-tests")), self.step_index(proof_command("throwaway-tests")))
+
+    def test_final_proof_builds_swift_before_throwaway_tests(self):
+        proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
+        self.assertLess(proof.index("\nstep swift-tests "), proof.index("\nstep throwaway-tests "))
+
+    def test_software_signer_is_never_installed_or_released(self):
+        shipped = sorted((ROOT / "tools" / "install").glob("*")) + sorted((ROOT / "tools" / "release").glob("*"))
+        self.assertTrue(shipped)
+        for path in shipped:
+            if path.is_file() and path.name != "final-proof.sh":
+                with self.subTest(path=path.name):
+                    self.assertNotIn("handsal-sign-software", path.read_text(encoding="utf-8", errors="replace"))
+
+    def test_software_signer_is_a_package_executable_product(self):
+        package = (ROOT / "signer" / "apple" / "Package.swift").read_text(encoding="utf-8")
+        self.assertRegex(package, r'\.executable\(\s*name:\s*"handsal-sign-software"')
+
+
+class SpecIsFrozen(unittest.TestCase):
+    def test_spec_dir_is_untouched_by_this_change(self):
+        self.assertEqual([p for p in changed_files() if p.startswith("spec/")], [])
 
 
 RELEASE = ROOT / "tools" / "release"
