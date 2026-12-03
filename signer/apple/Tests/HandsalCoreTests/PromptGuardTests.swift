@@ -1,6 +1,9 @@
 import Foundation
 import HandsalCore
+import Darwin
 import Testing
+
+@testable import HandsalFileKey
 
 private func tempLock() -> String { NSTemporaryDirectory() + "handsal-guard-\(UUID().uuidString).lock" }
 
@@ -81,5 +84,49 @@ final class Counter: @unchecked Sendable {
     var value: Int {
         get { lock.withLock { current } }
         set { lock.withLock { current = newValue } }
+    }
+}
+
+/// The software executable's guard is the same one, with the lock in the key directory.
+@Suite("prompt guard of the software executable")
+struct SoftwarePromptGuardTests {
+
+    private func boundHome() throws -> (home: String, org: String, input: JValue) {
+        let home = scratchHome(), org = hsh("guard org")
+        #expect(try SoftwareProcess.keygen(home: home).status == 0)
+        try SoftwareProcess.bind(home: home, org: org)
+        return (home, org, approveInput(org: org))
+    }
+
+    @Test func aHeldLockIsPromptRefused() throws {
+        let (home, org, input) = try boundHome()
+        let fd = open(home + "/prompt.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        #expect(fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0)
+        let before = try Data(contentsOf: URL(fileURLWithPath: home + "/org.json"))
+        let refused = try SoftwareProcess.run(["sign"], home: home, input)
+        #expect(refused.status == 4 && SoftwareProcess.text(refused.out) == errorLine("prompt_refused") + "\n")
+        #expect(refused.err.isEmpty, "nothing is shown for a refused prompt")
+        #expect(try Data(contentsOf: URL(fileURLWithPath: home + "/org.json")) == before, "state unchanged")
+        #expect(try FileKeyStore.decodeOrg(try #require(try PrivateFile.read(path: home + "/org.json"))) == org)
+        flock(fd, LOCK_UN); close(fd)
+        #expect(try SoftwareProcess.run(["sign"], home: home, input).status == 0)
+    }
+
+    @Test func theLockLivesInTheKeyDir() throws {
+        let (home, _, input) = try boundHome()
+        #expect(try SoftwareProcess.run(["sign"], home: home, input).status == 0)
+        let attributes = try FileManager.default.attributesOfItem(atPath: home + "/prompt.lock")
+        #expect((attributes[.posixPermissions] as? Int) == 0o600)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: home).sorted() == ["key.json", "org.json", "prompt.lock"])
+    }
+
+    /// C5: each run is one process, so the per-process limit only ever binds inside one. The unit is the guard itself,
+    /// with the defaults `Environment.live` gives it: 5 prompts in 60 seconds.
+    @Test func aBurstBeyondTheRateIsRefused() throws {
+        let guardian = PromptGuard(lockPath: tempLock(), clock: { 0 })
+        for _ in 0..<5 { #expect(try guardian.guarded { 1 } == 1) }
+        var ran = false
+        #expect(throws: Refusal("prompt_refused")) { try guardian.guarded { ran = true; return 1 } }
+        #expect(!ran)
     }
 }

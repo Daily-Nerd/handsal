@@ -10,10 +10,12 @@ struct ProcessTests {
 
     struct Result { let status: Int32; let out: [UInt8]; let err: [UInt8] }
 
-    static func run(_ args: [String], stdin: [UInt8] = [], binary name: String = "handsal-sign") throws -> Result {
+    static func run(_ args: [String], stdin: [UInt8] = [], binary name: String = "handsal-sign",
+                    environment: [String: String]? = nil) throws -> Result {
         let process = Process()
         process.executableURL = binary(name)
         process.arguments = args
+        if let environment { process.environment = environment }
         let input = Pipe(), output = Pipe(), error = Pipe()
         process.standardInput = input
         process.standardOutput = output

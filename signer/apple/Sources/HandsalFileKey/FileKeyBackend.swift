@@ -30,6 +30,10 @@ import HandsalCore
 /// - SG-07: the render goes to stderr (`/dev/stderr`), not to `/dev/tty`: the process has no controlling terminal of its own.
 /// - SG-08: step 4a, the org binding, is added between the render and the display. It is a no-op for the hardware backend.
 ///
+/// The prompt guard is the shipped one (SG-10), with its lock in the key directory. Each run of the executable is one
+/// process, so the limit of 5 prompts per 60 seconds binds only inside one run and never across runs; across runs only
+/// the lock does, and it refuses a sign that overlaps another on the same key directory (`prompt_refused`, exit 4).
+///
 /// Failure modes, each a `Refusal` with an SG-08 code: `key_unavailable` (no home, no key, a damaged or inconsistent
 /// record, a record a group or the world can read), `key_exists`, `schema_refused` (a label without the marker),
 /// `identity_mismatch` (the binding refuses an act), `internal`.
