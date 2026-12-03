@@ -7,6 +7,9 @@ import Darwin
 /// recording display; the shipped binary builds `live`. Nothing else decides who the signer signs
 /// as: the person is the one bound to the key at keygen.
 public struct Environment: Sendable {
+    /// The `impl` of SG-02: which executable this is. Chosen by the entry point, required, with no
+    /// default: a default would let a new entry point claim to be the shipped signer.
+    public let impl: String
     public var backend: any KeyBackend
     /// Opens the display channel, or throws `no_display`.
     public var display: @Sendable () throws -> any Display
@@ -14,16 +17,18 @@ public struct Environment: Sendable {
     public var nonce: @Sendable () -> String
     public var prompts: PromptGuard
 
-    public init(backend: any KeyBackend, display: @escaping @Sendable () throws -> any Display,
+    public init(impl: String, backend: any KeyBackend, display: @escaping @Sendable () throws -> any Display,
                 now: @escaping @Sendable () -> Int, nonce: @escaping @Sendable () -> String, prompts: PromptGuard) {
-        self.backend = backend; self.display = display; self.now = now; self.nonce = nonce; self.prompts = prompts
+        self.impl = impl; self.backend = backend; self.display = display; self.now = now; self.nonce = nonce; self.prompts = prompts
     }
 
-    /// The shipped signer: the controlling terminal, the system clock, 32 bytes from the system
-    /// CSPRNG, and a prompt lock at `lockPath`.
-    public static func live(backend: any KeyBackend, lockPath: @escaping @Sendable () throws -> String) -> Environment {
+    /// A signer process: the display channel the entry point names (`displayPath`), the system
+    /// clock, 32 bytes from the system CSPRNG, and a prompt lock at `lockPath`. Each entry point
+    /// says who it is (`impl`) and where its person reads the render; the core knows neither.
+    public static func live(impl: String, backend: any KeyBackend, displayPath: String,
+                            lockPath: @escaping @Sendable () throws -> String) -> Environment {
         let clock: @Sendable () -> Int = { Int(time(nil)) }
-        return Environment(backend: backend, display: { try TTYDisplay.open(path: TTYDisplay.standardPath) },
+        return Environment(impl: impl, backend: backend, display: { try TTYDisplay.open(path: displayPath) },
                            now: clock, nonce: PayloadBuilder.freshNonce,
                            prompts: PromptGuard(lockPath: lockPath, clock: clock))
     }

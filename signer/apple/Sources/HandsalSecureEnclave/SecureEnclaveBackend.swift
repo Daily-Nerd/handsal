@@ -122,6 +122,9 @@ public struct SecureEnclaveBackend: KeyBackend {
         if let failure = policy.unavailability() { throw SecureEnclaveErrors.refusal(for: failure) }
     }
 
+    /// A hardware key signs any act its person decides on, so there is no rule here (the person's fresh verification is the gate).
+    public func authorize(_ scope: ActScope) throws {}
+
     public func sign(_ message: [UInt8], reason: String) throws -> [UInt8] {
         guard let record = try stored() else { throw Refusal("key_unavailable") }
         let context = LAContext()

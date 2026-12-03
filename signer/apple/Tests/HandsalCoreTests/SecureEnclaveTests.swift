@@ -84,7 +84,7 @@ struct SecureEnclaveTests {
     private struct SilentDisplay: Display { func show(_ text: String) throws {} }
 
     private func run(_ arguments: [String], _ stdin: String = "", backend: SecureEnclaveBackend) -> Outcome {
-        let environment = Environment(backend: backend, display: { SilentDisplay() }, now: { 0 }, nonce: { Encoding.emptyHash },
+        let environment = Environment(impl: "handsal-sign-swift", backend: backend, display: { SilentDisplay() }, now: { 0 }, nonce: { Encoding.emptyHash },
                                       prompts: PromptGuard(lockPath: { try backend.lockPath() }, clock: { 0 }))
         return CLI.run(arguments: arguments, readStdin: { Array(stdin.utf8) }, environment: environment)
     }
