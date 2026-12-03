@@ -663,8 +663,7 @@ USED = [("devicekey", "defect"), ("emit", "EmitError"), ("emit", "emit_result"),
         ("verifier", "VitniCli"), ("verifier", "is_low_s")]
 SURFACE = {"genesis_build.py": {"devicekey", "emit", "encoding", "genesis", "genesis_check", "genesis_sigs", "ijson",
                                 "profiles", "render", "verifier"},
-           "genesis_throwaway.py": {"emit", "encoding", "envelope", "genesis", "genesis_sigs", "profiles",
-                                    "verifier"}}
+           "genesis_throwaway.py": {"emit", "genesis", "genesis_sigs", "ijson", "profiles"}}
 
 
 def checker_uses(path):
