@@ -219,7 +219,7 @@ struct GenesisTests {
         try Genesis.checkAlone(doc)
         expect("policy_invalid", setting(doc, ["policy", "witness", "relay_kid"], str(x)))
         expect("policy_invalid", setting(doc, ["policy", "witness", "extra"], .null))
-        expect("policy_invalid", setting(doc, ["policy", "witness", "relay_pub_jwk", "crv"], str("P-384")))
+        expect("policy_invalid", setting(doc, ["policy", "witness", "relay_pub_jwk", "crv"], str("secp384r1")))
         expect("policy_invalid", setting(doc, ["policy", "witness", "max_tip_age_s"], str("x")))
         expect("policy_out_of_bounds", setting(doc, ["policy", "witness", "max_tip_age_s"], str("59")))
         expect("policy_out_of_bounds", setting(doc, ["policy", "witness", "max_tip_age_s"], str("86401")))
@@ -292,5 +292,29 @@ struct GenesisTextTests {
         let doc = try original()
         #expect(throws: Refusal("genesis_schema")) { try Render.genesisText(document: setting(doc, ["name"], nil), previous: nil) }
         #expect(throws: Refusal("genesis_schema")) { try Render.genesisText(document: .null, previous: nil) }
+    }
+}
+
+@Suite("an original that lists a key")
+struct ListingOriginalTests {
+    @Test func theKeyReplacesTheFirstDeviceOfItsPersonAndTheDocumentStaysValidAlone() throws {
+        let rig = Rig(person: "bob")
+        let key = try #require(rig.material)
+        let doc = try GenesisDocs.original(named: "tmp-acme", listing: key)
+        try Genesis.checkAlone(doc, Editions.context())
+        #expect(doc["name"]?.str == "tmp-acme")
+        let devices = try #require(doc["devices"]?.list)
+        #expect(devices.count == 3)
+        let mine = try #require(devices.first { $0["kid"]?.str == key.kid })
+        #expect(devices.filter { $0["kid"]?.str == key.kid }.count == 1)
+        #expect(mine["person"]?.str == "bob")
+        let sign: JValue? = mine["sign"], agree: JValue? = mine["agree"]
+        #expect(sign == key.sign.value)
+        #expect(agree == key.agree.value)
+        let kids = devices.compactMap { $0["kid"]?.str }
+        #expect(kids == kids.sorted())
+        // the other people keep their own devices
+        let people = Set(devices.compactMap { $0["person"]?.str })
+        #expect(people == ["alice", "bob", "carol"])
     }
 }

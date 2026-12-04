@@ -686,6 +686,237 @@ class Cli(unittest.TestCase):
         self.assertEqual((done.returncode, ijson.loads(done.stdout), done.stderr), (2, {"error": "signer_unavailable"}, b""))
         self.assertEqual(list(self.root.iterdir()), [])
 
+class AddDeviceRefusals(unittest.TestCase):
+    """`add-device` against stand-ins for the signer and the link tool. Every refusal comes before a key exists,
+    and the stand-ins prove it: a link that fails if called, a signer that records every call."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.key = str(self.root / "new")
+        self.signers = [str(self.root / "alice"), str(self.root / "bob")]
+        self.signer = fixture_receipts.FakeSigner()
+        self.link = fixture_receipts.FakeLink(fail=True)
+        self.profile_set = profiles.load()
+        self.org = Org()
+        self.org_id = genesis.doc_hash(self.org.doc)
+
+    def value(self, **changes):
+        value = {"original": self.org.doc, "parent": {"id": self.org_id, "performer": None}, "person": "alice",
+                 "label": LABEL + " new", "signers": list(self.signers)}
+        value.update(changes)
+        return value
+
+    def add(self, value=None, signer=None, link=None):
+        return genesis_throwaway.add_device(self.value() if value is None else value, self.profile_set,
+                                            signer or self.signer, link or self.link, self.key)
+
+    def refused(self, value=None, signer=None, link=None):
+        with self.assertRaises(genesis_build.Refusal) as caught:
+            self.add(value, signer, link)
+        return caught.exception
+
+    def nothing_made(self):
+        return (self.signer.keygens(), self.link.calls, Path(self.key).exists())
+
+    def main(self, args, value=None, signer=None, link=None):
+        stdout, stderr = io.BytesIO(), io.StringIO()
+        raw = json.dumps(self.value() if value is None else value).encode()
+        with mock.patch.object(genesis_throwaway, "Signer", lambda path: signer or self.signer), \
+                mock.patch.object(genesis_throwaway, "Link", lambda path: link or self.link), \
+                contextlib.redirect_stderr(stderr):
+            status = genesis_throwaway.main(["add-device", *args], io.BytesIO(raw), stdout)
+        return status, ijson.loads(stdout.getvalue())
+
+    def cli(self, signer="/abs/signer", link="/abs/link", key=None, **kwargs):
+        return self.main(["--signer", signer, "--link", link, "--key", self.key if key is None else key], **kwargs)
+
+    def test_wrong_impl(self):
+        signer = fixture_receipts.FakeSigner(impl="handsal-sign-swift")
+        refusal = self.refused(signer=signer)
+        self.assertEqual((refusal.code, signer.calls, self.link.calls, Path(self.key).exists()),
+                         ("signer_unavailable", [("version",)], 0, False))
+
+    def test_non_tmp_original(self):
+        spec = {"name": "acme", "members": [{"id": p, "role": "maintainer"} for p in PEOPLE], "persons": "2", "relays": [],
+                "devices": [{"person": p, "label": p + " mac", "pubkey": k.pubkey()} for p, k in self.org.keys.items()]}
+        original = genesis_build.compose(spec, self.profile_set)["document"]
+        refusal = self.refused(self.value(original=original))
+        self.assertEqual((refusal.code, self.nothing_made()), ("name_not_throwaway", ([], 0, False)))
+
+    def test_a_change_as_original(self):
+        change = {**self.org.doc, "prev": encoding.hashstr(b"an earlier document")}
+        refusal = self.refused(self.value(original=change))
+        self.assertEqual((refusal.code, self.nothing_made()), ("not_original", ([], 0, False)))
+
+    def test_an_original_the_checker_refuses_gives_the_checkers_code(self):
+        broken = {**self.org.doc, "v": "0"}
+        refusal = self.refused(self.value(original=broken))
+        self.assertNotIn(refusal.code, ("not_original", "name_not_throwaway", "malformed_input"))
+        self.assertEqual(self.nothing_made(), ([], 0, False))
+
+    def test_bad_label(self):
+        refusal = self.refused(self.value(label="alice laptop"))
+        self.assertEqual((refusal.code, self.nothing_made()), ("label_not_throwaway", ([], 0, False)))
+
+    def test_relative_key(self):
+        status, answer = self.cli(key="new")
+        self.assertEqual((status, answer, self.signer.calls, self.link.calls), (2, {"error": "key_not_absolute"}, [], 0))
+
+    def test_relative_signer(self):
+        status, answer = self.main(["--signer", "/abs/signer", "--link", "/abs/link", "--key", self.key],
+                                   self.value(signers=[self.signers[0], "bob"]))
+        self.assertEqual((status, answer, self.signer.calls, self.link.calls),
+                         (2, {"error": "key_not_absolute", "signer": 1}, [], 0))
+        stdout = io.BytesIO()
+        with mock.patch.object(genesis_throwaway, "Link", lambda path: self.link):   # the real Signer judges its own path
+            status = genesis_throwaway.main(["add-device", "--signer", "signer", "--link", "/abs/link", "--key", self.key],
+                                            io.BytesIO(json.dumps(self.value()).encode()), stdout)
+        self.assertEqual((status, ijson.loads(stdout.getvalue()), self.link.calls, Path(self.key).exists()),
+                         (2, {"error": "signer_unavailable"}, 0, False))
+
+    def test_relative_link(self):
+        stdout = io.BytesIO()
+        with mock.patch.object(genesis_throwaway, "Signer", lambda path: self.signer):   # the real Link judges its own path
+            status = genesis_throwaway.main(["add-device", "--signer", "/abs/signer", "--link", "link", "--key", self.key],
+                                            io.BytesIO(json.dumps(self.value()).encode()), stdout)
+        self.assertEqual((status, ijson.loads(stdout.getvalue()), self.signer.keygens(), Path(self.key).exists()),
+                         (2, {"error": "link_unavailable"}, [], False))
+
+    def test_existing_home(self):
+        Path(self.key).mkdir()
+        (Path(self.key) / "keep.txt").write_text("keep")
+        status, answer = self.cli()
+        self.assertEqual((status, answer, self.signer.calls, self.link.calls), (2, {"error": "key_exists"}, [], 0))
+        self.assertEqual([p.name for p in Path(self.key).iterdir()], ["keep.txt"])
+
+    def test_malformed_input(self):
+        good = self.value()
+        cases = {"not an object": [], "missing signers": {k: v for k, v in good.items() if k != "signers"},
+                 "extra name": {**good, "extra": "x"}, "original not an object": {**good, "original": "x"},
+                 "parent not closed": {**good, "parent": {"id": self.org_id}}, "parent id not text": {**good, "parent": {"id": 1, "performer": None}},
+                 "person not text": {**good, "person": 1}, "label not text": {**good, "label": None},
+                 "signers not a list": {**good, "signers": "x"}, "signers empty": {**good, "signers": []},
+                 "signer not text": {**good, "signers": [1]}}
+        for name, value in cases.items():
+            with self.subTest(case=name):
+                status, answer = self.cli(value=value)
+                self.assertEqual((status, answer, self.signer.calls, self.link.calls), (2, {"error": "malformed_input"}, [], 0))
+
+    def test_a_link_that_refuses_stops_before_the_key(self):
+        link = fixture_receipts.FakeLink(refusal=genesis_build.Refusal("link_refused", link="no_display"))
+        refusal = self.refused(link=link)
+        self.assertEqual((refusal.code, refusal.extra, self.signer.keygens(), Path(self.key).exists()),
+                         ("link_refused", {"link": "no_display"}, [], False))
+
+    def test_add_device_help_names_signer_and_link(self):
+        done = subprocess.run([sys.executable, "-I", str(SOURCE), "add-device", "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0)
+        for phrase in ("--signer", "--link", "--key", "handsal-sign-software", "handsal-link"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, done.stdout)
+        self.assertIn("add-device", genesis_throwaway.__doc__)
+
+    def test_a_home_made_by_someone_else_in_the_meantime_is_never_removed(self):
+        class Racing(fixture_receipts.FakeLink):
+            """Another process makes the key directory while the person reads the link code, after the early check."""
+
+            def code(link):
+                Path(self.key).mkdir()
+                (Path(self.key) / "keep.txt").write_text("keep")
+                return super().code()
+
+        try:
+            self.add(link=Racing())
+        except genesis_build.Refusal as refusal:
+            code = refusal.code
+        except Exception as crash:   # whatever it is, the directory is judged first
+            code = type(crash).__name__
+        self.assertEqual([p.name for p in Path(self.key).iterdir()] if Path(self.key).is_dir() else None, ["keep.txt"])
+        self.assertEqual((code, self.signer.keygens()), ("key_exists", []))
+
+    def test_failing_pop_removes_home(self):
+        class Failing(fixture_receipts.FakeSigner):
+            """Signs the primary and the endorsements with canned receipts, and refuses the new key's PoP."""
+
+            def sign(self, home, sign_in):
+                self.calls.append(("sign", home))
+                if home == key:
+                    raise genesis_build.Refusal("signer_refused", signer="identity_mismatch")
+                return {"jws": home, "receipt_id": encoding.hashstr(home.encode())}
+
+        key = self.key
+        signer = Failing()
+        for home in self.signers:
+            signer._keys[home] = (fixture_receipts.SoftwareKey.generate(), "x")
+            Path(home).mkdir()
+            (Path(home) / "key.json").write_text("keep")
+        link = fixture_receipts.FakeLink()
+        kids = {home: signer.pubkey(home)["kid"] for home in self.signers}
+        signer.calls.clear()
+
+        def read(text, wire, org):
+            kid = kids.get(text) or signer.made[-1]["kid"]
+            method = genesis_throwaway.DEVICE_ADD if text == self.signers[0] else genesis_throwaway.ENDORSE
+            return mock.Mock(kid=kid, method=method, id=encoding.hashstr(text.encode()), performer="alice")
+
+        with mock.patch.object(genesis_throwaway.chain, "read", read):
+            refusal = self.refused(signer=signer, link=link)
+        self.assertEqual((refusal.code, refusal.extra, Path(self.key).exists()), ("signer_refused", {"signer": "identity_mismatch"}, False))
+        self.assertEqual([c[0] for c in signer.calls if c[0] not in ("version", "pubkey")],
+                         ["keygen", "sign", "sign", "sign"])
+        self.assertEqual([(Path(home) / "key.json").read_text() for home in self.signers], ["keep", "keep"])   # signers' homes untouched
+
+
+class LinkClient(unittest.TestCase):
+    """`Link.code()` against scripts that answer like handsal-link: the contract is the wire."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.hash = encoding.hashstr(b"a link code for the tests")
+
+    def script(self, out, status=0, name="link", mode=0o755):
+        path = self.root / name
+        path.write_text("#!/bin/sh\nprintf '%%s\\n' '%s'\nexit %d\n" % (out, status))
+        path.chmod(mode)
+        return genesis_throwaway.Link(str(path))
+
+    def test_the_hash_is_the_whole_answer(self):
+        self.assertEqual(self.script('{"link_code_hash":"%s"}' % self.hash).code(), self.hash)
+
+    def test_a_refusal_is_reported_with_the_link_word(self):
+        with self.assertRaises(genesis_build.Refusal) as caught:
+            self.script('{"error":"no_display"}', status=4).code()
+        self.assertEqual((caught.exception.code, caught.exception.extra), ("link_refused", {"link": "no_display"}))
+
+    def test_a_tool_that_cannot_run_is_unavailable(self):
+        for name, link in (("relative", genesis_throwaway.Link("link")), ("missing", genesis_throwaway.Link(str(self.root / "absent"))),
+                           ("not executable", self.script("x", name="plain", mode=0o644))):
+            with self.subTest(case=name), self.assertRaises(genesis_build.Refusal) as caught:
+                link.code()
+            self.assertEqual(caught.exception.code, "link_unavailable")
+
+    def test_any_other_answer_crashes_loudly(self):
+        for name, out, status in (("not json", "nope", 0), ("extra name", '{"link_code_hash":"%s","x":"1"}' % self.hash, 0),
+                                  ("not a hash", '{"link_code_hash":"abc"}', 0), ("success without hash", '{"error":"x"}', 0),
+                                  ("hash with a failing status", '{"link_code_hash":"%s"}' % self.hash, 4), ("silent failure", "", 5)):
+            with self.subTest(case=name), self.assertRaises(RuntimeError):
+                self.script(out, status=status).code()
+
+    def test_the_tool_runs_with_no_argument_no_stdin_and_an_empty_environment(self):
+        capture = self.root / "seen"
+        path = self.root / "probe"
+        path.write_text("#!/bin/sh\nprintf '%%s|%%s|%%s\\n' \"$#\" \"$LEAK_CANARY\" \"$(cat)\" > %s\n"
+                        "printf '%%s\\n' '{\"link_code_hash\":\"%s\"}'\n" % (capture, self.hash))
+        path.chmod(0o755)
+        with mock.patch.dict(os.environ, {"LEAK_CANARY": "inherited"}):
+            self.assertEqual(genesis_throwaway.Link(str(path)).code(), self.hash)
+        self.assertEqual(capture.read_text(), "0||\n")
+
+
 def surface(path):
     """`(modules, uses)` of the checker in the source at `path`: the modules it imports and every `module.attr`."""
     modules, uses = set(), set()
@@ -710,8 +941,10 @@ class ImportSurface(unittest.TestCase):
                    if not hasattr(importlib.import_module("handsal_check." + module), attr)]
         self.assertEqual(missing, [])
 
-    def test_the_throwaway_reads_no_more_of_the_checker_than_the_builder_and_the_envelope(self):   # twin of the builder suite's guard
-        self.assertLessEqual(surface(SOURCE)[0], surface(TOOLS / "genesis_build.py")[0] | {"envelope"})
+    def test_the_throwaway_reads_no_more_of_the_checker_than_the_builder_the_envelope_and_the_chain_reader(self):   # twin of the builder suite's guard
+        # `chain` reads each receipt the signer returns and `errors` is the checker's refusal type: the two modules
+        # add-device needs beyond the draft builder
+        self.assertLessEqual(surface(SOURCE)[0], surface(TOOLS / "genesis_build.py")[0] | {"envelope", "chain", "errors"})
 
 
 class Confinement(unittest.TestCase):

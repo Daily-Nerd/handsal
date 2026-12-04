@@ -156,7 +156,7 @@ class FakeSigner:
 
     def keygen(self, home, label, person):
         self.calls.append(("keygen", home))
-        os.mkdir(home, 0o700)   # the signer creates the key directory, like the real one
+        os.makedirs(home, mode=0o700, exist_ok=True)   # like the real one: it makes the directory if absent, and uses one that exists
         key = SoftwareKey.generate()
         self._keys[home] = (key, person)
         self.made.append(key.pubkey())
@@ -166,3 +166,27 @@ class FakeSigner:
         self.calls.append(("sign", home))
         key, person = self._keys[home]
         return receipt(key, sign_in, person, self.ts, encoding.hashstr(secrets.token_bytes(32)), self._wire)
+
+    def pubkey(self, home):
+        """The public key of the key kept in `home`, as the signer's `pubkey` answers."""
+        self.calls.append(("pubkey", home))
+        return self._keys[home][0].pubkey()
+
+
+class FakeLink:
+    """The link tool's contract (`code()`) in process. It records every call, and `fail` makes a call a test failure:
+    a refusal that comes before the link code must never reach it."""
+
+    def __init__(self, code=None, refusal=None, fail=False):
+        self.hash = code or encoding.hashstr(b"a link code for the tests")
+        self.refusal = refusal
+        self.fail = fail
+        self.calls = 0
+
+    def code(self):
+        self.calls += 1
+        if self.fail:
+            raise AssertionError("the link tool was called")
+        if self.refusal is not None:
+            raise self.refusal
+        return self.hash

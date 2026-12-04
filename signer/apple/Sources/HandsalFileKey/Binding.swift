@@ -4,6 +4,11 @@ import HandsalCore
 ///
 /// There is no third state. A key that could sign freely would be a representable state, and the rule of this
 /// target is that it is not: `decide` has a case for every pair and none of them is "any org".
+///
+/// Invariant: an unbound key binds exactly once, to the org it enters, and only if the name of that org's original
+/// document starts with `tmp-`. A bound key signs only for its org. "Enters" means the act names this key and its
+/// person as a new device of the org and the original document is attached (see `ActScope.derive`, which is the one
+/// place that decides it).
 enum Binding: Equatable {
     case unbound
     case bound(org: String)
@@ -17,21 +22,21 @@ enum Decision: Equatable {
 }
 
 extension Binding {
-    /// The names a key may be first bound by: a genesis of a throwaway org.
+    /// The names a key may first be bound by: the original document of a throwaway org.
     static let throwawayPrefix = "tmp-"
 
     /// The one rule. Pure and total.
     ///
-    ///     binding \ scope | genesis, name tmp-   | genesis, other name | act
+    ///     binding \ scope | entry, name tmp-     | entry, other name   | act
     ///     unbound         | bind(org)            | refuse              | refuse
     ///     bound(o)        | allow if org == o    | allow if org == o   | allow if org == o
     static func decide(_ binding: Binding, _ scope: ActScope) -> Decision {
         switch (binding, scope) {
-        case (.unbound, .genesis(let org, let name)):
+        case (.unbound, .entry(let org, let name)):
             return name.hasPrefix(throwawayPrefix) ? .bind(org) : .refuse
         case (.unbound, .act):
             return .refuse
-        case (.bound(let bound), .genesis(let org, _)), (.bound(let bound), .act(_, let org)):
+        case (.bound(let bound), .entry(let org, _)), (.bound(let bound), .act(_, let org)):
             return org == bound ? .allow : .refuse
         }
     }

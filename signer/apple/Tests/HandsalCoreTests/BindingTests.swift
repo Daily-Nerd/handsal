@@ -53,11 +53,18 @@ struct BindingSequenceTests {
     }
 
     @Test func theBoundOrgIsDerivedFromTheAttachment() throws {
-        let document = try GenesisDocs.original(named: "tmp-acme")
         let rig = Rig()
+        let document = try GenesisDocs.original(named: "tmp-acme", listing: try #require(rig.material))
         #expect(rig.run(["sign"], try GenesisDocs.input(document), context: context).exit == 0)
         // computed here from the canonical bytes, not read from the draft or the core's own derivation
-        #expect(rig.backend.authorizations == [.genesis(org: Encoding.hashstr(try Emit.subset(document)), name: "tmp-acme")])
+        let org = Encoding.hashstr(try Emit.subset(document))
+        #expect(rig.backend.authorizations == [.entry(org: org, name: "tmp-acme")])
+
+        // the same document without the key in it is not an entry: an act of that org
+        let stranger = Rig()
+        let unlisted = try GenesisDocs.original(named: "tmp-acme")
+        #expect(stranger.run(["sign"], try GenesisDocs.input(unlisted), context: context).exit == 0)
+        #expect(stranger.backend.authorizations == [.act(method: Methods.genesisSign, org: Encoding.hashstr(try Emit.subset(unlisted)))])
 
         // a draft org that disagrees with the document stays the core's attachment_mismatch
         let liar = Rig()
@@ -79,16 +86,16 @@ struct BindingRuleTests {
     @Test func decideIsTotalOverTheTable() {
         let a = self.a, b = self.b
         let table: [(Binding, ActScope, Decision)] = [
-            (.unbound, .genesis(org: a, name: "tmp-acme"), .bind(a)),
-            (.unbound, .genesis(org: a, name: "acme"), .refuse),
-            (.unbound, .genesis(org: a, name: "Tmp-acme"), .refuse),
-            (.unbound, .genesis(org: a, name: ""), .refuse),
+            (.unbound, .entry(org: a, name: "tmp-acme"), .bind(a)),
+            (.unbound, .entry(org: a, name: "acme"), .refuse),
+            (.unbound, .entry(org: a, name: "Tmp-acme"), .refuse),
+            (.unbound, .entry(org: a, name: ""), .refuse),
             (.unbound, .act(method: Methods.approve, org: a), .refuse),
             (.unbound, .act(method: Methods.deviceRemove, org: a), .refuse),
-            (.bound(org: a), .genesis(org: a, name: "tmp-acme"), .allow),
-            (.bound(org: a), .genesis(org: a, name: "acme"), .allow),
-            (.bound(org: a), .genesis(org: b, name: "tmp-acme"), .refuse),
-            (.bound(org: a), .genesis(org: b, name: "acme"), .refuse),
+            (.bound(org: a), .entry(org: a, name: "tmp-acme"), .allow),
+            (.bound(org: a), .entry(org: a, name: "acme"), .allow),
+            (.bound(org: a), .entry(org: b, name: "tmp-acme"), .refuse),
+            (.bound(org: a), .entry(org: b, name: "acme"), .refuse),
             (.bound(org: a), .act(method: Methods.approve, org: a), .allow),
             (.bound(org: a), .act(method: Methods.deviceRemove, org: a), .allow),
             (.bound(org: a), .act(method: Methods.approve, org: b), .refuse),
@@ -102,7 +109,7 @@ struct BindingRuleTests {
                        Methods.approve, Methods.reject, Methods.needsInfo, Methods.resolve]
         var scopes: [ActScope] = []
         for org in [a, b] {
-            for name in ["tmp-acme", "tmp-", "acme", "tmpacme"] { scopes.append(.genesis(org: org, name: name)) }
+            for name in ["tmp-acme", "tmp-", "acme", "tmpacme"] { scopes.append(.entry(org: org, name: name)) }
             for method in methods { scopes.append(.act(method: method, org: org)) }
         }
         for scope in scopes {
@@ -128,17 +135,29 @@ struct BindingRuleTests {
     @Test func unboundRefusesANonTmpGenesis() throws {
         let rig = FileRig()
         #expect(rig.keygen().exit == 0)
-        let document = try GenesisDocs.original(named: "acme")
+        let document = try rig.original(named: "acme")
         let shown = rig.display.shown.count
         let out = rig.run(["sign"], try GenesisDocs.input(document), context: context)
         #expect(out.exit == 2 && lineText(out) == errorLine("identity_mismatch"))
         #expect(rig.display.shown.count == shown && !rig.exists(rig.orgPath))
     }
 
-    @Test func genesisOfATmpDocumentBindsTheKey() throws {
+    /// A document that does not list this key is not how the key enters an org, whatever it is named.
+    @Test func aTmpGenesisThatDoesNotListTheKeyIsRefused() throws {
         let rig = FileRig()
         #expect(rig.keygen().exit == 0)
         let document = try GenesisDocs.original(named: "tmp-acme")
+        let shown = rig.display.shown.count
+        let out = rig.run(["sign"], try GenesisDocs.input(document), context: context)
+        #expect(out.exit == 2 && lineText(out) == errorLine("identity_mismatch"))
+        #expect(rig.display.shown.count == shown && !rig.exists(rig.orgPath))
+        #expect(try rig.binding() == .unbound)
+    }
+
+    @Test func genesisOfATmpDocumentBindsTheKey() throws {
+        let rig = FileRig()
+        #expect(rig.keygen().exit == 0)
+        let document = try rig.original(named: "tmp-acme")
         let out = rig.run(["sign"], try GenesisDocs.input(document), context: context)
         #expect(out.exit == 0, "\(lineText(out))")
         #expect(try rig.binding() == .bound(org: try orgOf(document)))
@@ -149,7 +168,7 @@ struct BindingRuleTests {
     @Test func boundAcceptsActsOfItsOrg() throws {
         let rig = FileRig()
         #expect(rig.keygen().exit == 0)
-        let document = try GenesisDocs.original(named: "tmp-acme")
+        let document = try rig.original(named: "tmp-acme")
         let org = try orgOf(document)
         #expect(rig.run(["sign"], try GenesisDocs.input(document), context: context).exit == 0)
         let out = rig.run(["sign"], approveInput(org: org), context: context)
@@ -163,7 +182,7 @@ struct BindingRuleTests {
     @Test func boundRefusesAnotherOrg() throws {
         let rig = FileRig()
         #expect(rig.keygen().exit == 0)
-        let document = try GenesisDocs.original(named: "tmp-acme")
+        let document = try rig.original(named: "tmp-acme")
         #expect(rig.run(["sign"], try GenesisDocs.input(document), context: context).exit == 0)
         let shown = rig.display.shown.count
         let out = rig.run(["sign"], approveInput(org: b), context: context)
@@ -175,9 +194,9 @@ struct BindingRuleTests {
     @Test func aSecondGenesisOfAnotherDocumentIsRefused() throws {
         let rig = FileRig()
         #expect(rig.keygen().exit == 0)
-        let first = try GenesisDocs.original(named: "tmp-acme")
+        let first = try rig.original(named: "tmp-acme")
         #expect(rig.run(["sign"], try GenesisDocs.input(first), context: context).exit == 0)
-        let second = try GenesisDocs.original(named: "tmp-other")
+        let second = try rig.original(named: "tmp-other")
         let out = rig.run(["sign"], try GenesisDocs.input(second), context: context)
         #expect(out.exit == 2 && lineText(out) == errorLine("identity_mismatch"))
         #expect(try rig.binding() == .bound(org: try orgOf(first)))
@@ -191,7 +210,7 @@ struct BindingRuleTests {
         let agree = JValue.object(["context": jstr("mail/v1"), "peer": peer])
         let unboundKey = rig.run(["agree"], agree)
         #expect(rig.run(["pubkey"]).exit == 0 && unboundKey.exit == 0)
-        #expect(rig.run(["sign"], try GenesisDocs.input(try GenesisDocs.original(named: "tmp-acme")), context: context).exit == 0)
+        #expect(rig.run(["sign"], try GenesisDocs.input(try rig.original(named: "tmp-acme")), context: context).exit == 0)
         #expect(rig.run(["pubkey"]).exit == 0)
         #expect(rig.run(["agree"], agree) == unboundKey)
     }
@@ -203,7 +222,7 @@ struct BindingRuleTests {
         let old = try GenesisDocs.input(try GenesisDocs.original(profile: Editions.oldProduction))
         #expect(lineText(rig.run(["sign"], old, context: context)) == errorLine("profile_not_current"))
         // a draft whose org is not the document's
-        let document = try GenesisDocs.original(named: "tmp-acme")
+        let document = try rig.original(named: "tmp-acme")
         let wrong = JValue.object(["attachments": .object(["document": document]),
                                    "draft": .object(["body": .object([:]), "method": jstr(Methods.genesisSign), "org": jstr(hsh("not this one"))])])
         #expect(lineText(rig.run(["sign"], wrong, context: context)) == errorLine("attachment_mismatch"))
@@ -217,10 +236,10 @@ struct BindingRuleTests {
     }
 
     @Test func aCorruptStateFileIsNeverUnbound() throws {
-        let document = try GenesisDocs.original(named: "tmp-acme")
         for bytes in [Array("".utf8), Array("{}".utf8), Array("not json".utf8), Array(#"{"org":"x","v":"1"}"#.utf8), Array(#"{"org":"\#(a)","v":"2"}"#.utf8)] {
             let rig = FileRig()
             #expect(rig.keygen().exit == 0)
+            let document = try rig.original(named: "tmp-acme")
             try PrivateFile.createExclusive(path: rig.orgPath, bytes: bytes)
             let shown = rig.display.shown.count
             let out = rig.run(["sign"], try GenesisDocs.input(document), context: context)
@@ -240,7 +259,7 @@ struct BindingRuleTests {
             let results = Results()
             DispatchQueue.concurrentPerform(iterations: 8) { index in
                 let org = orgs[index % 2]
-                do { try rig.backend.authorize(.genesis(org: org, name: "tmp-acme")); results.add(org, nil) }
+                do { try rig.backend.authorize(.entry(org: org, name: "tmp-acme")); results.add(org, nil) }
                 catch let refusal as Refusal { results.add(org, refusal.code) }
                 catch { results.add(org, "other") }
             }

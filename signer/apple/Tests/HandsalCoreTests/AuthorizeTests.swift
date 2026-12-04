@@ -15,12 +15,12 @@ struct AuthorizeTests {
         #expect(rig.backend.authorizations == [.act(method: Methods.approve, org: hsh("org"))])
     }
 
-    @Test func aGenesisSignAsksWithTheDocumentNameAndOrg() throws {
+    @Test func aGenesisSignAsksWithTheOrgAndTheDocumentName() throws {
         let rig = Rig()
-        let document = try GenesisDocs.original(named: "tmp-acme")
+        let document = try GenesisDocs.original(named: "tmp-acme", listing: try #require(rig.material))
         let out = rig.run(["sign"], try GenesisDocs.input(document), context: context)
         #expect(out.exit == 0, "\(lineText(out))")
-        #expect(rig.backend.authorizations == [.genesis(org: Encoding.hashstr(try Emit.subset(document)), name: "tmp-acme")])
+        #expect(rig.backend.authorizations == [.entry(org: Encoding.hashstr(try Emit.subset(document)), name: "tmp-acme")])
     }
 
     @Test func authorizeIsNeverCalledForTheOtherCommands() throws {

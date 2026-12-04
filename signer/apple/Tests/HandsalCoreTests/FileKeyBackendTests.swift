@@ -137,6 +137,11 @@ struct FileRig {
     }
 
     func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
+
+    /// An original named `name` that lists this rig's key, so signing it is a genesis the key enters.
+    func original(named name: String) throws -> JValue {
+        try GenesisDocs.original(named: name, listing: try #require(try backend.bound()))
+    }
 }
 
 func approveDraft(org: String) -> JValue {
@@ -254,7 +259,7 @@ struct FileKeyBackendTests {
         let linked = FileRig()
         #expect(linked.keygen().exit == 0)
         try FileManager.default.createSymbolicLink(atPath: linked.orgPath, withDestinationPath: linked.keyPath)
-        #expect(throws: Refusal("key_unavailable")) { try linked.backend.authorize(.genesis(org: hsh("o"), name: "tmp-acme")) }
+        #expect(throws: Refusal("key_unavailable")) { try linked.backend.authorize(.entry(org: hsh("o"), name: "tmp-acme")) }
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: linked.orgPath) == linked.keyPath)
     }
 
@@ -326,4 +331,75 @@ func otherStoredKey() throws -> StoredKey {
     let fresh = FileRig()
     fresh.keygen()
     return try fresh.stored()
+}
+
+/// A key enters an existing throwaway org through the proof of possession of its own device.add: the first act it
+/// signs binds it, once.
+@Suite("a software key entering an org by proof of possession")
+struct FileKeyPopTests {
+    /// The input of `sign` for the proof of possession of `rig`'s key, as a device of `name`, and the org it enters.
+    private func pop(_ rig: FileRig, name: String) throws -> (input: JValue, org: String) {
+        let key = try #require(try rig.backend.bound())
+        let document = try GenesisDocs.original(named: name)
+        let org = try orgOf(document)
+        let add = try Introductions.primary(Methods.deviceAdd, body: Introductions.deviceBody(key, person: key.person),
+                                            org: org, by: Rig(person: "bob"))
+        return (Introductions.attaching(Introductions.endorsement(of: add, org: org), "original", document), org)
+    }
+
+    @Test func aPopBindsAnUnboundKey() throws {
+        let rig = FileRig()
+        #expect(rig.keygen().exit == 0)
+        let (input, org) = try pop(rig, name: "tmp-acme")
+        let out = rig.run(["sign"], input)
+        #expect(out.exit == 0, "\(lineText(out))")
+        #expect(try rig.binding() == .bound(org: org))
+        let mode = try FileManager.default.attributesOfItem(atPath: rig.orgPath)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+    }
+
+    @Test func aSecondPopForAnotherOrgIsRefusedAndStateIsUnchanged() throws {
+        let rig = FileRig()
+        #expect(rig.keygen().exit == 0)
+        let (first, org) = try pop(rig, name: "tmp-acme")
+        #expect(rig.run(["sign"], first).exit == 0)
+        let before = try Data(contentsOf: URL(fileURLWithPath: rig.orgPath))
+        let shown = rig.display.shown.count
+        let (second, _) = try pop(rig, name: "tmp-beta")
+        let out = rig.run(["sign"], second)
+        #expect(out.exit == 2 && lineText(out) == errorLine("identity_mismatch"))
+        #expect(rig.display.shown.count == shown, "nothing is shown for a refusal")
+        #expect(try Data(contentsOf: URL(fileURLWithPath: rig.orgPath)) == before)
+        #expect(try rig.binding() == .bound(org: org))
+    }
+
+    @Test func aRetriedPopForTheSameOrgSigns() throws {
+        let rig = FileRig()
+        #expect(rig.keygen().exit == 0)
+        let (input, org) = try pop(rig, name: "tmp-acme")
+        #expect(rig.run(["sign"], input).exit == 0)
+        #expect(rig.run(["sign"], input).exit == 0)
+        #expect(try rig.binding() == .bound(org: org))
+    }
+
+    @Test func aPopWithoutTheOriginalDoesNotBind() throws {
+        let rig = FileRig()
+        #expect(rig.keygen().exit == 0)
+        let (input, _) = try pop(rig, name: "tmp-acme")
+        guard case .object(var top) = input, case .object(var attachments)? = top["attachments"] else { return }
+        attachments["original"] = nil
+        top["attachments"] = .object(attachments)
+        let out = rig.run(["sign"], .object(top))
+        #expect(out.exit == 2 && lineText(out) == errorLine("identity_mismatch"))
+        #expect(try rig.binding() == .unbound && !rig.exists(rig.orgPath))
+    }
+
+    @Test func aPopWhoseOriginalIsNotTmpDoesNotBind() throws {
+        let rig = FileRig()
+        #expect(rig.keygen().exit == 0)
+        let (input, _) = try pop(rig, name: "acme")
+        let out = rig.run(["sign"], input)
+        #expect(out.exit == 2 && lineText(out) == errorLine("identity_mismatch"))
+        #expect(try rig.binding() == .unbound && !rig.exists(rig.orgPath))
+    }
 }

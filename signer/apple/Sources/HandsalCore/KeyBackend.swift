@@ -28,15 +28,6 @@ public struct KeyMaterial: Equatable, Sendable {
     }
 }
 
-/// What an act is, as far as a backend's own rule about it is concerned. The core builds it from the payload it
-/// signs and the document it renders; a caller never supplies it.
-public enum ActScope: Equatable, Sendable {
-    /// A `genesis.sign`: the org id the payload commits to (the hash of the attached document, SG-13) and the document's name.
-    case genesis(org: String, name: String)
-    /// Every other method: its name and the org the payload commits to.
-    case act(method: String, org: String)
-}
-
 /// The key store and signer behind the signer's commands (KC-07, SG-03, SG-05, SG-16).
 ///
 /// Owner of: the private keys, which never leave it, and the user verification that guards the signing key.
