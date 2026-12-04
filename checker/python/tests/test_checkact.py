@@ -157,7 +157,7 @@ class Input(unittest.TestCase):
         self.assertEqual(parsed.expect_method, te.APPROVE)
         self.assertEqual(parsed.org, ORG)
         self.assertEqual(parsed.pin.org, ORG)
-        self.assertEqual(parsed.request_b64, base64.b64encode(b"deploy v2").decode())
+        self.assertEqual(base64.b64encode(parsed.expected.held_bytes).decode(), base64.b64encode(b"deploy v2").decode())
 
 
 def run(inp, allow_fixture=True, vitni=None):
