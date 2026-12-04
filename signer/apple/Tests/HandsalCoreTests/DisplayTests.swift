@@ -35,17 +35,25 @@ struct DisplayTests {
 
     // MARK: the software executable shows its render on stderr
 
+    /// One `sign` run, and the render of what it signed. The signer fills `ts` and `expires` from its own clock, so a
+    /// separate `render` process would show another second's text; the render is a pure function of the signed bytes
+    /// and their attachments (RN-01), so it is derived from the payload this very run put in its JWS.
     private func signedProcess() throws -> (render: String, run: ProcessTests.Result) {
         let home = scratchHome()
         let org = hsh("display org")
-        #expect(try SoftwareProcess.keygen(home: home).status == 0)
+        let made = try SoftwareProcess.keygen(home: home)
+        #expect(made.status == 0)
         try SoftwareProcess.bind(home: home, org: org)
         let input = approveInput(org: org)
-        let render = try SoftwareProcess.run(["render"], home: home, input)
-        guard case .object(let result) = try TestJSON.parse(Array(render.out.dropLast())), let text = result["text"]?.str else {
-            Issue.record("render is not an object"); return ("", render)
+        let run = try SoftwareProcess.run(["sign"], home: home, input)
+        guard case .object(let key) = try TestJSON.parse(Array(made.out.dropLast())), let kid = key["kid"]?.str,
+              case .object(let sent) = input, let attachments = sent["attachments"], let method = sent["draft"]?["method"]?.str,
+              case .object(let answer) = try TestJSON.parse(Array(run.out.dropLast())), let jws = answer["jws"]?.str,
+              let body = jws.split(separator: ".").dropFirst().first, let bytes = Encoding.base64urlDecode(String(body)) else {
+            Issue.record("sign did not answer a jws: \(SoftwareProcess.text(run.out))"); return ("", run)
         }
-        return (text, try SoftwareProcess.run(["sign"], home: home, input))
+        let payload = try TestJSON.parse(bytes)
+        return (try Render.render(RenderInput(attachments: attachments, kid: kid, method: method, payload: payload)).text, run)
     }
 
     @Test func renderGoesToStderrOnly() throws {
