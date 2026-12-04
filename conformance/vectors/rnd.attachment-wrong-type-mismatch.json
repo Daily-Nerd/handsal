@@ -19,23 +19,23 @@
       "ext": {
         "dev.handsal/act": {
           "body": {
-            "act": "uEiCGQbzm-ZsZxbUZBIjQztlPhPx1YJ1Cz6ssvsVw2S4W1g"
+            "act": "uEiAHXUCMXsP0Jm8MkHmCWEaucIG2-ZOLF3cFLQbRo5bV1g"
           },
           "head": {
-            "id": "uEiDFCGR0YXIe8_KISrdiqa4bu8YSEaQq8BZnm49rxb731Q",
+            "id": "uEiAjx5tCkMCnk__WA6JW7JEzQYge4NKA2vpvFaknLNlUyQ",
             "kind": "chain"
           },
           "kid": "of1nfC9_5wXxtcfDSmTgYFT49CAxpCmIXc3kq68AXuM",
-          "org": "uEiDFCGR0YXIe8_KISrdiqa4bu8YSEaQq8BZnm49rxb731Q"
+          "org": "uEiAjx5tCkMCnk__WA6JW7JEzQYge4NKA2vpvFaknLNlUyQ"
         }
       },
       "inputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "log_policy": "best_effort",
       "method": "local:handsal.act.endorse",
-      "nonce": "uEiCJ5ywMA13u0uAxzduU3HdVJPCrgGvwLOefxekqtvCzJA",
+      "nonce": "uEiC2MO3Wir4DZvoODi2uWrG_gSJDGbx4_c-yp4QYPqTaeg",
       "outputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "parent_performer_id": "alice",
-      "parent_receipt_hash": "uEiCGQbzm-ZsZxbUZBIjQztlPhPx1YJ1Cz6ssvsVw2S4W1g",
+      "parent_receipt_hash": "uEiAHXUCMXsP0Jm8MkHmCWEaucIG2-ZOLF3cFLQbRo5bV1g",
       "performer_id": "bob",
       "reason": null,
       "requester_id": null,

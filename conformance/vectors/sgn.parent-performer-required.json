@@ -21,14 +21,14 @@
         }
       },
       "method": "local:handsal.device.add",
-      "org": "uEiDFCGR0YXIe8_KISrdiqa4bu8YSEaQq8BZnm49rxb731Q",
+      "org": "uEiAjx5tCkMCnk__WA6JW7JEzQYge4NKA2vpvFaknLNlUyQ",
       "parent": {
-        "id": "uEiCGQbzm-ZsZxbUZBIjQztlPhPx1YJ1Cz6ssvsVw2S4W1g"
+        "id": "uEiAHXUCMXsP0Jm8MkHmCWEaucIG2-ZOLF3cFLQbRo5bV1g"
       }
     },
     "fixed": {
       "kid": "of1nfC9_5wXxtcfDSmTgYFT49CAxpCmIXc3kq68AXuM",
-      "nonce": "uEiDA0R2-C0a-ZjJWmaJEmrn74G-MHjoOiM7QosKptpKjMQ",
+      "nonce": "uEiBZ2RuKF0IGauj0wFgX8GLYiUHPmZUW40ul997_DQBeQw",
       "performer": "bob",
       "ts": "2026-11-08T11:00:00Z"
     }
