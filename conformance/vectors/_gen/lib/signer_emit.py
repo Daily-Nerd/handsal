@@ -57,6 +57,9 @@ _EXPIRES = {"request.approve", "request.reject", "request.needs-info", "decision
 _HEAD_ALWAYS = _EXPIRES | {"act.endorse"}  # ACT-08
 _VERDICT = {"request.%s" % k for k in _KINDS}
 PREFIX = "local:handsal."
+PERSON = PREFIX + "person.decision"   # SG-04: the second kind of draft, outside the registry (ACT-15)
+PERSON_EXT = "dev.handsal/person"
+MAX_PERSON_VALIDITY = 2592000   # `max_validity_s` of the `person_statement` of the current edition (section 2.3)
 
 
 class NotModeled(Exception):
@@ -86,6 +89,21 @@ def _head(value):
     return _pair(value, ("id", "kind")) and base.is_hashstr(value["id"]) and value["kind"] == "chain"
 
 
+def _check_person_draft(draft):
+    """SG-04, SG-08 step 1 for the person draft: exactly `{body, expires_in_s, method}`, the body the closed `{action, consumer,
+    subject}` of a decision (so a `profile` in it is a defect), `expires_in_s` from 1 to the edition's bound."""
+    if not _pair(draft, ("body", "expires_in_s", "method")) or not _pair(draft["body"], _BODY["decision"]):
+        _refuse()
+    body = draft["body"]
+    if not (all(isinstance(v, str) for v in body.values())
+            and _ACTION.match(body["action"]) and len(body["action"]) <= MAX_ACTION
+            and _CONSUMER.match(body["consumer"]) and _SUBJECT.match(body["subject"])):
+        _refuse()
+    text = draft["expires_in_s"]
+    if not (isinstance(text, str) and _DECIMAL.match(text) and 1 <= int(text) <= MAX_PERSON_VALIDITY):
+        _refuse()
+
+
 def _check_draft(draft):
     """SG-08 step 1: the draft as a closed object, then the method, then the forms the method gives.
     The `head` of a `genesis.sign` is checked for form only: whether one is due is known from the
@@ -93,6 +111,9 @@ def _check_draft(draft):
     if not isinstance(draft, dict) or not isinstance(draft.get("method"), str):
         _refuse()
     method = draft["method"]
+    if method == PERSON:
+        _check_person_draft(draft)
+        return "person.decision"
     if not method.startswith(PREFIX) or method[len(PREFIX):] not in _BODY:
         _refuse(UNSUPPORTED_METHOD)
     name = method[len(PREFIX):]
@@ -144,10 +165,11 @@ def _time(text):
     return True
 
 
-def _check_fixed_shape(fixed):
-    """SG-08 step 1, framing: `fixed` holds exactly its four members, each a string."""
-    if not (_pair(fixed, ("kid", "nonce", "performer", "ts"))
-            and all(isinstance(value, str) for value in fixed.values())):
+def _check_fixed_shape(fixed, person):
+    """SG-08 step 1, framing: `fixed` holds exactly its four members, each a string; five for a person draft, which takes the
+    `profile` of the statement from it (SG-04)."""
+    names = ("kid", "nonce", "performer", "profile", "ts") if person else ("kid", "nonce", "performer", "ts")
+    if not (_pair(fixed, names) and all(isinstance(value, str) for value in fixed.values())):
         _refuse()
 
 
@@ -155,7 +177,8 @@ def _check_fixed(fixed):
     """SG-04: `emit` checks the forms of the four `fixed` values as `sign` fills them (ACT-07),
     last in step 1 (SG-08)."""
     if not (_KID.match(fixed["kid"]) and base.is_hashstr(fixed["nonce"])
-            and _MEMBER.match(fixed["performer"]) and _time(fixed["ts"])):
+            and _MEMBER.match(fixed["performer"]) and _time(fixed["ts"])
+            and ("profile" not in fixed or base.is_hashstr(fixed["profile"]))):
         _refuse()
 
 
@@ -197,7 +220,7 @@ def _check_identity_and_attachments(name, draft, fixed, attachments):
         _refuse(IDENTITY)
     if name in _VERDICT:
         _need(attachments, "request_b64")
-    elif name == "decision":
+    elif name in ("decision", "person.decision"):
         _need(attachments, "decision_b64")
     elif name == "genesis.sign":
         _check_genesis(draft, attachments)
@@ -244,8 +267,26 @@ def _check_endorse(draft, attachments):
         _refuse(MISMATCH)
 
 
+def _person_payload(draft, attachments, fixed):
+    """The payload of a person statement (ACT-15): the decision's words and the profile of `fixed` in the body, the ext key of
+    the person, both parents null, `inputs_hash` over the content and `outputs_hash` over the words."""
+    body = dict(draft["body"], profile=fixed["profile"])
+    obj = {"body": body, "expires": base.shift(fixed["ts"], int(draft["expires_in_s"])), "kid": fixed["kid"]}
+    return jcs.emit({
+        "action_ref": None, "binding": "local",
+        "cost": {"rail_ref": None, "tokens": "0", "usd_micros": "0", "wall_ms": "0"},
+        "ext": {PERSON_EXT: obj},
+        "inputs_hash": base.hashstr(base64.b64decode(attachments["decision_b64"], validate=True)),
+        "log_policy": "best_effort", "method": PERSON, "nonce": fixed["nonce"],
+        "outputs_hash": base.hashstr(jcs.emit({"action": body["action"], "subject": body["subject"]})),
+        "parent_performer_id": None, "parent_receipt_hash": None, "performer_id": fixed["performer"], "reason": None,
+        "requester_id": None, "status": "OK", "ts": fixed["ts"], "v": "vitni/0.2"})
+
+
 def _payload(name, draft, attachments, fixed):
     """The payload of an act of `name`, derived from the draft and `fixed` (ACT-01, ACT-09, ACT-13)."""
+    if name == "person.decision":
+        return _person_payload(draft, attachments, fixed)
     act = {"body": draft["body"], "kid": fixed["kid"], "org": draft["org"]}
     inputs_hash = outputs_hash = base.EMPTY_HASH
     parent_hash = parent_performer = None
@@ -292,7 +333,7 @@ def run(stdin):
         if not _pair(top, ("attachments", "draft", "fixed")) or not isinstance(top["attachments"], dict):
             _refuse()
         attachments, draft, fixed = top["attachments"], top["draft"], top["fixed"]
-        _check_fixed_shape(fixed)
+        _check_fixed_shape(fixed, isinstance(draft, dict) and draft.get("method") == PERSON)
         name = _check_draft(draft)
         _check_fixed(fixed)
         _check_identity_and_attachments(name, draft, fixed, attachments)

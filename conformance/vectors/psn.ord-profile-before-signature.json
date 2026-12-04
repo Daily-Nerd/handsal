@@ -1,0 +1,25 @@
+{
+  "anchor": "{\"claim\":null,\"class\":null,\"not_proven\":[\"class\",\"enrollment\",\"replay\",\"revocation\"],\"reason\":\"profile_mismatch\",\"receipt_id\":\"uEiA8pfsfon4HPFNK-mBVwyVi1lpkRF3FCW5rlXp9S0WIwA\"}",
+  "command": "check-person",
+  "input": {
+    "action": "ratify ruling",
+    "consumer": "notes",
+    "decision_b64": "UnVsaW5nIDAwMDE6IGtlZXAgdGhlIHJldHJ5IGxpbWl0IGF0IHRocmVlLgo=",
+    "jws": "eyJhbGciOiJFUzI1NiIsImtpZCI6IkU1dWExcDlPbVFmNXNsS3hnRFNHUVQxZEotVXVKNDliX1Qyb3VFcXlyckkifQ.eyJhY3Rpb25fcmVmIjpudWxsLCJiaW5kaW5nIjoibG9jYWwiLCJjb3N0Ijp7InJhaWxfcmVmIjpudWxsLCJ0b2tlbnMiOiIwIiwidXNkX21pY3JvcyI6IjAiLCJ3YWxsX21zIjoiMCJ9LCJleHQiOnsiZGV2LmhhbmRzYWwvcGVyc29uIjp7ImJvZHkiOnsiYWN0aW9uIjoicmF0aWZ5IHJ1bGluZyIsImNvbnN1bWVyIjoibm90ZXMiLCJwcm9maWxlIjoidUVpQW53MVZTYW5rMldDOFpwTWt0Sk53TW5MZVJaMEl4OEtVdjF2OVVoVTF4enciLCJzdWJqZWN0IjoicnVsaW5nLTAwMDEifSwiZXhwaXJlcyI6IjIwMjYtMTEtMDhUMTI6NTk6MDBaIiwia2lkIjoiRTV1YTFwOU9tUWY1c2xLeGdEU0dRVDFkSi1VdUo0OWJfVDJvdUVxeXJySSJ9fSwiaW5wdXRzX2hhc2giOiJ1RWlEYjhIYi1FRnhnUjRybmwteHBuaHh1dzJxRlo3NUIzV3o4elFiZ3czbDNkQSIsImxvZ19wb2xpY3kiOiJiZXN0X2VmZm9ydCIsIm1ldGhvZCI6ImxvY2FsOmhhbmRzYWwucGVyc29uLmRlY2lzaW9uIiwibm9uY2UiOiJ1RWlBUTRfX0ZzeWt1LThuRmVWVWVua01NeFhudUVvbEUtZ3pRcU5IZXhIQ3NxQSIsIm91dHB1dHNfaGFzaCI6InVFaUN2dDdZN1d2NzJ0MlluOWdBTnFJT3FJTExncjM1c19MbHdJTHI0cExJS0hRIiwicGFyZW50X3BlcmZvcm1lcl9pZCI6bnVsbCwicGFyZW50X3JlY2VpcHRfaGFzaCI6bnVsbCwicGVyZm9ybWVyX2lkIjoiYWxpY2UiLCJyZWFzb24iOm51bGwsInJlcXVlc3Rlcl9pZCI6bnVsbCwic3RhdHVzIjoiT0siLCJ0cyI6IjIwMjYtMTEtMDhUMTE6NTg6NTlaIiwidiI6InZpdG5pLzAuMiJ9.4VEFPUaff3HSvUiBlENY8t1TJhILflf4eBDlhTYhiQxPh2LsrkJ1jy_knRVXlyPMzPvo9aZLb_kYRwDdaZBooQ",
+    "now": "2026-11-08T12:00:00Z",
+    "set": {
+      "keys": [
+        {
+          "class": "apple-se-bio",
+          "person": "alice",
+          "sign": {
+            "x": "FlB1fHw5iyiPztQWGC4EItUeI1M2QdzM75XyJLJA5wM",
+            "y": "KMpi6U7y-MWc6GZvXfhVK1imccl2_0ZhBrP8p1lA0Sw"
+          }
+        }
+      ]
+    },
+    "subject": "ruling-0001"
+  },
+  "name": "psn/ord-profile-before-signature"
+}

@@ -9,7 +9,7 @@ written; a refusal row whose input has a second defect is found here.
 import base64
 import json
 
-from . import base, forge, signer_emit
+from . import base, forge, person, signer_emit
 
 AB, BC = ("alice", "bob"), ("bob", "carol")
 GENESIS_SIGN = "local:handsal.genesis.sign"
@@ -119,6 +119,19 @@ def decision_input(fx):
              "method": base.DECISION, "org": fx.org_id}
     attachments = {"decision_b64": base64.b64encode(base.DECISION_BODY).decode("ascii")}
     return {"attachments": attachments, "draft": draft, "fixed": fixed_of(jws)}, jws
+
+
+def person_input(fx):
+    """(input, jws): a person draft (SG-04) with its content attached, and the statement whose payload it must give. The draft is
+    `{body, expires_in_s, method}` and holds no org, no head and no `profile`; `fixed` has five members, the profile among
+    them, because `emit` takes it from there (the conformance executable keeps the vector's profile, SG-17)."""
+    jws = person.statement(fx, "alice")
+    draft = {"body": {"action": base.DECISION_ACTION, "consumer": base.DECISION_CONSUMER,
+                      "subject": base.DECISION_SUBJECT},
+             "expires_in_s": "3600", "method": person.METHOD}
+    attachments = {"decision_b64": base64.b64encode(base.DECISION_BODY).decode("ascii")}
+    fixed = dict(fixed_of(jws), profile=fx.profile)
+    return {"attachments": attachments, "draft": draft, "fixed": fixed}, jws
 
 
 def genesis_original_input(fx):

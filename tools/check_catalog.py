@@ -51,6 +51,7 @@ anchor shows the code, it does not prove the code is the only defect.
 Standard library only.
 """
 import argparse
+import base64
 import importlib.util
 import json
 import re
@@ -171,7 +172,7 @@ def ordering_vectors(spec):
 
 
 def _is_ordering(name):
-    return name.startswith(("ord/", "wit/ord-", "gen/order-", "prf/order-"))
+    return name.startswith(("ord/", "wit/ord-", "gen/order-", "prf/order-", "psn/ord-"))
 
 
 def catalog_rows(root):
@@ -262,13 +263,28 @@ def _planned_rows(path):
     return {i: str(r.get("expected", "")) for i, r in rows.items() if isinstance(r, dict)}
 
 
+def statement_profile(text):
+    """The `profile` a person statement names in the body of its payload (ACT-15), or None for a text that is no JWS whose
+    payload holds one. The tool reads one field and judges nothing about the statement, so it decodes the segment with
+    the standard library and a text that does not decode names no profile: it is never an error of the tool."""
+    try:
+        segment = text.split(".")[1]
+        payload = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+        profile = payload["ext"]["dev.handsal/person"]["body"]["profile"]
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return None
+    return profile if isinstance(profile, str) else None
+
+
 def profiles_named(vector):
-    """The set of `profile` values the genesis documents of a vector's lineage carry."""
-    lineage = vector.get("input", {}).get("lineage") if isinstance(vector.get("input"), dict) else None
-    if not isinstance(lineage, list):
-        return set()
-    return {entry["doc"].get("profile") for entry in lineage
-            if isinstance(entry, dict) and isinstance(entry.get("doc"), dict)}
+    """The set of `profile` values a vector names: the genesis documents of its lineage, and the body of the person statement
+    its `jws` holds (a `check-person` vector has no lineage)."""
+    data = vector.get("input")
+    lineage = data.get("lineage") if isinstance(data, dict) else None
+    named = ({entry["doc"].get("profile") for entry in lineage
+              if isinstance(entry, dict) and isinstance(entry.get("doc"), dict)} if isinstance(lineage, list) else set())
+    statement = statement_profile(data.get("jws")) if isinstance(data, dict) else None
+    return named | {statement} if statement is not None else named
 
 
 def production_profile(root):

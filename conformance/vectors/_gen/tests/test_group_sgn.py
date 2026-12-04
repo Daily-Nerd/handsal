@@ -41,6 +41,9 @@ REFUSED = {
     "sgn/verdict-recipient-not-performer-refused": "identity_mismatch",
 }
 WRITTEN = OK | set(REFUSED)
+# the refusals of the person draft (SG-04) are written by the `psn` group with the rest of the person statement
+# (`test_group_psn.py`), and read there against the model of the person draft
+PERSON_ROWS = {"sgn/person-draft-org-refused", "sgn/person-draft-profile-refused", "sgn/person-expires-over-max-refused"}
 # the signer, ceremony and installer ids (CF-07): no vector
 RETIRED_PREFIXES = ("sgn/pin-helper", "sgn/ceremony", "sgn/windows")
 
@@ -59,7 +62,7 @@ class Sgn(unittest.TestCase):
 
     def test_written_ids_are_the_active_sgn_ids(self):
         # CF-04: the active `sgn` ids are exactly the `emit` vectors
-        active = {i for i in generate.shipping_ids() if i.startswith("sgn/")}
+        active = {i for i in generate.shipping_ids() if i.startswith("sgn/")} - PERSON_ROWS
         self.assertEqual(WRITTEN, active)
         for name in WRITTEN:
             self.assertIn("`emit`", catalog.ROWS[name]["input"], name)

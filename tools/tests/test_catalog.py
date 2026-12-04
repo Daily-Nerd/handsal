@@ -134,6 +134,12 @@ def write_classes(root, by_command=None, default=None, known_gaps=None):
     return table
 
 
+def _segment(text):
+    """A base64url segment of `text`, as a compact JWS holds one."""
+    import base64
+    return base64.urlsafe_b64encode(text.encode("utf-8")).rstrip(b"=").decode("ascii")
+
+
 class Synthetic(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -293,6 +299,44 @@ class Pending(unittest.TestCase):
     def test_an_owner_signed_vector_naming_the_current_production_profile_is_not_stale(self):
         self.signed_for("uProfileNow")
         self.assertEqual(self.survey(), [])
+
+    def statement_vector(self, profile, name="pro/one", jws=None):
+        """An owner-signed person statement (ACT-15): no lineage, the profile it names is in the body of its payload."""
+        payload = {"ext": {"dev.handsal/person": {"body": {"profile": profile}}}}
+        text = jws or ".".join((_segment("{}"), _segment(json.dumps(payload)), _segment("sig")))
+        doc = {"name": name, "command": "check-person", "anchor": '{"reason":"alpha"}', "input": {"jws": text}}
+        folder = self.tmp / "conformance/vectors/prod"
+        folder.mkdir(exist_ok=True)
+        (folder / (name.replace("/", ".") + ".json")).write_text(json.dumps(doc), encoding="utf-8")
+
+    def test_a_person_statement_names_its_profile_in_its_body_and_is_not_stale_when_it_is_current(self):
+        self.statement_vector("uProfileNow")
+        self.assertEqual(self.survey(), [])
+        self.assertEqual(self.stale(), [])
+
+    def test_a_person_statement_of_another_profile_is_stale_like_any_owner_signed_vector(self):
+        self.statement_vector("uProfileThen")
+        self.assertEqual(self.stale(), [("owner-stale", "pro/one")])
+        self.assertIn("uProfileThen", [h.detail for h in self.survey() if h.kind == "owner-stale"][0])
+
+    def test_a_text_that_is_no_statement_names_no_profile_and_never_crashes(self):
+        for text in ("", "a.b.c", "not a jws", "x." + _segment("[]") + ".y", "x." + _segment("{") + ".y",
+                     "x." + _segment("{}") + ".y", "x." + _segment('{"ext":{"dev.handsal/person":[]}}') + ".y",
+                     "x." + _segment('{"ext":{"dev.handsal/act":{"body":{"profile":"uAct"}}}}') + ".y", "x.!!!.y"):
+            with self.subTest(text=text):
+                self.assertEqual(cc.profiles_named({"input": {"jws": text}}), set())
+        self.assertEqual(cc.profiles_named({"input": {"jws": 5}}), set())
+        self.statement_vector("uProfileNow", jws="a.b")
+        self.assertEqual(self.stale(), [("owner-stale", "pro/one")])      # names no profile: stale, not an error
+
+    def test_an_act_names_the_profiles_of_its_lineage_and_never_one_from_its_text(self):
+        both = {"input": {"lineage": [{"doc": {"profile": "uLineage"}}], "jws": "x." + _segment(json.dumps(
+            {"ext": {"dev.handsal/person": {"body": {"profile": "uStatement"}}}})) + ".y"}}
+        self.assertEqual(cc.profiles_named(both), {"uLineage", "uStatement"})
+
+    def test_the_person_ordering_vectors_are_ordering_vectors(self):   # VR-20 S6
+        self.assertTrue(cc._is_ordering("psn/ord-schema-before-method"))
+        self.assertFalse(cc._is_ordering("psn/ok"))
 
     def catalog(self, *productions):
         write_catalog(self.tmp, productions)
@@ -680,11 +724,12 @@ class RealTree(unittest.TestCase):
             self.assertTrue(ev.is_owner_signed(ident), ident)
         self.assertEqual(doc["pending"], [i for i in doc["ids"] if ev.is_owner_signed(i)])
 
-    def test_two_editions_ask_the_owner_for_eight_files(self):   # CF-08 S10
+    def test_the_owner_run_signs_nine_files(self):   # CF-08 S10
         owner = cc.owner_signed_ids(ROOT)
-        self.assertEqual(len(owner), 8)
+        self.assertEqual(len(owner), 9)
         self.assertEqual(sorted(n for n in owner if n.startswith("prf/")),
                          ["prf/prodk-change-p1-to-p2-ok", "prf/prodk-recheck-p1-epoch-after-repin"])
+        self.assertEqual(sorted(n for n in owner if n.startswith("psn/")), ["psn/prodk-person-ok"])
 
     def test_the_final_check_lists_only_the_production_key_ids_the_owner_has_not_signed(self):
         """What `--final` lists is the owner-signed ids that have no file yet: all of them before the owner step
@@ -695,7 +740,7 @@ class RealTree(unittest.TestCase):
         unsigned = sorted(n for n in doc["pending"] if n.replace("/", ".") + ".json" not in signed)
         got = [(h.kind, h.subject) for h in cc.survey(ROOT, final=True)]
         self.assertEqual(got, sorted(("missing-file", name) for name in unsigned))
-        self.assertIn(len(got), (0, 8))
+        self.assertIn(len(got), (0, 9))
 
     def test_the_listing_has_no_conditional_and_no_ship_count(self):
         """One count: every active id ships. A second count would be a place for the two to drift."""

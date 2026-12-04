@@ -64,4 +64,5 @@ REGISTRY = (
     "hed",
     "aid",
     "prf",
+    "psn",
 )

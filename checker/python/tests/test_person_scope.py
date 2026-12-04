@@ -93,13 +93,16 @@ class Corpus(unittest.TestCase):
         self.assertGreater(seen, 10)
 
     def test_every_check_person_positive_is_schema_under_the_act_envelope(self):
+        seen = 0
         for doc in self.docs:
             if doc["command"] != "check-person" or not positive(doc):
                 continue
+            seen += 1
             payload = payload_of(doc["input"]["jws"])
             with self.subTest(vector=doc["name"]):
                 self.assertTrue(accepts(payload, personform.EXT_KEY))
                 self.assertFalse(accepts(payload, envelope.EXT_KEY))
+        self.assertGreater(seen, 5)   # the six positive rows of the group; a property over none is not a pass
 
     def test_the_form_of_a_built_statement_is_accepted_by_one_scope_only(self):
         payload = payload_of(pb.statement("alice", fixture_of(PROFILES)).jws)

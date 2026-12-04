@@ -32,6 +32,8 @@ DEVICE_ADD, DEVICE_REMOVE = PREFIX + "device.add", PREFIX + "device.remove"
 MEMBER_ADD, RESOLVE = PREFIX + "member.add", PREFIX + "chain.resolve"
 ENDORSE, GENESIS = PREFIX + "act.endorse", PREFIX + "genesis.sign"
 DECISION = PREFIX + "decision"
+PERSON, PERSON_EXT = PREFIX + "person.decision", "dev.handsal/person"
+PERSON_SCOPE = "Scope: one person, no organization"   # RN-13: the third line, where an act has `Org`
 PRIMARIES = (DEVICE_ADD, DEVICE_REMOVE, MEMBER_ADD)
 CHAIN = PRIMARIES + (RESOLVE,)
 METHODS = frozenset(VERDICTS) | {DEVICE_ADD, DEVICE_REMOVE, MEMBER_ADD, RESOLVE, ENDORSE, GENESIS, DECISION}
@@ -330,8 +332,8 @@ def _wrap(line):
     return [line[:MAX_WRAP]] + ["+ " + line[i:i + MAX_WRAP] for i in range(MAX_WRAP, len(line), MAX_WRAP)]
 
 
-def _finish(first, payload, act, middle, *, sender):
-    lines = [first, "Method: " + payload["method"], "Org: " + hash12(act["org"]),
+def _finish(first, payload, act, middle, *, sender, scope=None):
+    lines = [first, "Method: " + payload["method"], scope or "Org: " + hash12(act["org"]),
              "Signer: %s key %s" % (payload["performer_id"], kid12(act["_kid"]))]
     lines += middle
     lines.append("Signed at: " + payload["ts"])
@@ -445,9 +447,74 @@ def _genesis(attachments, payload, act):
     return first, lines
 
 
+def _is_time(text):
+    return (isinstance(text, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", text)
+            is not None and _valid_date(text))
+
+
+def _valid_date(text):
+    from datetime import datetime
+    try:
+        datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return False
+    return True
+
+
+def _person_statement(inp):
+    """The payload and the object under the person key, checked as RN-13 orders them: the envelope and the method asked for
+    (`schema`), the method itself (`method_unknown`), the statement object, then its body (`schema`, `body_schema`)."""
+    payload = inp.get("payload")
+    if not isinstance(payload, dict) or set(payload) != ENVELOPE or payload.get("method") != inp.get("method"):
+        _raise("schema")
+    if payload["method"] != PERSON:
+        _raise("method_unknown")
+    obj = payload["ext"][PERSON_EXT]
+    schema = not isinstance(obj, dict) or set(obj) != {"body", "expires", "kid"}
+    body_defect = False
+    if not schema:
+        schema = (not _is_time(obj["expires"]) or obj["kid"] != inp["kid"]
+                  or payload["parent_receipt_hash"] is not None or payload["parent_performer_id"] is not None)
+        body = obj["body"]
+        if not (isinstance(body, dict) and set(body) == {"action", "consumer", "profile", "subject"}):
+            body_defect = True
+        else:
+            schema = schema or not base.is_hashstr(body["profile"])
+            body_defect = not (all(isinstance(body[k], str) for k in ("action", "consumer", "subject"))
+                               and _ACTION.fullmatch(body["action"]) is not None and len(body["action"]) <= MAX_ACTION
+                               and _CONSUMER.fullmatch(body["consumer"]) is not None
+                               and _SUBJECT.fullmatch(body["subject"]) is not None)
+    if schema:
+        _raise("schema")
+    if body_defect:
+        _raise("body_schema")
+    return payload, obj
+
+
+def _person(inp):
+    """RN-13: a person statement renders by the frame of RN-02 with the scope line in the place of `Org`, line 1 under `SOLO`,
+    the profile whole, and the decision block of RN-12 from the bound attachment."""
+    payload, obj = _person_statement(inp)
+    raw = _bytes_attachment(inp.get("attachments", {}), "decision_b64", payload["inputs_hash"])
+    body, digest = obj["body"], hash12(payload["inputs_hash"])
+    first = "SOLO %s: %s %s (%s, %dB)" % (free(body["consumer"]), body["action"], free(body["subject"]), digest, len(raw))
+    middle = ["Consumer: " + body["consumer"], "Action: " + body["action"], "Subject: " + body["subject"],
+              "Profile: " + body["profile"], "Decision hash: " + digest] + _block("decision", raw, digest)
+    return _finish(first, payload, {"expires": obj["expires"], "_kid": inp["kid"]}, middle, sender=False,
+                   scope=PERSON_SCOPE)
+
+
+def _is_person(inp):
+    payload = inp.get("payload")
+    ext = payload.get("ext") if isinstance(payload, dict) else None
+    return isinstance(ext, dict) and set(ext) == {PERSON_EXT}
+
+
 def render(inp):
     """The `render` result for the checker input `inp`."""
     try:
+        if _is_person(inp):
+            return _person(inp)
         payload, act = _read_payload(inp)
         method, attachments = payload["method"], inp.get("attachments", {})
         view = dict(act, _kid=inp["kid"])
