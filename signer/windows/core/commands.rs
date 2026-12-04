@@ -6,7 +6,6 @@ use crate::cli::Environment;
 use crate::draft::{self, Drafted, Fixed};
 use crate::forms;
 use crate::person;
-use crate::profiles::Profiles;
 use crate::render::RenderInput;
 use crate::render_attach;
 use crate::value::{Checked, JValue, Refusal};
@@ -68,8 +67,7 @@ pub fn render(input: &JValue, environment: &Environment) -> Checked<JValue> {
     let (method, payload) = match &draft {
         Drafted::Act(act) => (act.method.as_str(), draft::build(act, &top["attachments"], &fixed)?),
         Drafted::Person(person_draft) => {
-            let profile = &Profiles::standard().current().production;
-            (person::METHOD, draft::build_person(person_draft, &top["attachments"], &fixed, profile)?)
+            (person::METHOD, draft::build_person(person_draft, &top["attachments"], &fixed, environment.current_production())?)
         }
     };
     let rendered = render_attach::render(&RenderInput {
