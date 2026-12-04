@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"notes: ratify ruling ruling-0001 (BuNq sO5_ RLD4, 15 bytes)\",\"text\":\"notes: ratify ruling ruling-0001 (BuNq sO5_ RLD4, 15 bytes)\\nMethod: local:handsal.decision\\nOrg: AaFe xV0x O-aS\\nSigner: alice key E5ua 1p9O mQf5\\nConsumer: notes\\nAction: ratify ruling\\nSubject: ruling-0001\\nDecision hash: BuNq sO5_ RLD4\\n----- decision (15 bytes, sha256 BuNq sO5_ RLD4) -----\\n| ----- end -----\\n----- end -----\\nSigned at: 2026-11-08T11:59:00Z\\nExpires: 2026-11-08T12:59:00Z\\nHead: AaFe xV0x O-aS\\n\"}",
+  "anchor": "{\"first_line\":\"notes: ratify ruling ruling-0001 (BuNq sO5_ RLD4, 15 bytes)\",\"text\":\"notes: ratify ruling ruling-0001 (BuNq sO5_ RLD4, 15 bytes)\\nMethod: local:handsal.decision\\nOrg: D9xK Y07_ lI5T\\nSigner: alice key E5ua 1p9O mQf5\\nConsumer: notes\\nAction: ratify ruling\\nSubject: ruling-0001\\nDecision hash: BuNq sO5_ RLD4\\n----- decision (15 bytes, sha256 BuNq sO5_ RLD4) -----\\n| ----- end -----\\n----- end -----\\nSigned at: 2026-11-08T11:59:00Z\\nExpires: 2026-11-08T12:59:00Z\\nHead: D9xK Y07_ lI5T\\n\"}",
   "command": "render",
   "input": {
     "attachments": {
@@ -25,17 +25,17 @@
           },
           "expires": "2026-11-08T12:59:00Z",
           "head": {
-            "id": "uEiAaFexV0xO-aSAthRnAXLXDulIiDRqsrr_cuk9F37oVnA",
+            "id": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g",
             "kind": "chain"
           },
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiAaFexV0xO-aSAthRnAXLXDulIiDRqsrr_cuk9F37oVnA"
+          "org": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g"
         }
       },
       "inputs_hash": "uEiBuNqsO5_RLD4rG690GYTgedeRAnJQiq9mhblL0xyOAnA",
       "log_policy": "best_effort",
       "method": "local:handsal.decision",
-      "nonce": "uEiAxARour14RnJ1mBm7GjMesmJMOl2nr6LVpzW0bNm8qPw",
+      "nonce": "uEiBJSFrUyfgmp4_ukk8wY4TK2wrHu0FQ8k5ERIkw-z95Lw",
       "outputs_hash": "uEiCvt7Y7Wv72t2Yn9gANqIOqILLgr35s_LlwILr4pLIKHQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

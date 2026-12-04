@@ -18,8 +18,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from handsal_check import (commands, conformance, core, encoding, errors, genesis, pinfile, production, server, store,
-                           store_posix, verifier)
+from handsal_check import (commands, conformance, core, encoding, errors, genesis, pinfile, production, profiles, server,
+                           store, store_posix, verifier)
 
 from . import spec_tables
 from .act_builder import BAD, FakeVitni, head_of, with_signature
@@ -29,7 +29,7 @@ from .genesis_fixtures import change, point, policy
 from .genesis_fixtures import org as make_org
 from .fold_world import World
 from .test_commands import Forcing, builds
-from .profile_sets import production_of, synthetic_set, without_fixture_kids
+from .profile_sets import fixture_of, production_of, synthetic_set, without_fixture_kids
 from .store_world import BatchStub
 
 SPEC = Path(__file__).resolve().parents[3] / "spec" / "profile-interfaces.md"
@@ -875,6 +875,48 @@ class OneMemoPerCall(unittest.TestCase):
             run(table, "pool", values["pool"])
         self.assertEqual(len(table_made), 2)
         self.assertIsNot(table_made[0], table_made[1])
+
+
+class CheckPerson(unittest.TestCase):
+    """VR-20 in the production build (CF-08): it refuses `now`, reads the clock once per call, and reads no pin and no
+    store. A statement is decided by its set and by the edition it names, so the build has nothing else to read."""
+
+    def setUp(self):
+        from . import person_builder as pb
+        self.pb = pb
+        self.probe, self.clock, self.port = Probe({}), Clock(), Store(code=MISSING)   # a read of the store would fail it
+        self.table = production_table(self.probe, self.clock, port=self.port)
+        self.profile = production_of(profiles.load())
+        self.made = pb.statement("alice", self.profile, kid=pb.OUTSIDE_KID)   # a key no fixture kid list names
+        self.full = pb.check_input(self.made.jws, keys=[pb.outside_entry()], now=NOW)
+        self.value = {k: v for k, v in self.full.items() if k != "now"}
+
+    def test_check_person_refuses_now_and_reads_the_clock_once(self):   # VR-20, CF-08
+        self.assertEqual(run(self.table, "check-person", self.full), {"error": "malformed_input"})
+        self.assertEqual(self.clock.calls, 0)   # a refused input never reaches the clock
+        got = run(self.table, "check-person", self.value)
+        self.assertEqual((got["reason"], got["claim"]), ("ok", "person_decision"))
+        self.assertEqual(self.clock.calls, 1)
+
+    def test_check_person_reads_no_pin_and_no_store(self):   # VR-20, CF-08
+        got = run(self.table, "check-person", self.value)
+        self.assertEqual(got["reason"], "ok")   # the store of this table would have answered `store_missing`
+        self.assertEqual((self.probe.asked, self.port.asked), ([], []))
+        for key in ("pin", "org", "acts", "lineage"):
+            with self.subTest(key):
+                self.assertEqual(run(self.table, "check-person", dict(self.value, **{key: "x"})),
+                                 {"error": "malformed_input"})
+
+    def test_check_person_refuses_a_fixture_profile_statement(self):   # VR-20 step 6, CF-08
+        fixture = self.pb.statement("alice", fixture_of(profiles.load()))
+        value = {k: v for k, v in self.pb.check_input(fixture.jws).items() if k != "now"}
+        got = run(self.table, "check-person", value)
+        self.assertEqual((got["reason"], got["claim"]), ("fixture_profile", None))
+        self.assertEqual(run(conformance_table(), "check-person", dict(value, now=NOW))["reason"], "ok")   # CF-08
+
+    def test_the_production_build_answers_what_the_conformance_build_answers_for_the_same_data(self):
+        self.assertEqual(run(self.table, "check-person", self.value),
+                         run(conformance_table(), "check-person", self.full))
 
 
 class FieldKeyedFill(unittest.TestCase):

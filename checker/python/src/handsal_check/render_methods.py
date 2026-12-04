@@ -11,7 +11,7 @@ line `----- end -----` in the request cannot end the block, and control and bidi
 visible. A block over 2048 source bytes or 32 lines is `render_refused`: nothing is truncated.
 """
 from . import encoding, render
-from .render import PREFIX, hash12
+from .render import PREFIX, cut12, hash12
 
 MAX_BLOCK_BYTES = 2048
 MAX_BLOCK_LINES = 32
@@ -90,6 +90,26 @@ def _decision(payload, act, facts):
     body = act["body"]
     out = ["Consumer: " + body["consumer"], "Action: " + body["action"], "Subject: " + body["subject"],
            "Decision hash: " + hash12(payload["inputs_hash"])]
+    return out + block("decision", facts.raw, payload["inputs_hash"])
+
+
+PERSON_SCOPE_LINE = "Scope: one person, no organization"   # the third line of a person statement, where an act has `Org` (RN-13)
+
+
+def person_first_line(payload, statement, facts):
+    """Line 1 of a person statement (RN-03, RN-13): `SOLO <consumer>: <action> <subject> (<hash12>, <N>B)`, at most 80 bytes.
+    The consumer and the subject are cut to 12, the action is whole (24 at most), the size is four digits at most."""
+    body = statement["body"]
+    return "SOLO %s: %s %s (%s, %dB)" % (cut12(body["consumer"]), body["action"], cut12(body["subject"]),
+                                         hash12(payload["inputs_hash"]), len(facts.raw))
+
+
+def person_lines(payload, statement, facts):
+    """The method lines of a person statement (RN-13): the decision's words, the profile whole, the hash of the decision,
+    then its block (RN-12). It has no `Org`, no `Parent`, no `Head` and no `Sender`."""
+    body = statement["body"]
+    out = ["Consumer: " + body["consumer"], "Action: " + body["action"], "Subject: " + body["subject"],
+           "Profile: " + body["profile"], "Decision hash: " + hash12(payload["inputs_hash"])]
     return out + block("decision", facts.raw, payload["inputs_hash"])
 
 

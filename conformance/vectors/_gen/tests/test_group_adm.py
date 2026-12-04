@@ -29,7 +29,9 @@ EVIDENCE_OK = ("adm/evidence-ok-named-text-kept", "adm/evidence-distinct-ids-one
                "adm/evidence-unnamed-text-not-stored", "adm/legacy-new-resolve-carries-evidence-ok")
 TWIN_OK = "adm/ok-stored-twin-is-the-kept-copy"   # `ok`, and `store.act` is the stored copy, not the item's
 LEGACY = ("adm/legacy-resolve-reoffered-already-stored", "adm/legacy-new-resolve-carries-evidence-ok")
-FX1 = base.Fixtures(base.previous_profile("fixture"))   # the edition a store of the last two releases names
+# the edition a store of the releases v0.4.1 and v0.4.2 names: the newest edition they implement, which a later edition does not move
+LEGACY_EDITION = "edition-2"
+FX1 = base.Fixtures(base.edition_profile(LEGACY_EDITION, "fixture"))
 COMPACTED = ("adm/ok-change-at-retained-head", "adm/change-head-dropped")   # the store of a cmp row without its drop
 KEYS = ["acts", "docs", "item", "org"]
 
@@ -105,7 +107,7 @@ class AdmRows(unittest.TestCase):
         self.assertNotEqual(kept["act"], given["act"])
         self.assertEqual(kept["sigs"], sorted(given["sigs"]))
 
-    def test_the_device_add_group_keeps_the_endorsement_and_the_possession_endorsement(self):
+    def test_the_device_add_group_keeps_the_endorsement_and_the_endorsement_of_possession(self):
         got = self.store("adm/ok-device-add-group")
         self.assertEqual(got["sigs"], sorted(self.item("adm/ok-device-add-group")["sigs"]))
         self.assertEqual(sorted(kid(s) for s in got["sigs"]), sorted([FX.key("bob").kid, FX.key("alice2").kid]))
@@ -212,7 +214,7 @@ class AdmRows(unittest.TestCase):
         self.assertEqual([m["id"] for m in weak["members"]][0], "alice")
         self.assertEqual({m["id"] for m in weak["members"]} & {"bob", "carol"}, set())   # one previous role holder
 
-    # ---- Phase 14 (CF-11 epoch_closed, CF-14, SD6)
+    # ---- Phase 14 (CF-11 epoch_closed, CF-14)
     def test_an_act_whose_parent_is_a_node_of_a_closed_epoch_is_epoch_closed(self):
         v = self.v["adm/epoch-closed-act"]
         docs = v["input"]["docs"]
@@ -369,7 +371,7 @@ class ResolveWorldRows(unittest.TestCase):
     def test_the_legacy_rows_hold_a_second_resolve_stored_with_no_evidence_under_the_last_editions_profile(self):   # S24
         for name in LEGACY:
             docs = self.v[name]["input"]["docs"]
-            self.assertEqual([e["doc"]["profile"] for e in docs], [base.previous_profile("fixture")], name)
+            self.assertEqual([e["doc"]["profile"] for e in docs], [base.edition_profile(LEGACY_EDITION, "fixture")], name)
             resolves = self.primaries(name, "chain.resolve")
             self.assertEqual(len(resolves), 2, name)   # R1 and the second resolve S, stored bare
             (entry,) = [named({"act": r})[0] for r in resolves.values() if body(r)["overrides"]]

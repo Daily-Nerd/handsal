@@ -56,6 +56,20 @@ def _raw(text):
     return raw
 
 
+def decided(value):
+    """The `expected.Decided` of the inputs `consumer`, `action`, `subject` and `decision_b64` (VR-18): the consumer the
+    verifier is, the words it expects and the content bytes. `check-act` reads them for a decision and `check-person` for a
+    person statement, so the forms are checked in one place. Raises Malformed."""
+    consumer = _get(value, "consumer", str)
+    if not schema.is_consumer_id(consumer):   # a name no act can carry is told at once (VR-18)
+        raise _malformed()
+    action, subject = _get(value, "action", str), _get(value, "subject", str)
+    if not (schema.is_action(action) and schema.is_subject_id(subject)):
+        raise _malformed()   # the words the caller expects have the forms of the body (VR-18)
+    return expected.Decided(consumer=consumer, action=action, subject=subject,
+                            held_bytes=_raw(_get(value, "decision_b64", str)))
+
+
 def _expected(value, expect_method):
     """What the caller expects of the act (`expected.Requested` for a verdict, `expected.Decided` for a decision),
     or None for any other method, which no verifier answers `ok` for (VR-02 step 9). Raises Malformed."""
@@ -63,14 +77,7 @@ def _expected(value, expect_method):
         return expected.Requested(request_id=_get(value, "request_id", str), recipient=_get(value, "recipient", str),
                                   held_bytes=_raw(_get(value, "request_b64", str)))
     if expect_method == DECISION:
-        consumer = _get(value, "consumer", str)
-        if not schema.is_consumer_id(consumer):   # a name no act can carry is told at once (VR-18)
-            raise _malformed()
-        action, subject = _get(value, "action", str), _get(value, "subject", str)
-        if not (schema.is_action(action) and schema.is_subject_id(subject)):
-            raise _malformed()   # the words the caller expects have the forms of the body (VR-18)
-        return expected.Decided(consumer=consumer, action=action, subject=subject,
-                                held_bytes=_raw(_get(value, "decision_b64", str)))
+        return decided(value)
     return None
 
 

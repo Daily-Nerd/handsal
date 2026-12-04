@@ -233,6 +233,16 @@ def oldest_edition(root=ROOT):
     return rows[0] if rows else None
 
 
+def edition(label, root=ROOT):
+    """The catalog row labelled `label`. A row is never removed or renamed (GP-22), so the answer does not change when a
+    later edition is frozen. A label the catalog lacks is an error: a caller that names an edition names one that exists,
+    and is never handed another one."""
+    for row in _catalog(root):
+        if row["label"] == label:
+            return row
+    raise ManifestError("the catalog has no edition %r" % label)
+
+
 def profile_hash_of(kind, row, root=ROOT):
     """The profile hash of `kind` for the catalog row `row`, recomputed from `profiles/<label>/core-manifest.json`
     and checked against the row: a frozen manifest that no longer hashes to the row is an error, never repaired."""

@@ -27,7 +27,7 @@ from .test_enrolled import PRODUCTION_ONLY, production_world
 SRC = Path(__file__).resolve().parents[1] / "src"
 SPEC = Path(__file__).resolve().parents[3] / "spec" / "profile-interfaces.md"
 ALL = ("alice", "bob", "carol")
-OTHERS = ("check-act", "recheck-act", "enrolled", "fold", "sync", "head", "render", "kid", "subset", "genesis-check",
+OTHERS = ("check-act", "recheck-act", "check-person", "enrolled", "fold", "sync", "head", "render", "kid", "subset", "genesis-check",
           "genesis-aids", "serve", "", "ADMIT")
 FORBIDDEN = {"valid", "rechecked", "enrolled"}
 UNSUPPORTED = {"error": "unsupported_command"}

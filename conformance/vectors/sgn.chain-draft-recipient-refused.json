@@ -10,16 +10,16 @@
         "person": "alice"
       },
       "method": "local:handsal.device.remove",
-      "org": "uEiAaFexV0xO-aSAthRnAXLXDulIiDRqsrr_cuk9F37oVnA",
+      "org": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g",
       "parent": {
-        "id": "uEiAs8HGTstf90OL7ys4h5As-pL4pQ1rAXQV7XffltC2yYQ",
+        "id": "uEiDVTr8zwYAgZkvF8yz3CrACFSGtsrx60dIrZytTRuVeTw",
         "performer": "alice"
       },
       "recipient": "alice"
     },
     "fixed": {
       "kid": "of1nfC9_5wXxtcfDSmTgYFT49CAxpCmIXc3kq68AXuM",
-      "nonce": "uEiAfrd9aTY9i-zEIv2tLkRYOxy6osnJZlK08Syc9HY_zLQ",
+      "nonce": "uEiB2w9Jd-SJnYVohWZHUO2n69w8JjwX40mLv5berIqugSA",
       "performer": "bob",
       "ts": "2026-11-08T11:00:00Z"
     }

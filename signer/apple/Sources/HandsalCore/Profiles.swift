@@ -1396,7 +1396,7 @@ public struct Profiles: Sendable {
     ]
 
     public static let coreManifest: [String: String] = [
-        "conformance/CONTRACT.md": "uEiANHHqaWIJCDFzfC4sq48wDhOwZQLsyQQupD3oHnnVIkg",
+        "conformance/CONTRACT.md": "uEiC7P7-XbTFfTjckAl8_2uugUVVaxDsIWuOCcRmrHb_ghQ",
         "conformance/fixtures/fixture-kids.json": "uEiAA2Ut1j1_YVg4vT24wa7AyTSI_vcw746yVgZtZ7EDI6w",
         "conformance/fixtures/keys.json": "uEiBTiMULo39V4bRDRi3Ub4BtQBxK0PVHKjYu0K5uhaorUg",
         "spec/profile-checks.md": "uEiAbjO5TokilF7gVFR20ns0SJYo_pRvUXxsUeNlflEnvqw",

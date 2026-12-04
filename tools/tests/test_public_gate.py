@@ -21,9 +21,11 @@ EM_DASH = chr(0x2014)
 _BANNED_REVERSED = ("idnere", "nomiad", "sisenmana", "ovyk", "rengiscexe", "edualc", "ciporhtna", "htiw detareneg", "derohtua-oc", "_noisses")
 BANNED = tuple(w[::-1] for w in _BANNED_REVERSED)
 # shapes that look like a rule id and are not one (a hash, a curve, a charset)
-RULE_ID = re.compile(r"\b[A-Z][0-9A-Z]{0,5}-[0-9]+")
+# A rule id is a word of its own: it is never a piece of a longer token. A hash or a signature is base64url, which holds `-`
+# and capitals, so one can spell an id between two groups (a vector file holds hundreds of them, and a re-pin rewrites every one).
+RULE_ID = re.compile(r"(?<![A-Za-z0-9_-])[A-Z][0-9A-Z]{0,5}-[0-9]+(?![A-Za-z0-9_-])")
 NOT_RULE_IDS = re.compile(r"^(SHA-[0-9]+|P-256|ES-256|UTF-8|ISO-[0-9]+|RFC-[0-9]+)$")
-LABEL = re.compile(r"\b(?:SD|M)[0-9]+\b")
+LABEL = re.compile(r"(?<![A-Za-z0-9_-])(?:SD|M)[0-9]+(?![A-Za-z0-9_-])")
 MIN_SPEC_IDS = 50
 
 
@@ -91,6 +93,21 @@ class Checker(unittest.TestCase):
         for token in ("TXT" + "-1", "SYN" + "-4", "QQ" + "-9", "M" + "7", "SD" + "99"):
             with self.subTest(token=token):
                 self.assertEqual(violations("see " + token, self.ALLOWED), ["id not in spec: " + token])
+
+    def test_a_hash_or_a_signature_that_happens_to_spell_an_id_is_not_an_id(self):
+        # base64url holds `-` and capitals, so a hash or a signature can spell an id between two groups; a vector holds
+        # hundreds of them and a re-pin rewrites all of them. A rule id is a word of its own, never a piece of a token.
+        # written in two pieces, so that the pieces are no id and this file passes the gate it tests
+        for text in ('"LzAuMiJ9.R7cwZnZyms-P' + '-3LAhL5RI7TH"', '"y": "I' + '-7w0NqGTF_IR"', "uEiCZ4uranb-CS" + "-8WTktfqylwF",
+                     "ZnZy-UU" + "-6_rs0QJetoU", "x.LW" + "-3l8tVShEY6b", "VFcXlyckkifQ.bnVsbA.YAHWN" + "-81vpdJtShZjX"):
+            with self.subTest(text=text):
+                self.assertEqual(violations(text, self.ALLOWED), [])
+
+    def test_an_id_in_prose_is_still_found_whatever_follows_it(self):
+        token = "TXT" + "-1"
+        for text in ("see %s." % token, "(%s)" % token, "%s, and more" % token, "%s/SG-02" % token, "%s;" % token):
+            with self.subTest(text=text):
+                self.assertEqual(violations(text, self.ALLOWED), ["id not in spec: " + token])
 
     def test_this_file_passes_its_own_gate(self):
         text = Path(__file__).read_text(encoding="utf-8")

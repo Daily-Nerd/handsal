@@ -20,6 +20,8 @@ NOT_FOLD_COMMANDS = {
     "admit": "answers about an offered act, and opens the store through `opening` as the fold commands do; its own "
              "file is outside the identity closure since `open_store` left it (asserted by `NOT_IN_THE_CLOSURE`), "
              "and its answers are the concern of its own tests",
+    "person": "reads no fold, no pin and no store: the set of keys it is given is its input, and its answer is a function of "
+              "that set, the statement and the clock (VR-20); it is a command of its own scope, not a reader of the fold",
     "sync": "runs through the host's ports (probe, store, clock) and writes the store, so comparing two packages "
             "would need stand-in ports for each, which this test does not build; it is outside the identity "
             "closure as well (asserted by `NOT_IN_THE_CLOSURE`)",
