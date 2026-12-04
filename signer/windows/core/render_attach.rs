@@ -30,8 +30,9 @@ use crate::acts::{self, ParsedAct, EXT_KEY};
 use crate::encoding;
 use crate::genesis;
 use crate::methods;
+use crate::person;
 use crate::registry::Registry;
-use crate::render::{frame, Frame, RenderInput, Rendered};
+use crate::render::{frame, org_line, Frame, RenderInput, Rendered};
 use crate::render_genesis::{self, Doc};
 use crate::render_lines::{self, Facts};
 use crate::value::{Checked, JValue, Refusal};
@@ -170,7 +171,7 @@ fn lay_out(payload: &Object, first: String, body: Vec<String>) -> Checked<Render
     frame(Frame {
         first,
         method: &method,
-        org: &org,
+        scope_line: &org_line(&org),
         performer: &performer,
         kid: &kid,
         body,
@@ -182,11 +183,50 @@ fn lay_out(payload: &Object, first: String, body: Vec<String>) -> Checked<Render
     })
 }
 
+/// The scope a payload names in its own bytes: its `ext` is exactly the person key (RN-13). Every other
+/// payload takes the act path, which still refuses a foreign ext with `schema`.
+fn is_person(payload: &JValue) -> bool {
+    payload.get("ext").and_then(JValue::dict).map_or(false, |ext| ext.len() == 1 && ext.contains_key(person::EXT_KEY))
+}
+
+/// The `Rendered` of a person statement (RN-13), in the order the spec gives: the envelope with the person key
+/// and the method asked for (`schema`), the method (`method_unknown`), the object and its body (`schema`,
+/// `body_schema`), then the one attachment (`attachment_missing`, `attachment_mismatch`) and the block size.
+fn render_person(input: &RenderInput) -> Checked<Rendered> {
+    acts::check_envelope(&input.payload, person::EXT_KEY)?;
+    let payload = input.payload.dict().filter(|p| p.get("method").and_then(JValue::str) == Some(input.method.as_str())).ok_or_else(schema)?;
+    let statement = person::check_form(payload, &input.kid)?;
+    let attachments = input.attachments.dict().ok_or_else(schema)?;
+    let text = |o: &Object, key: &str| o.get(key).and_then(JValue::str).map(str::to_string);
+    let (Some(inputs), Some(performer), Some(kid), Some(ts), Some(expires)) =
+        (text(payload, "inputs_hash"), text(payload, "performer_id"), text(statement, "kid"), text(payload, "ts"), text(statement, "expires"))
+    else {
+        return Err(schema());
+    };
+    let raw = bytes(attachments, "decision_b64", &inputs)?;
+    frame(Frame {
+        first: render_lines::person_first_line(statement, &inputs, &raw)?,
+        method: &input.method,
+        scope_line: person::SCOPE_LINE,
+        performer: &performer,
+        kid: &kid,
+        body: render_lines::person_lines(statement, &inputs, &raw)?,
+        ts: &ts,
+        expires: Some(&expires),
+        parent: None,
+        head: None,
+        sender: false,
+    })
+}
+
 /// The `Rendered` of an input (RN-01), or a `Refusal` with the code of section 11.
 pub fn render(input: &RenderInput) -> Checked<Rendered> {
+    if is_person(&input.payload) {
+        return render_person(input);
+    }
     let registry = Registry::standard();
     let method = input.method.as_str();
-    acts::check_envelope(&input.payload)?;
+    acts::check_envelope(&input.payload, EXT_KEY)?;
     let payload = input.payload.dict().filter(|p| p.get("method").and_then(JValue::str) == Some(method)).ok_or_else(schema)?;
     if !registry.methods.contains_key(method) {
         return Err(Refusal::new("method_unknown"));

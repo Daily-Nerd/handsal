@@ -15,6 +15,7 @@ pub mod genesis;
 pub mod json;
 pub mod limits;
 pub mod methods;
+pub mod person;
 pub mod policy;
 pub mod process;
 pub mod profiles;
