@@ -66,6 +66,7 @@ An applied choice at a fork changes only through an act that Q persons signed, t
 - **thumbprint(key)**: the RFC 7638 thumbprint of `{"crv":"P-256","kty":"EC","x":..,"y":..}`, SHA-256, base64url without padding, 43 characters. A device's `kid` is the thumbprint of its signing key.
 - **chain primary**: an act of method `device.add`, `device.remove` or `member.add`. **chain act**: a chain primary or a `chain.resolve`. **endorsement**: an `act.endorse` receipt. **bag**: the unordered set of acts a verifier holds.
 - **non-chain act**: a verdict (`request.approve`, `request.reject`, `request.needs-info`) or a `decision`: the acts `check-act` and `recheck-act` decide (VR-02 step 4). A non-chain act is never on the chain (FO-15).
+- **person statement**: a signed statement of one person who belongs to no organization, checked by `check-person` (VR-20). It uses the envelope of an act and is not an act: it has no `org`, no pin, no chain and no fold, and it is never on a chain (ACT-15).
 - **epoch**: one genesis document and the chain rooted at it. The **root** of an epoch has id hashstr(JCS(document)) and is position 0.
 - **position id**: the root id at position 0, otherwise the receipt id of the chain primary at that position.
 - **children(n)**: the valid chain primaries whose parent is node n (FO-24). Resolves, endorsements and invalid acts are never children.
@@ -106,6 +107,7 @@ An applied choice at a fork changes only through an act that Q persons signed, t
 | `clock_skew_s` | 0 to 3600 | GP-02 |
 | `max_validity_s`, `max_view_age_s` | 60 to 2592000 | GP-02 |
 | `max_tip_age_s` | 60 to 86400 | WT-01 |
+| `person_statement` | `clock_skew_s` 300, `max_validity_s` 2592000 | edition rules of the registry, read by `check-person` only (ACT-15, VR-20) |
 | `relays` | 0 to 2 | GP-02 |
 | `chain.resolve` caps | `candidates` 2 to 17; `heads` 1 to 16; `overrides` 0 to 16 entries of 1 to 15 endorsements | ACT-09 |
 | Render line 1 | at most 80 bytes | RN-03 |
@@ -175,7 +177,7 @@ An emitter for the subset MUST output keys sorted by byte order, no whitespace, 
 
 ### ACT-06 Extension object
 
-`ext` MUST have exactly one key, `dev.handsal/act`, whose value (the act object) is a closed object. Common act-object keys for every method: `body`, `kid` (ACT-14), `org`. `head` is present exactly where the ACT-09 `head` column says so and MUST be absent everywhere else. Further keys per method are listed in ACT-09. Unknown keys anywhere are `schema`. Absent keys are errors: no key is optional except `head` as ACT-09 defines it.
+`ext` MUST have exactly one key, `dev.handsal/act`, whose value (the act object) is a closed object. Common act-object keys for every method: `body`, `kid` (ACT-14), `org`. `head` is present exactly where the ACT-09 `head` column says so and MUST be absent everywhere else. Further keys per method are listed in ACT-09. Unknown keys anywhere are `schema`. Absent keys are errors: no key is optional except `head` as ACT-09 defines it. A person statement (ACT-15) is not an act: its one `ext` key is `dev.handsal/person`.
 
 - S1: GIVEN `ext` with a second key `x.other` WHEN checked THEN `schema`. V: sch/ext-extra-key, sch/ext-missing
 - S2: GIVEN a `device.add` act object carrying `head` WHEN folded THEN it is not on the chain (closed schema). V: sch/chain-primary-with-head
@@ -304,6 +306,25 @@ The act object carries the common key `kid` for every method. It MUST equal the 
 Why: the receipt id then binds the signing key, so another key cannot re-sign the same payload under the same receipt id.
 
 - S1: GIVEN alice2 re-signs alice's payload WHEN checked THEN `schema` (the act object names alice's kid). V: sch/act-kid-differs-from-header, sch/act-kid-missing
+
+### ACT-15 Person statement
+
+A person statement is a signed decision of one person who belongs to no organization. It is not an act (section 2.1): it has no `org`, no `head`, no pin, no chain and no fold, and no lineage document and no act parser reads it. It is a JWS (ACT-02, ACT-03) over a payload of the 16-key envelope of ACT-01, with the same constants, key set and field forms, and these differences only:
+- `ext` has exactly one key, `dev.handsal/person`, whose value is the closed object `{body, expires, kid}`. Any other key, or a missing one, is `schema`.
+- `method` is `local:handsal.person.decision`, matched byte-exact. It is outside ACT-09: as an act it is `method_unknown`.
+- `body` is the closed object `{action, consumer, profile, subject}`. `action`, `consumer` and `subject` have the grammars of VR-18, and a violation is `body_schema`. `profile` is a hashstr (ACT-07), so a defect of its form is `schema`; it names the production or the fixture profile of an edition whose registry defines `person_statement` (section 2.3).
+- `expires` is a `time`. `kid` is a thumbprint (ACT-11) and equals the JWS header `kid`, as ACT-14 asks of an act, else `schema`.
+- `parent_receipt_hash` and `parent_performer_id` are both null.
+- `performer_id` is the person of the entry of the consumer's set (VR-20) that holds the signing key. The statement names no set: the keys map that `check-person` gives vitni enforces it, as ACT-13 does for a decision.
+- `inputs_hash` is the hashstr of the raw bytes decided, and `outputs_hash` is the hashstr of `JCS({"action":A,"subject":S})`, as for a decision (VR-18).
+
+The bounds of its time rule are `clock_skew_s` and `max_validity_s` of the `person_statement` constants of the registry of the edition `profile` names (section 2.3), never a policy, a pin or a caller's choice. They are rules of that edition: a registry that has no `person_statement` defines no person statement, and a statement that names that edition is `profile_mismatch` (VR-20 step 6). A frozen edition therefore never gains a rule it did not define (GP-22).
+
+Why: the trust scope is written in the signed bytes. A statement of one scope can never be read as the other, because the `ext` key differs and each verifier reads one key only. `check-act` refuses a person statement at VR-02 step 3 with `schema`, and `check-person` refuses an act, a verdict and a chain act at its step 3 with `schema`, so no payload is accepted by both commands. The relay tip statement keeps its own closed object for the same reason (WT-02, ACT-14). Naming the profile in the body binds the statement to the rules it was signed under.
+
+- S1: GIVEN a person statement WHEN `check-act` or `recheck-act` runs THEN `schema`. V: psn/check-act-refuses-person-schema, psn/recheck-act-refuses-person-schema
+- S2: GIVEN a statement that carries an `org` key WHEN `check-person` runs THEN `schema`; GIVEN a body with a fifth key THEN `body_schema`. V: psn/statement-has-org-schema, psn/body-extra-key-body-schema
+- S3: GIVEN the closed node of the person form WHEN its canonical bytes are hashed THEN the digest is the pinned one: the form changes only with a new family (GP-23, I3). T: checker/python/tests/test_person.py::test_the_person_form_is_frozen
 
 ## 4. Key classes
 
@@ -615,6 +636,7 @@ On WSL2 an agent running as the user can usually obtain distribution root (`wsl.
 
 - Each edition defines two profile hashes from one core manifest (CF-01): a **production** profile and a **fixture** profile. The rules below hold in every edition (GP-22).
 - Production profile: a kid listed in `fixture-kids.json` is never accepted, whatever its class label. It is absent from `keys` and from `devices` and counts for nothing. A genesis document listing one, or a policy whose `relay_kid` is one, is `fixture_key` (fold error). A `device.add` or `member.add` introducing one is not on the chain. `check-act` of an act signed by one returns `unknown_key`.
+- `check-person` applies the same rule to the keys of the consumer's set: under a production profile named by the statement, an entry whose kid the named edition lists as a fixture kid counts for nothing, and a statement signed by it is `unknown_key` (VR-20 step 7). Under a fixture profile the entry is kept.
 - Fixture profile: identical rules, except that fixture kids are treated as their labelled class. It exists for vectors only; positive vectors use it.
 - Production never pins it. Three owners enforce this: the fold refuses fixture kids under the production profile; the production checker refuses the fixture profile (CF-08); the ceremony refuses it (SG-12). `enrolled` returns `fixture_profile` (GP-13 step 7), and a lineage mixing the two profiles is `fixture_profile` (GP-07). The conformance `fold`, `check-act` and `genesis-check` accept the fixture profile so vectors can prove positive paths. Production paths are proven by PRODK vectors (CF-08).
 
@@ -734,13 +756,13 @@ I5. The rules of an epoch come only from the profile of that epoch's document. T
 - the fold of an epoch (FO rules, quorum, policy evaluation) reads that epoch's document's profile, along the path to H for an epoch before the last, and the whole bag for the last epoch (GP-09);
 - a change's head validity, the validation of the previous epoch along the path to H, the authority test of ACT-13, clean(k, H) and the previous policy's quorum (GP-19) read the previous document's profile;
 - the carry of devices (GP-20: acceptance of a carried device, byte-identity, `genesis_device_revoked`, `genesis_device_changed`) reads the new document's profile, because the new document declares the carry and only its profile knows its classes; it reads the previous epoch only through the state `S_H` and the pool of earlier keys, whose shapes are frozen (below);
-- `check-act`, `enrolled`, `head` and `sync` read the profile of the pinned (last) document; `sync` evaluates a successor of the pin as GP-19 does, under the pinned document's profile; `recheck-act` reads the profile of the document of the epoch the act's head is in (VR-17).
+- `check-act`, `enrolled`, `head` and `sync` read the profile of the pinned (last) document; `sync` evaluates a successor of the pin as GP-19 does, under the pinned document's profile; `recheck-act` reads the profile of the document of the epoch the act's head is in (VR-17); `check-person` reads the profile the statement names (ACT-15).
 
 The order of GP-15 across documents and the pool of earlier keys (FO-07, FO-22) are lineage-wide: they are one rule for every edition, not a choice of any edition.
 
-I3. The wire is the same in every edition. An edition MUST NOT change any of: the act form (ACT-01 to ACT-14, including the closed key sets, the envelope, the JWS form, the canonical subset and the encodings); the set of methods and their body schemas (ACT-09, ACT-10); the genesis document key set, its `v` constant and its hashing (GP-01, GP-04); the `genesis.sign` form (GP-15); the pin line `handsal-pin/1` and the pin file name (GP-05); the `consumer_id`, `action` and `subject` grammars (VR-18); the render grammar (RN-02 to RN-12), which the one signer applies to documents of every edition; the shape of a device entry of `S_H` and of the pool of earlier keys (GP-20, FO-07). A change to any of these is not an edition of this profile family: it is a new family, it means a new organization (re-founding), and it is outside this profile. What an edition MAY change: the registry's classes and their entries, the fixture kids, and the evaluation of an epoch (fold rules, policy bounds, quorum, freshness, cleanliness), subject to I2 (GP-24).
+I3. The wire is the same in every edition. An edition MUST NOT change any of: the act form (ACT-01 to ACT-14, including the closed key sets, the envelope, the JWS form, the canonical subset and the encodings); the set of methods and their body schemas (ACT-09, ACT-10); the genesis document key set, its `v` constant and its hashing (GP-01, GP-04); the `genesis.sign` form (GP-15); the pin line `handsal-pin/1` and the pin file name (GP-05); the `consumer_id`, `action` and `subject` grammars (VR-18); the render grammar (RN-02 to RN-12), which the one signer applies to documents of every edition; the person statement form (ACT-15) and its render (RN-13), from the edition that introduces them; the shape of a device entry of `S_H` and of the pool of earlier keys (GP-20, FO-07). A change to any of these is not an edition of this profile family: it is a new family, it means a new organization (re-founding), and it is outside this profile. What an edition MAY change: the registry's classes and their entries, the fixture kids, the person statement bounds (ACT-15), and the evaluation of an epoch (fold rules, policy bounds, quorum, freshness, cleanliness), subject to I2 (GP-24). An edition MAY also add a signed form outside the act family, under its own `ext` key and a method outside ACT-09, which no lineage document and no act parser reads; once an edition has added it, the form is wire in every later edition.
 
-Whatever the registry holds that is not a class or a policy bound is wire by default: an unclassified registry key is frozen across editions, so a forgotten key fails closed.
+Whatever the registry holds that is not a class, a policy bound or an edition rule is wire by default: an unclassified registry key is frozen across editions, so a forgotten key fails closed. An edition rule is a constant that only a form added by an edition reads (`person_statement`, ACT-15). It is outside the wire, so an edition that predates the form carries none and the wire part of every registry stays equal.
 
 Why: the same `genesis.sign` counts for possession under the new document's profile and for authority under the previous one (GP-15), and one signer, one act parser and one render serve a lineage whose documents name different editions. If any of those differed, a signature or a bag could mean two things in one lineage. Acts are parsed once for the whole lineage (GP-07), which is safe only because parsing reads nothing an edition can change. Obligation on a later edition: an edition that changes an evaluation rule adds, in its own change, one vector id for each rule it changes, one each for the cases of GP-23 S5 and S6 and VR-17 S20, and each is active from that edition on. The checker cannot tell by itself that a prose rule changed, so the edition that changes it states it. A third edition adds the vector for GP-24 S11 (a change that names an edition newer than the next).
 

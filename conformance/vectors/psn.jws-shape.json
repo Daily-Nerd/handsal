@@ -1,0 +1,25 @@
+{
+  "anchor": "{\"claim\":null,\"class\":null,\"not_proven\":[\"class\",\"enrollment\",\"replay\",\"revocation\"],\"reason\":\"jws_shape\",\"receipt_id\":null}",
+  "command": "check-person",
+  "input": {
+    "action": "ratify ruling",
+    "consumer": "notes",
+    "decision_b64": "UnVsaW5nIDAwMDE6IGtlZXAgdGhlIHJldHJ5IGxpbWl0IGF0IHRocmVlLgo=",
+    "jws": "not a jws",
+    "now": "2026-11-08T12:00:00Z",
+    "set": {
+      "keys": [
+        {
+          "class": "apple-se-bio",
+          "person": "alice",
+          "sign": {
+            "x": "FlB1fHw5iyiPztQWGC4EItUeI1M2QdzM75XyJLJA5wM",
+            "y": "KMpi6U7y-MWc6GZvXfhVK1imccl2_0ZhBrP8p1lA0Sw"
+          }
+        }
+      ]
+    },
+    "subject": "ruling-0001"
+  },
+  "name": "psn/jws-shape"
+}

@@ -112,10 +112,40 @@ struct BindingRuleTests {
             for name in ["tmp-acme", "tmp-", "acme", "tmpacme"] { scopes.append(.entry(org: org, name: name)) }
             for method in methods { scopes.append(.act(method: method, org: org)) }
         }
+        scopes.append(.person(method: PersonStatement.method))
         for scope in scopes {
             #expect(Binding.decide(.unbound, scope) != .allow)
             #expect(Binding.decide(.bound(org: a), scope) != .bind(a) && Binding.decide(.bound(org: a), scope) != .bind(b))
         }
+    }
+
+    /// A person statement belongs to no org, so a key that is bound to one (or to none) has no org to sign it for: the
+    /// rule has a case for the scope and the case is a refusal.
+    @Test func aSoftwareKeyRefusesThePersonScopeBoundOrUnbound() throws {
+        let person = ActScope.person(method: PersonStatement.method)
+        #expect(Binding.decide(.unbound, person) == .refuse)
+        #expect(Binding.decide(.bound(org: a), person) == .refuse)
+        #expect(Binding.decide(.bound(org: b), person) == .refuse)
+
+        // unbound, through the signer: exit 2, nothing shown, no org written
+        let rig = FileRig()
+        #expect(rig.keygen().exit == 0)
+        let shown = rig.display.shown.count
+        let unbound = rig.run(["sign"], personInput(), context: context)
+        #expect(unbound.exit == 2 && lineText(unbound) == errorLine("identity_mismatch"), "\(lineText(unbound))")
+        #expect(rig.display.shown.count == shown && !rig.exists(rig.orgPath))
+        #expect(try rig.binding() == .unbound)
+
+        // bound to an org of its own: the same refusal, and the binding is as it was
+        let document = try rig.original(named: "tmp-acme")
+        #expect(rig.run(["sign"], try GenesisDocs.input(document), context: context).exit == 0)
+        let afterGenesis = rig.display.shown.count
+        let bound = rig.run(["sign"], personInput(), context: context)
+        #expect(bound.exit == 2 && lineText(bound) == errorLine("identity_mismatch"), "\(lineText(bound))")
+        #expect(rig.display.shown.count == afterGenesis)
+        #expect(try rig.binding() == .bound(org: try orgOf(document)))
+        // `render` shows the statement and never reaches the rule
+        #expect(rig.run(["render"], personInput(), context: context).exit == 0)
     }
 
     @Test func unboundRefusesEveryMethodButGenesis() throws {

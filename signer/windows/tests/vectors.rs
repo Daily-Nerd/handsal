@@ -115,7 +115,7 @@ fn framed(value: &JValue) -> Vec<u8> {
 #[test]
 fn vector_files_load() {
     assert_eq!(with_command("subset").len(), 39);
-    assert_eq!(with_command("render").len(), 108, "102 rnd rows, 2 wit rows, 3 cli rows and 1 prf row");
+    assert_eq!(with_command("render").len(), 114, "108 rnd rows (6 of them a person statement), 2 wit rows, 3 cli rows and 1 prf row");
 }
 
 #[test]

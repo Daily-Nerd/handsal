@@ -1,3 +1,4 @@
+import Foundation
 import HandsalCore
 import Testing
 
@@ -47,9 +48,9 @@ struct RenderCoreTests {
         #expect(lines.map { $0.hasPrefix("+ ") ? String($0.dropFirst(2)) : $0 }.joined() == long)   // nothing is hidden
     }
 
-    private func frame(body: [String] = ["Person: alice"], expires: String? = nil, parent: String? = nil, head: String? = nil,
+    private func frame(scope: String = "Org: CwmA doEB agBd", body: [String] = ["Person: alice"], expires: String? = nil, parent: String? = nil, head: String? = nil,
                        sender: Bool = false) throws -> Rendered {
-        try Render.frame(first: "FIRST", method: "local:handsal.device.remove", org: hash, performer: "alice", kid: kid, body: body,
+        try Render.frame(first: "FIRST", method: "local:handsal.device.remove", scopeLine: scope, performer: "alice", kid: kid, body: body,
                          ts: "2026-11-08T11:59:00Z", expires: expires, parent: parent, head: head, sender: sender)
     }
 
@@ -64,6 +65,47 @@ struct RenderCoreTests {
         let bare = try frame()
         #expect(!bare.text.contains("Expires") && !bare.text.contains("Parent") && !bare.text.contains("Head") && !bare.text.contains("Sender"))
         #expect(bare.text.hasSuffix("Signed at: 2026-11-08T11:59:00Z\n") && !bare.text.hasSuffix("\n\n"))
+    }
+
+    /// RN-02: the third line is the scope line the caller gives, whatever the scope is.
+    @Test func frameWritesTheScopeLineItIsGiven() throws {
+        let out = try frame(scope: "Scope: one person, no organization")
+        #expect(out.text.split(separator: "\n", omittingEmptySubsequences: false)[2] == "Scope: one person, no organization")
+        #expect(!out.text.contains("Org:"))
+    }
+
+    /// RN-03, RN-13: the longest line 1 of a person statement is 80 bytes, and it is the same 80 as the decision's.
+    @Test func thePersonLineOneIsAtMostEightyBytesAtMaxLengths() throws {
+        let consumer = "a" + String(repeating: "b", count: 31)                       // 32 characters, cut to 12
+        let action = "aaaaaaaaaaaa aaaaaaaaaaa"                                       // 24, shown whole
+        let subject = "s" + String(repeating: "t", count: 63)                        // 64 characters, cut to 12
+        #expect(consumer.utf8.count == 32 && action.utf8.count == 24 && subject.utf8.count == 64)
+        // 2048 bytes in 32 lines is the largest block RN-12 allows, so N has four digits
+        let content = [UInt8](Array(repeating: Array(String(repeating: "x", count: 63).utf8) + [0x0A], count: 32).joined())
+        #expect(content.count == 2048)
+        let rendered = try personRender(consumer: consumer, action: action, subject: subject, content: content)
+        let first = rendered.firstLine
+        #expect(first.utf8.count == 80, "\(first)")
+        #expect(first.hasPrefix("SOLO " + Render.cut12(consumer) + ": " + action + " " + Render.cut12(subject) + " ("))
+        #expect(first.hasSuffix(", 2048B)"))
+        #expect(rendered.text.hasPrefix(first + "\n"))
+        #expect(rendered.text.split(separator: "\n", omittingEmptySubsequences: false).count - 1 <= 45)   // the longest render (RN-13)
+        // shorter fields and sizes are never longer
+        for size in [0, 1, 10, 999, 1000] {
+            let short = try personRender(consumer: "ab", action: "a", subject: "s1", content: [UInt8](repeating: 0x78, count: size))
+            #expect(short.firstLine.utf8.count <= 80)
+            #expect(short.firstLine.hasSuffix(", \(size)B)"))
+        }
+    }
+
+    private func personRender(consumer: String, action: String, subject: String, content: [UInt8]) throws -> Rendered {
+        let draft = try Drafted.read(personDraft(action: action, consumer: consumer, subject: subject))
+        guard case .person(let person) = draft else { throw Refusal("test input") }
+        let payload = try PayloadBuilder.buildPerson(
+            draft: person, attachments: .object(["decision_b64": .string(Data(content).base64EncodedString())]),
+            fixed: Fixed(kid: kid, nonce: hash, performer: "alice", ts: "2026-11-08T11:59:00Z"), profile: hash)
+        return try Render.render(RenderInput(attachments: .object(["decision_b64": .string(Data(content).base64EncodedString())]), kid: kid,
+                                             method: PersonStatement.method, payload: payload))
     }
 
     @Test func frameWrapsLongBodyLinesButNotLineOne() throws {

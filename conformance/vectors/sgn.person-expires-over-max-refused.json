@@ -1,0 +1,27 @@
+{
+  "anchor": "{\"error\":\"schema_refused\"}",
+  "command": "emit",
+  "exit": 2,
+  "input": {
+    "attachments": {
+      "decision_b64": "UnVsaW5nIDAwMDE6IGtlZXAgdGhlIHJldHJ5IGxpbWl0IGF0IHRocmVlLgo="
+    },
+    "draft": {
+      "body": {
+        "action": "ratify ruling",
+        "consumer": "notes",
+        "subject": "ruling-0001"
+      },
+      "expires_in_s": "2592001",
+      "method": "local:handsal.person.decision"
+    },
+    "fixed": {
+      "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
+      "nonce": "uEiAOpI4xHxZ49qfjGWRxBqJ4AXBYAlJKW1rWfl-g5cAQBw",
+      "performer": "alice",
+      "profile": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
+      "ts": "2026-11-08T11:59:00Z"
+    }
+  },
+  "name": "sgn/person-expires-over-max-refused"
+}

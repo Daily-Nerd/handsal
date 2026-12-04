@@ -30,8 +30,8 @@ def registry_doc(version, edit=None):
 
 
 class GuardedWire:
-    """A wire that fails the test on anything a parser may not read: an evaluation constant, a class, a policy
-    bound, any attribute the wire view does not have. It answers what the real wire answers, so a parser handed
+    """A wire that fails the test on anything a parser may not read: an evaluation constant, an edition rule, a class,
+    a policy bound, any attribute the wire view does not have. It answers what the real wire answers, so a parser handed
     this value and the real one must give the same result."""
 
     def __init__(self, wire):
@@ -44,8 +44,8 @@ class GuardedWire:
         return self._wire.method(name)
 
     def number(self, *path):
-        if path[0] in registry.EVALUATION_CONSTANTS:
-            raise AssertionError("a parser read the evaluation constant %s" % path[0])
+        if path[0] in registry.EVALUATION_CONSTANTS + registry.EDITION_RULES:
+            raise AssertionError("a parser read the evaluation constant or edition rule %s" % path[0])
         return self._wire.number(*path)
 
     def __getattr__(self, name):

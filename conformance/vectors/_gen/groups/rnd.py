@@ -9,13 +9,13 @@ The input shape is the CF-03 `render` shape: `payload` is the signed payload as 
 `kid` the header kid, attachments keyed by the RN-09 names.
 
 The texts follow RN-02 to RN-05, RN-08, RN-10 and RN-12 as `lib/render.py` writes them.
-Ten `rnd/prompt-line-max-*` ids hold one method each (RN-03); the genesis rows use documents
+Eleven `rnd/prompt-line-max-*` ids hold one method each (RN-03); the genesis rows use documents
 that fit the 72-line bound with two-digit counts.
 
 `rnd/resolve-candidate-missing` and `rnd/resolve-head-attachment-missing` follow RN-09: the list
 is present and lacks an id, so `attachment_mismatch`; only an absent name is `attachment_missing`.
 """
-from lib import base, epochs, forge, inputs, renderrows, retired
+from lib import base, epochs, forge, inputs, person as pm, renderrows, retired
 from lib.changes import AB as TWO, E0, add, remove
 
 AB = ("alice", "bob")
@@ -441,6 +441,28 @@ def _retired_rows(ctx):
     _add(ctx, "rnd/record-promote-retired-refused", _input(jws, retired.attachments()), "method_unknown")
 
 
+def _person(ctx, name, *, content=base.DECISION_BODY, attached=None, error=None, **kwargs):
+    """A `render` row over a person statement (RN-13): the content is attached unless `attached` says other bytes, which
+    the statement does not bind."""
+    fx = ctx.fixtures
+    jws = pm.statement(fx, "alice", content=content, **kwargs)
+    _pos(ctx, jws)
+    attachments = {"decision_b64": fx.request_b64(content if attached is None else attached)}
+    return _add(ctx, name, _input(jws, attachments), error)
+
+
+def _person_rows(ctx):
+    _person(ctx, "rnd/person")
+    _person(ctx, "rnd/person-empty", content=b"")
+    # RN-03: the longest consumer, action and subject and the largest block, line 1 is exactly 80 bytes
+    _person(ctx, "rnd/prompt-line-max-person", content=FULL_REQUEST, consumer=LONG_CONSUMER,
+            action=base.DECISION_ACTION_24, subject=LONG_SUBJECT)
+    _person(ctx, "rnd/person-has-org-refused", statement_edit=lambda s: s.__setitem__("org", ctx.fixtures.org_id),
+            error="schema")
+    _person(ctx, "rnd/person-other-method-unknown", method="local:handsal.decision", error="method_unknown")
+    _person(ctx, "rnd/person-decision-attachment-mismatch", attached=b"another content", error="attachment_mismatch")
+
+
 def generate(ctx):
     _request_rows(ctx)
     _decision_rows(ctx)
@@ -451,3 +473,4 @@ def generate(ctx):
     _max_rows(ctx)
     _refusal_rows(ctx)
     _caps_rows(ctx)
+    _person_rows(ctx)

@@ -111,8 +111,8 @@ def render_document(doc, previous, *, org, performer, kid, ts, head):
     """The whole render of the `genesis.sign` over `doc`: line 1, header, `lines`, `Signed at`, and
     for a change the `Head` line (`head` is the signed head id, None for an original). `previous` is None for
     an original."""
-    return render.frame(first=summary(doc, previous), method=GENESIS_SIGN, org=org, performer=performer, kid=kid,
-                        body=lines(doc, previous), ts=ts, expires=None, parent=None,
+    return render.frame(first=summary(doc, previous), method=GENESIS_SIGN, scope_line=render.org_line(org),
+                        performer=performer, kid=kid, body=lines(doc, previous), ts=ts, expires=None, parent=None,
                         head=head, sender=False)
 
 

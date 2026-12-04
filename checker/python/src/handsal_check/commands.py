@@ -1,9 +1,10 @@
 """The command tables of the three builds (CF-03, CF-08, CF-10): one pure core, three ways of feeding it.
 
-`table` is the ONE place that wires the ten commands (`head` and `genesis-aids` among them), and `admission_handlers`
-the one place that wires `admit`, `pool`, `compact` and `agree-points`: the commands the server build has besides
-`version` (CF-10), and the ones the conformance build adds to the shared table. Which commands a build has is its
-sentence in CF-08 or CF-10, and `test_spec_tables.py` holds each table to it.
+`table` is the ONE place that wires the eleven commands (`head`, `genesis-aids` and `check-person` among them), and
+`admission_handlers` the one place that wires `admit`, `pool`, `compact` and `agree-points`: the commands the server build
+has besides `version` (CF-10), and the ones the conformance build adds to the shared table. Which commands a build has is its
+sentence in CF-08 or CF-10, and `test_spec_tables.py` holds each table to it. `check-person` is wired here and never in the
+server table: a command is wired in the change that publishes its spec text, and the server build names its own table (CF-10).
 A `Build` says only what differs between the builds, and is chosen by nothing but the entry point that names it
 (`conformance.BUILD`, `production.BUILD`, `server.BUILD`); there is no run-time switch:
 
@@ -22,7 +23,7 @@ neither pin nor clock. `vitni` is the verifier (CF-05), `render_size` the GP-15 
 from collections import namedtuple
 
 from . import (admit, agreepoints, checkact, cli, compact, core, enrolled, foldcmd, genesis_aids, genesis_check, head,
-               pool, profiles as profile_data, recheck, render_genesis, verifier)
+               person, pool, profiles as profile_data, recheck, render_genesis, verifier)
 
 Build = namedtuple("Build", "conformance allow_fixture")
 
@@ -117,6 +118,9 @@ def table(build, vitni, render_size=render_genesis.render_size, load_profiles=pr
     def recheck_act(inp, memo):
         return recheck.run(inp, load_profiles(), build.allow_fixture, memo, render_size)
 
+    def check_person(inp, memo):
+        return person.run(inp, load_profiles(), build.allow_fixture, memo)
+
     def fold(inp, memo):
         return foldcmd.run(inp, load_profiles(), build.allow_fixture, memo, render_size)
 
@@ -134,6 +138,7 @@ def table(build, vitni, render_size=render_genesis.render_size, load_profiles=pr
 
     commands["check-act"] = staged(checkact.parse_input, check_act)
     commands["recheck-act"] = staged(recheck.parse_input, recheck_act)
+    commands["check-person"] = staged(person.parse_input, check_person)
     commands["fold"] = staged(foldcmd.parse_input, fold)
     commands["enrolled"] = staged(enrolled.parse_input, enrolled_command)
     commands["head"] = staged(head.parse_input, head_command)

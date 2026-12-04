@@ -38,7 +38,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import base, editions, inputs, keys, p256, writer
+from . import base, editions, forge, inputs, keys, p256, person, writer
 from .chain import Chain
 from .rows import AB
 
@@ -184,6 +184,18 @@ def _vectors(ctx, entries):
     # enr/prodk-fixture-kid-unknown: the fixture kid is not a device of ORG_PRODK.
     w.add("enr/prodk-fixture-kid-unknown", "enrolled", inputs.enrolled_anchor(False, "local_key_unknown"),
           input=inputs.enrolled_input(fx, device="alice2"))
+
+    # psn/prodk-person-ok: a person statement (ACT-15) under the production profile, signed by the production alice and
+    # checked against a set that holds her key. No fixture kid is involved: under a production profile it would count for
+    # nothing, so this is the one row that shows the person path is open to a real key.
+    jws = person.statement(fx, "alice", profile=base.production_profile())
+    ctx.positive(jws, person.METHOD, ["alice"])
+    value = person.check_input(fx, jws)
+    if person.model(value) != {"claim": person.CLAIM, "class": base.CLASS, "not_proven": person.NOT_PROVEN, "reason": "ok",
+                               "receipt_id": base.hashstr(forge.parts(jws)[1])}:
+        raise ProdkError("the model of check-person does not say ok for the statement of the owner run")
+    w.add("psn/prodk-person-ok", "check-person", person.anchor("ok", base.hashstr(forge.parts(jws)[1]), base.CLASS),
+          input=value)
 
     # prf/prodk-*: a lineage over the previous edition's production profile and the current one's
     pair = editions.Pair(editions.PRODUCTION, overlay=entries)

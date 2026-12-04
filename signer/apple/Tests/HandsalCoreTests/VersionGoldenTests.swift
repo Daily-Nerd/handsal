@@ -10,7 +10,7 @@ struct VersionGoldenTests {
 
     /// Captured from the tree before `impl` moved out of the core. A change here is a change of the
     /// shipped signer's SG-02 answer and needs its own reason, not an edit to this string.
-    private static let golden = #"{"class":"apple-se-bio","impl":"handsal-sign-swift","profiles":["uEiAz8uavexP4kqfurWMbcWjTWFbU70U-yFmnMQ26nFGUyg","uEiBtHefLSl9no6Y2bHECd8chTBH-lyUCO3mmi4SEGuyvcg","uEiBBqg-O3hmW6ubymsD_5P4ml99LV6j6_MI3Nt29Mpor9Q"],"spec":"uEiBBqg-O3hmW6ubymsD_5P4ml99LV6j6_MI3Nt29Mpor9Q"}"# + "\n"
+    private static let golden = #"{"class":"apple-se-bio","impl":"handsal-sign-swift","profiles":["uEiAz8uavexP4kqfurWMbcWjTWFbU70U-yFmnMQ26nFGUyg","uEiBtHefLSl9no6Y2bHECd8chTBH-lyUCO3mmi4SEGuyvcg","uEiBBqg-O3hmW6ubymsD_5P4ml99LV6j6_MI3Nt29Mpor9Q","uEiAQ_7uebFU-nGP_65kZ8lB7FJDu5UDxQRcbHn0VepMArw"],"spec":"uEiAQ_7uebFU-nGP_65kZ8lB7FJDu5UDxQRcbHn0VepMArw"}"# + "\n"
 
     @Test func shippedVersionBytesAreFrozen() throws {
         let r = try ProcessTests.run(["version"])

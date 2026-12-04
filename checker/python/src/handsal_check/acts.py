@@ -29,7 +29,7 @@ def parse(text, wire, wanted, head_present=None):
         raise _refuse("jws_shape")
     parsed = jws.parse(text)
     payload = envelope.parse_payload(parsed.payload)
-    envelope.check_envelope(payload)
+    envelope.check_envelope(payload, envelope.EXT_KEY)
     method = wire.method(payload["method"])
     if method is None or method.method not in wanted:
         raise _refuse("method_unknown")

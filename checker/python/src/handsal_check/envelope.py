@@ -62,8 +62,9 @@ def _refuse():
     return errors.Refused("schema")
 
 
-def check_envelope(payload):
-    """Step 3: ACT-01 constants and key set, ACT-07 forms of envelope fields, shape of `ext`."""
+def check_envelope(payload, ext_key):
+    """Step 3: ACT-01 constants and key set, ACT-07 forms of envelope fields, shape of `ext`: one object under
+    `ext_key`, the scope key of the caller (required: each caller says which scope it checks)."""
     if type(payload) is not dict or set(payload) != ENVELOPE_KEYS:
         raise _refuse()
     for key, value in CONSTANTS.items():
@@ -87,7 +88,7 @@ def check_envelope(payload):
     if not schema.is_member_id(payload["performer_id"]) or not schema.is_time(payload["ts"]):
         raise _refuse()
     ext = payload["ext"]
-    if type(ext) is not dict or set(ext) != {EXT_KEY} or type(ext[EXT_KEY]) is not dict:
+    if type(ext) is not dict or set(ext) != {ext_key} or type(ext[ext_key]) is not dict:
         raise _refuse()
 
 

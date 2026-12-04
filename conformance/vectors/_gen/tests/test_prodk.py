@@ -78,9 +78,9 @@ class Draw(unittest.TestCase):
 class OwnerRun(unittest.TestCase):
     """`pending` of vector-ids.json is the owner-signed ids and nothing else: the owner run signs those."""
 
-    def test_the_owner_run_ids_are_the_eight_prodk_ids_and_none_is_any_other(self):
+    def test_the_owner_run_ids_are_the_nine_prodk_ids_and_none_is_any_other(self):
         self.assertEqual(prodk.pending_ids(), OWNER_IDS)
-        self.assertEqual(len(OWNER_IDS), 8)
+        self.assertEqual(len(OWNER_IDS), 9)
         for name in OWNER_IDS:
             self.assertTrue(name.split("/", 1)[1].startswith("prodk-"), name)
 
@@ -105,7 +105,7 @@ class Build(unittest.TestCase):
     def test_the_ids_are_exactly_the_pending_ids_of_the_listing(self):
         self.assertEqual(set(self.docs), set(OWNER_IDS))
         self.assertEqual(sorted(self.names), sorted(OWNER_IDS))
-        self.assertEqual(len(self.docs), 8)
+        self.assertEqual(len(self.docs), 9)
 
     def test_the_prodk_run_adds_the_two_cross_edition_vectors(self):
         self.assertEqual(sorted(n for n in self.docs if n.startswith("prf/")),
@@ -129,8 +129,26 @@ class Build(unittest.TestCase):
         production, fixture = base.production_profile(), base.fixture_profile()
         for name, doc in self.docs.items():
             text = json.dumps(doc)
+            if doc["command"] == "check-person":   # a statement names its profile in the body of its payload
+                payload = base64.urlsafe_b64decode(doc["input"]["jws"].split(".")[1] + "==").decode("ascii")
+                self.assertIn(production, payload, name)
+                self.assertNotIn(fixture, payload, name)
+                continue
             self.assertIn(production, text, name)
             self.assertNotIn(fixture, text, name)
+
+    def test_the_person_statement_vector_is_by_the_production_alice_under_the_production_profile(self):   # ACT-15, CF-08
+        doc = self.docs["psn/prodk-person-ok"]
+        self.assertEqual(doc["command"], "check-person")
+        header, payload, _sig = (base64.urlsafe_b64decode(part + "==") for part in doc["input"]["jws"].split("."))
+        alice = self.entries["alice.sign"]
+        self.assertEqual(json.loads(header)["kid"], alice["kid"])
+        self.assertEqual(json.loads(payload)["ext"]["dev.handsal/person"]["body"]["profile"], base.production_profile())
+        self.assertEqual(doc["input"]["set"], {"keys": [{"class": base.CLASS, "person": "alice",
+                                                          "sign": {"x": alice["x"], "y": alice["y"]}}]})
+        anchor = json.loads(doc["anchor"])
+        self.assertEqual((anchor["reason"], anchor["claim"], anchor["class"]), ("ok", "person_decision", base.CLASS))
+        self.assertNotIn(alice["kid"], FIXTURE_KIDS)   # a production key: under a production profile it counts
 
     def test_the_organization_lists_only_the_three_production_keys(self):
         want = {self.entries[n + ".sign"]["kid"] for n in prodk.PEOPLE}

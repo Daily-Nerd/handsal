@@ -24,6 +24,12 @@ BANNED = tuple(w[::-1] for w in _BANNED_REVERSED)
 RULE_ID = re.compile(r"\b[A-Z][0-9A-Z]{0,5}-[0-9]+")
 NOT_RULE_IDS = re.compile(r"^(SHA-[0-9]+|P-256|ES-256|UTF-8|ISO-[0-9]+|RFC-[0-9]+)$")
 LABEL = re.compile(r"\b(?:SD|M)[0-9]+\b")
+# Encoded data is not prose. A hash, a key coordinate and a signature are base64url, which holds `-` and capitals, so one can
+# spell an id between two groups (a vector file holds hundreds of them, and a re-pin rewrites every one). The shapes are exact:
+# a compact JWS (it starts with the encoding of `{"`), and a token of the whole length of a hash (47, `uEi` and 44 more), a P-256 coordinate (43)
+# or an ES256 signature (86). They are cut out before the ids are looked for, so a word is still a word whatever follows it.
+ENCODED = re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*"
+                     r"|(?<![A-Za-z0-9_-])(?:uEi[A-Za-z0-9_-]{44}|[A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{86})(?![A-Za-z0-9_-])")
 MIN_SPEC_IDS = 50
 
 
@@ -47,6 +53,7 @@ def violations(text, allowed):
         found.append("em-dash")
     low = text.lower()
     found.extend("banned name: " + w for w in BANNED if w.lower() in low)
+    text = ENCODED.sub(" ", text)
     for token in sorted(set(RULE_ID.findall(text)) | set(LABEL.findall(text))):
         if token not in allowed and not NOT_RULE_IDS.match(token):
             found.append("id not in spec: " + token)
@@ -91,6 +98,24 @@ class Checker(unittest.TestCase):
         for token in ("TXT" + "-1", "SYN" + "-4", "QQ" + "-9", "M" + "7", "SD" + "99"):
             with self.subTest(token=token):
                 self.assertEqual(violations("see " + token, self.ALLOWED), ["id not in spec: " + token])
+
+    def test_encoded_data_that_happens_to_spell_an_id_is_not_an_id(self):
+        # written in pieces, so that the pieces are no id and this file passes the gate it tests
+        jws = "eyJhbGciOiJFUzI1NiJ9.eyJ4Ijoic" + "Gx1cyJ9.I" + "-1Q5LAswer__" + "x" * 20
+        hashstr = "uEiCZ4uranb" + "-C" + "-8WTktfqylwF" + "a" * 22
+        coordinate = "I" + "-7w0NqGTF_IR" + "b" * 30
+        signature = "c" * 40 + "R7cwZnZyms-P" + "-3LAhL5RI7TH" + "d" * 22
+        self.assertEqual([len(hashstr), len(coordinate), len(signature)], [47, 43, 86])
+        for text in (jws, '{"y":"%s"}' % coordinate, "org %s," % hashstr, '"sig":"%s"' % signature):
+            with self.subTest(text=text):
+                self.assertEqual(violations(text, self.ALLOWED), [])
+
+    def test_an_id_in_prose_is_found_whatever_follows_or_surrounds_it(self):
+        token = "TXT" + "-1"
+        for text in ("see %s." % token, "(%s)" % token, "%s, and more" % token, "%s/SG-02" % token, "%s;" % token,
+                     "%s-based" % token, "feat/%s-person-statement" % token, "%s-" % token + "a" * 60):
+            with self.subTest(text=text):
+                self.assertEqual(violations(text, self.ALLOWED), ["id not in spec: " + token])
 
     def test_this_file_passes_its_own_gate(self):
         text = Path(__file__).read_text(encoding="utf-8")

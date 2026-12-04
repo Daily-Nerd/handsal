@@ -25,8 +25,8 @@ Hole kinds:
                    in the tag that shipped it ("belongs to <label>, it stays in tag <tag>") and runs from there
                    (CF-15). A file that names an earlier edition and the current core is not stale
   wire-differs     an edition whose registry differs from the first edition's in its wire part (GP-23, I3): every
-                   key but the key classes, the fixture-only classes, the policy bounds and the registry label.
-                   Read from `profiles/<label>/spec/registry.json` and from the unreleased `spec/registry.json`
+                   key but the key classes, the fixture-only classes, the policy bounds, the edition rules and the
+                   registry label. Read from `profiles/<label>/spec/registry.json` and from the unreleased `spec/registry.json`
   class-pending    with --final: a registry class that is still `pending-spike`
   extra-file       a vector file whose name is not an id of vector-ids.json
   name-mismatch    a file whose name is not its vector `name` with `/` as `.`
@@ -51,6 +51,7 @@ anchor shows the code, it does not prove the code is the only defect.
 Standard library only.
 """
 import argparse
+import base64
 import importlib.util
 import json
 import re
@@ -171,7 +172,7 @@ def ordering_vectors(spec):
 
 
 def _is_ordering(name):
-    return name.startswith(("ord/", "wit/ord-", "gen/order-", "prf/order-"))
+    return name.startswith(("ord/", "wit/ord-", "gen/order-", "prf/order-", "psn/ord-"))
 
 
 def catalog_rows(root):
@@ -262,13 +263,28 @@ def _planned_rows(path):
     return {i: str(r.get("expected", "")) for i, r in rows.items() if isinstance(r, dict)}
 
 
+def statement_profile(text):
+    """The `profile` a person statement names in the body of its payload (ACT-15), or None for a text that is no JWS whose
+    payload holds one. The tool reads one field and judges nothing about the statement, so it decodes the segment with
+    the standard library and a text that does not decode names no profile: it is never an error of the tool."""
+    try:
+        segment = text.split(".")[1]
+        payload = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+        profile = payload["ext"]["dev.handsal/person"]["body"]["profile"]
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return None
+    return profile if isinstance(profile, str) else None
+
+
 def profiles_named(vector):
-    """The set of `profile` values the genesis documents of a vector's lineage carry."""
-    lineage = vector.get("input", {}).get("lineage") if isinstance(vector.get("input"), dict) else None
-    if not isinstance(lineage, list):
-        return set()
-    return {entry["doc"].get("profile") for entry in lineage
-            if isinstance(entry, dict) and isinstance(entry.get("doc"), dict)}
+    """The set of `profile` values a vector names: the genesis documents of its lineage, and the body of the person statement
+    its `jws` holds (a `check-person` vector has no lineage)."""
+    data = vector.get("input")
+    lineage = data.get("lineage") if isinstance(data, dict) else None
+    named = ({entry["doc"].get("profile") for entry in lineage
+              if isinstance(entry, dict) and isinstance(entry.get("doc"), dict)} if isinstance(lineage, list) else set())
+    statement = statement_profile(data.get("jws")) if isinstance(data, dict) else None
+    return named | {statement} if statement is not None else named
 
 
 def production_profile(root):
@@ -282,19 +298,21 @@ def production_profile(root):
     return value
 
 
-# The registry's evaluation part and its own label: everything else is the wire, and an unclassified key is wire by
-# default, so a forgotten key fails closed (GP-23). `checker/python/src/handsal_check/registry.py` lists the same two
-# names for its `Wire` projection; `tools/tests/test_catalog.py` fails when the two lists differ.
+# The registry's evaluation part, its edition rules and its own label: everything else is the wire, and an unclassified
+# key is wire by default, so a forgotten key fails closed (GP-23). `checker/python/src/handsal_check/registry.py` lists
+# the same three names for its `Wire` projection; `tools/tests/test_catalog.py` fails when the lists differ.
 NOT_WIRE_KEYS = ("fixture_only", "key_classes", "registry_version")
 EVALUATION_CONSTANTS = ("clock_skew_s", "max_tip_age_s", "max_validity_s", "max_view_age_s", "persons", "relays")
+EDITION_RULES = ("person_statement",)
 
 
 def wire_part(doc):
     """The part of a registry document every edition shares (I3): all but `NOT_WIRE_KEYS`, and of `constants` all but
-    the policy bounds."""
+    the policy bounds and the edition rules."""
     part = {key: value for key, value in doc.items() if key not in NOT_WIRE_KEYS}
     if isinstance(part.get("constants"), dict):
-        part["constants"] = {k: v for k, v in part["constants"].items() if k not in EVALUATION_CONSTANTS}
+        part["constants"] = {k: v for k, v in part["constants"].items()
+                             if k not in EVALUATION_CONSTANTS + EDITION_RULES}
     return part
 
 

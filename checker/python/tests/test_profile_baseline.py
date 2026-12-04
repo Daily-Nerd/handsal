@@ -33,6 +33,7 @@ UNKNOWN = encoding.hashstr(b"an edition this build does not implement")
 # constants outside the evaluation part. `Registry.wire` must reproduce this digest.
 WIRE_DIGEST = "uEiAgAeRs0Do396Yp2uhzY4UYe8T--TzRzTrXazRS9vedyg"
 EVALUATION_CONSTANTS = ("clock_skew_s", "max_tip_age_s", "max_validity_s", "max_view_age_s", "persons", "relays")
+EDITION_RULES = ("person_statement",)
 
 
 def code_of(call, *args):
@@ -106,12 +107,19 @@ class WireBytes(unittest.TestCase):
     def test_the_registry_wire_part_has_one_digest(self):
         doc = ijson.loads(coredata.read_checked(coredata.REGISTRY))
         constants = doc["constants"]
-        self.assertTrue(set(EVALUATION_CONSTANTS) <= set(constants))
+        self.assertTrue(set(EVALUATION_CONSTANTS) | set(EDITION_RULES) <= set(constants))
         wire = {"act_extra_key_types": doc["act_extra_key_types"], "binding": doc["binding"],
-                "constants": {k: v for k, v in constants.items() if k not in EVALUATION_CONSTANTS},
+                "constants": {k: v for k, v in constants.items() if k not in EVALUATION_CONSTANTS + EDITION_RULES},
                 "enums": doc["enums"], "methods": doc["methods"]}
         raw = json.dumps(wire, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         self.assertEqual(encoding.hashstr(raw), WIRE_DIGEST)
+
+
+    def test_the_projection_lists_of_this_file_are_the_ones_the_registry_owns(self):
+        """The independent projection above is a net, so it keeps its own lists; this test is what makes the copy a
+        shown link and not a hidden one (GP-23, I3)."""
+        self.assertEqual(EVALUATION_CONSTANTS, registry.EVALUATION_CONSTANTS)
+        self.assertEqual(EDITION_RULES, registry.EDITION_RULES)
 
 
 class OneInjectedValue(unittest.TestCase):

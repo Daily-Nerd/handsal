@@ -3706,6 +3706,14 @@
         "part4-30"
       ]
     },
+    "jcs/emit-person": {
+      "covers": "ACT-05, SG-04",
+      "expected": "`{payload_hex}` equal to the payload of that person statement",
+      "input": "`emit` of `handsal-sign-conformance`: a person draft with its content attached and fixed values, the profile among them",
+      "layers": [
+        "person-statement"
+      ]
+    },
     "jcs/emit-reject": {
       "covers": "ACT-05, SG-04",
       "expected": "`{payload_hex}` equal to the payload of that reject",
@@ -4207,7 +4215,7 @@
       ]
     },
     "kpl/dropped-branch-key-not-in-pool": {
-      "covers": "CF-12, CF-14, SD8",
+      "covers": "CF-12, CF-14",
       "expected": "`not_in_pool`; `in_pool` false",
       "input": "`pool` with a compacted store of ORG and the `agree` point of a device added only on a branch that the compaction dropped",
       "layers": [
@@ -5328,6 +5336,478 @@
       "input": "`fold` over a P1 original, a P2 change and a second P2 change",
       "layers": [
         "part4-30"
+      ]
+    },
+    "psn/action-grammar-body-schema": {
+      "covers": "ACT-15, VR-18",
+      "expected": "`body_schema`",
+      "input": "an `action` with an uppercase letter",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/action-input-missing": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with no `action`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/bad-signature": {
+      "covers": "VR-20, VR-03",
+      "expected": "`bad_signature`",
+      "input": "a payload changed after it was signed",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/body-extra-key-body-schema": {
+      "covers": "ACT-15",
+      "expected": "`body_schema`",
+      "input": "a fifth key in the body",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/chain-act-schema": {
+      "covers": "VR-20, ACT-15",
+      "expected": "`schema`",
+      "input": "`check-person` of a `device.add` of an organization",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/check-act-refuses-person-schema": {
+      "covers": "ACT-15, VR-02",
+      "expected": "`schema`",
+      "input": "`check-act` of the statement of `psn/ok`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/consumer-input-form-malformed": {
+      "covers": "VR-20, VR-18",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with the `consumer` `Notes`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/decision-input-missing": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with no `decision_b64`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/empty-set-unknown-key": {
+      "covers": "VR-20",
+      "expected": "`unknown_key`",
+      "input": "`check-person` of the statement of `psn/ok` with an empty `keys` list",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/expired-at-now": {
+      "covers": "VR-11, ACT-15",
+      "expected": "`expired`",
+      "input": "`now` equal to `expires`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/expires-equal-ts": {
+      "covers": "VR-11, ACT-15",
+      "expected": "`bad_expiry`",
+      "input": "`expires` equal to `ts`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/high-s": {
+      "covers": "VR-20, VR-04",
+      "expected": "`high_s`",
+      "input": "a signature with S above n/2",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/inputs-mismatch": {
+      "covers": "VR-20, VR-06",
+      "expected": "`inputs_mismatch`",
+      "input": "`check-person` of the statement of `psn/ok` with other content bytes as input",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/jws-shape": {
+      "covers": "VR-20, ACT-02",
+      "expected": "`jws_shape`",
+      "input": "a text that is no JWS",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/kid-differs-schema": {
+      "covers": "ACT-15",
+      "expected": "`schema`",
+      "input": "a `kid` under the person key that is not the header `kid`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/kid-not-in-set-unknown-key": {
+      "covers": "VR-20",
+      "expected": "`unknown_key`",
+      "input": "`check-person` of the statement of `psn/ok` with a set that does not hold the signer's key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/method-unknown": {
+      "covers": "VR-20, ACT-15",
+      "expected": "`method_unknown`",
+      "input": "the person key with the method `local:handsal.decision`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/now-input-missing": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with no `now` (conformance build)",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ok": {
+      "covers": "ACT-15, VR-20",
+      "expected": "valid",
+      "input": "`check-person` of a statement by alice, naming the fixture profile, with a set that holds her key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ok-class-not-in-registry": {
+      "covers": "VR-20",
+      "expected": "valid",
+      "input": "`check-person` of the statement of `psn/ok` with a set whose entry for the signer has the class `x-any`: the label is echoed and never looked up",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ok-several-keys": {
+      "covers": "VR-20",
+      "expected": "valid",
+      "input": "`check-person` of the statement of `psn/ok` with a set of three entries of two persons, the signer second",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/one-second-left-ok": {
+      "covers": "VR-11, ACT-15",
+      "expected": "valid",
+      "input": "`now` one second before `expires`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ord-consumer-before-inputs": {
+      "covers": "VR-20",
+      "expected": "`consumer_mismatch`",
+      "input": "another consumer and other content bytes",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ord-method-before-statement": {
+      "covers": "VR-20",
+      "expected": "`method_unknown`",
+      "input": "another method and an `org` key under the person key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ord-outputs-before-time": {
+      "covers": "VR-20",
+      "expected": "`outputs_mismatch`",
+      "input": "another action and an expired statement",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ord-profile-before-signature": {
+      "covers": "VR-20",
+      "expected": "`profile_mismatch`",
+      "input": "a profile no edition lists and a bad signature",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ord-schema-before-method": {
+      "covers": "VR-20",
+      "expected": "`schema`",
+      "input": "a defect of the envelope and another method",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ord-signature-before-consumer": {
+      "covers": "VR-20",
+      "expected": "`bad_signature`",
+      "input": "a bad signature and another consumer",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ord-statement-before-profile": {
+      "covers": "VR-20",
+      "expected": "`schema`",
+      "input": "an `org` key under the person key and a profile no edition lists",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/org-decision-schema": {
+      "covers": "VR-20, ACT-15",
+      "expected": "`schema`",
+      "input": "`check-person` of a decision of an organization (the act of `ok/decision`)",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/org-input-malformed": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with an `org` key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/other-action": {
+      "covers": "VR-20, VR-07",
+      "expected": "`outputs_mismatch`",
+      "input": "`check-person` of the statement of `psn/ok` with the action `forget item` as input",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/other-consumer": {
+      "covers": "VR-20, VR-18",
+      "expected": "`consumer_mismatch`",
+      "input": "`check-person` of the statement of `psn/ok` with the consumer `archive` as input",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/other-subject": {
+      "covers": "VR-20, VR-07",
+      "expected": "`outputs_mismatch`",
+      "input": "`check-person` of the statement of `psn/ok` with the subject `ruling-0002` as input",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/outputs-hash-mismatch": {
+      "covers": "VR-20, VR-07",
+      "expected": "`outputs_mismatch`",
+      "input": "an `outputs_hash` that is not the hash of the action and the subject",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/parent-nonnull-schema": {
+      "covers": "ACT-15",
+      "expected": "`schema`",
+      "input": "`parent_receipt_hash` that is not null",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/payload-not-canonical": {
+      "covers": "VR-20, ACT-04",
+      "expected": "`payload_not_canonical_subset`",
+      "input": "a payload with a space outside a string",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/performer-not-set-person-unknown-key": {
+      "covers": "VR-20, ACT-13",
+      "expected": "`unknown_key`",
+      "input": "a statement whose `performer_id` is not the person of the set entry that holds the key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/prod-profile-fixture-kid-unknown": {
+      "covers": "VR-20, GP-18",
+      "expected": "`unknown_key`",
+      "input": "a statement naming the production profile, signed by a fixture kid that the set lists",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/prodk-person-ok": {
+      "covers": "ACT-15, VR-20, CF-08",
+      "expected": "valid",
+      "input": "`check-person` of a statement under the production profile, signed by the production alice, with a set that holds her key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/profile-mismatch": {
+      "covers": "VR-20, GP-22",
+      "expected": "`profile_mismatch`",
+      "input": "a `profile` that no edition lists",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/profile-not-hashstr-schema": {
+      "covers": "ACT-15, ACT-07",
+      "expected": "`schema`",
+      "input": "a `profile` in the body that is no hashstr",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/profile-older-edition-mismatch": {
+      "covers": "VR-20, GP-22",
+      "expected": "`profile_mismatch`",
+      "input": "the fixture profile of the first edition, whose registry has no `person_statement`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/recheck-act-refuses-person-schema": {
+      "covers": "ACT-15, VR-17",
+      "expected": "`schema`",
+      "input": "`recheck-act` of the statement of `psn/ok`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/set-class-form-malformed": {
+      "covers": "VR-20, section 2.2",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with an entry whose `class` is `Apple`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/set-duplicate-kid-malformed": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with two entries of one key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/set-entry-bad-point-malformed": {
+      "covers": "VR-20, ACT-11",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with an entry whose point is not on P-256",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/set-entry-extra-key-malformed": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with an entry that carries a `kid`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/set-extra-key-malformed": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with a `set` with a key besides `keys`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/set-missing-malformed": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with no `set`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/set-not-object-malformed": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with a `set` that is a list",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/statement-has-head-schema": {
+      "covers": "ACT-15",
+      "expected": "`schema`",
+      "input": "a `head` key in the object under the person key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/statement-has-org-schema": {
+      "covers": "ACT-15",
+      "expected": "`schema`",
+      "input": "an `org` key in the object under the person key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/subject-input-missing": {
+      "covers": "VR-20",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`check-person` of the statement of `psn/ok` with no `subject`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ts-future-by-skew-ok": {
+      "covers": "VR-11, ACT-15",
+      "expected": "valid",
+      "input": "`ts` exactly `clock_skew_s` (300 s) after `now`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/ts-future-by-skew-plus-1": {
+      "covers": "VR-11, ACT-15",
+      "expected": "`ts_in_future`",
+      "input": "`ts` 301 s after `now`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/validity-exactly-max-ok": {
+      "covers": "VR-11, ACT-15",
+      "expected": "valid",
+      "input": "`expires` exactly `max_validity_s` (30 days) after `ts`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/validity-max-plus-1": {
+      "covers": "VR-11, ACT-15",
+      "expected": "`validity_too_long`",
+      "input": "`expires` one second more than `max_validity_s` after `ts`",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "psn/verdict-schema": {
+      "covers": "VR-20, ACT-15",
+      "expected": "`schema`",
+      "input": "`check-person` of an approve of an organization",
+      "layers": [
+        "person-statement"
       ]
     },
     "quo/device-add-consent-from-removed-key-invalid": {
@@ -6569,6 +7049,46 @@
         "part2-23"
       ]
     },
+    "rnd/person": {
+      "covers": "RN-13",
+      "expected": "the anchored text: line 1 `SOLO notes: ratify ruling ruling-0001 (<hash12>, <N>B)`, the scope line, the `Profile` line and the decision block",
+      "input": "`render` of a person statement with its content attached",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "rnd/person-decision-attachment-mismatch": {
+      "covers": "RN-09, RN-13",
+      "expected": "`attachment_mismatch`",
+      "input": "`render` of a person statement with other content attached",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "rnd/person-empty": {
+      "covers": "RN-13, RN-12",
+      "expected": "the anchored text with `0B` in line 1 and a block with no content line",
+      "input": "`render` of a person statement over zero bytes",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "rnd/person-has-org-refused": {
+      "covers": "RN-13, RN-06",
+      "expected": "`schema`",
+      "input": "`render` of a person statement whose object under the person key carries an `org` key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "rnd/person-other-method-unknown": {
+      "covers": "RN-13, RN-06",
+      "expected": "`method_unknown`",
+      "input": "`render` of the person key with the method `local:handsal.decision`",
+      "layers": [
+        "person-statement"
+      ]
+    },
     "rnd/prompt-line-max-approve": {
       "covers": "RN-03",
       "expected": "line 1 at most 80 bytes",
@@ -6632,6 +7152,14 @@
       "input": "`request.needs-info` with the longest fields",
       "layers": [
         "part4-30"
+      ]
+    },
+    "rnd/prompt-line-max-person": {
+      "covers": "RN-03, RN-13",
+      "expected": "line 1 is exactly 80 bytes; the consumer and the subject show their first 11 characters plus `~`, the action is whole",
+      "input": "`render` of a person statement with a consumer of 32 characters, an `action` of 24 characters, a `subject` of 64 characters and a content of 2048 bytes in 32 lines",
+      "layers": [
+        "person-statement"
       ]
     },
     "rnd/prompt-line-max-reject": {
@@ -7702,6 +8230,30 @@
       "layers": [
         "catalog",
         "part4-30"
+      ]
+    },
+    "sgn/person-draft-org-refused": {
+      "covers": "SG-04",
+      "expected": "exit 2, `schema_refused`",
+      "input": "`emit` of `handsal-sign-conformance`: a person draft that carries an `org` key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "sgn/person-draft-profile-refused": {
+      "covers": "SG-04",
+      "expected": "exit 2, `schema_refused`",
+      "input": "`emit` of `handsal-sign-conformance`: a person draft whose body carries a `profile` key",
+      "layers": [
+        "person-statement"
+      ]
+    },
+    "sgn/person-expires-over-max-refused": {
+      "covers": "SG-04, ACT-15",
+      "expected": "exit 2, `schema_refused`",
+      "input": "`emit` of `handsal-sign-conformance`: a person draft whose `expires_in_s` is one more than the bound of the edition",
+      "layers": [
+        "person-statement"
       ]
     },
     "sgn/record-promote-retired-refused": {

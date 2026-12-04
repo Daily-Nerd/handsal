@@ -323,14 +323,15 @@ class RealRun(unittest.TestCase):
         self.assertEqual(generate.check_dir(ROOT / "conformance" / "vectors"), [])
 
     def test_the_generator_writes_every_id_but_the_prodk_ones(self):
-        """Every id is a file but the owner-signed ones (the six single-edition ids and the two `prf/prodk-` ones),
-        which `make_prodk.py` writes under the owner's keys (CF-08), so the set and the count cannot drift."""
+        """Every id is a file but the owner-signed ones (the six single-edition ids, the two `prf/prodk-` ones and the
+        person statement `psn/prodk-person-ok`), which `make_prodk.py` writes under the owner's keys (CF-08), so the set
+        and the count cannot drift."""
         ids = generate.shipping_ids()
         with tempfile.TemporaryDirectory() as d:
             names = generate.run(Path(d), known_ids=ids)
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(sorted(ids - set(names)), sorted(i for i in ids if i.split("/", 1)[1].startswith("prodk-")))
-        self.assertEqual(len(ids) - len(names), 6 + 2)
+        self.assertEqual(len(ids) - len(names), 6 + 2 + 1)
         self.assertEqual(len([n for n in names if n.startswith("hed/")]), 19)   # the head a signer names (VR-19)
         self.assertEqual(len([n for n in names if n.startswith("cmp/")]), 17)   # 15, the fourteenth amendment's and a wrong original
         for group, count in (("adm", 4), ("kpl", 1), ("frs", 1), ("enr", 2), ("ord", 2), ("chk", 1), ("rck", 1)):

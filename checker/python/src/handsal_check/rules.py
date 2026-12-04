@@ -21,15 +21,15 @@ kid is the header kid, else None (VR-01). Whether it is accepted is not part of 
 """
 from collections import namedtuple
 
-from . import errors, rules_hash, rules_ingest, rules_replay, rules_time, tree, verifier
+from . import envelope, errors, rules_hash, rules_ingest, rules_replay, rules_time, tree, verifier
 from .state import point_obj
 
-Ctx = namedtuple("Ctx", "inp kid signature payload act receipt epoch node pin vitni device positions")
+Ctx = namedtuple("Ctx", "inp expected kid signature payload act receipt epoch node pin vitni device positions")
 
 
 def context(inp, parsed, payload, receipt, epoch, node, pin, vitni):
     """The `Ctx` of an act that passed steps 1 to 6; `parsed` is its `jws.Jws`, `epoch` the epoch of `node`."""
-    return Ctx(inp, parsed.kid, parsed.signature, payload, payload["ext"]["dev.handsal/act"], receipt,
+    return Ctx(inp, inp.expected, parsed.kid, parsed.signature, payload, payload["ext"][envelope.EXT_KEY], receipt,
                epoch, node, pin, vitni, node.state.devices.get(parsed.kid),
                tree.positions(node))
 

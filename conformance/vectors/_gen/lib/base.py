@@ -76,6 +76,13 @@ def oldest_edition():
     return _manifest().oldest_edition()
 
 
+def edition_profile(label, kind):
+    """The profile hash of `kind` ("production" or "fixture") of the catalog edition `label`, recomputed from its frozen core
+    manifest and checked against the catalog row (tools/manifest.py). A row that gets a fixed edition, not the previous one,
+    names what a given release implements: the previous edition moves with every new edition, a release does not."""
+    return _manifest().profile_hash_of(kind, _manifest().edition(label))
+
+
 def previous_profile(kind):
     """The profile hash of `kind` ("production" or "fixture") of the previous edition, recomputed from its frozen
     core manifest and checked against the catalog row (tools/manifest.py)."""
@@ -529,7 +536,7 @@ class Fixtures:
     def verdict(self, kind, signer="alice", *, request=REQUEST, request_id=REQUEST_ID, ts=None,
                 expires=None, recipient=None, relay=RELAY_HOST, tip=None, org=None, wit=False,
                 verdict=None):
-        """A valid `request.<kind>` (ACT-09). ts NOW-60 s, expires ts+3600 s.
+        """A valid `request.<kind>` (ACT-09). ts NOW minus 60 s, expires ts plus 3600 s.
 
         `verdict` names the verdict inside `outputs_hash`; it is `kind` unless a
         vector needs the two to differ (vrd/outputs-verdict-swapped).
@@ -550,13 +557,13 @@ class Fixtures:
                    "request_id": request_id}).jws
 
     def approve(self, signer="alice", **kwargs):
-        """APPROVE: a valid request.approve (ACT-09). ts NOW-60 s, expires ts+3600 s."""
+        """APPROVE: a valid request.approve (ACT-09). ts NOW minus 60 s, expires ts plus 3600 s."""
         return self.verdict("approve", signer, **kwargs)
 
     def decision(self, signer="alice", *, consumer=DECISION_CONSUMER, action=DECISION_ACTION,
                  subject=DECISION_SUBJECT, content=DECISION_BODY, ts=None, expires=None, tip=None,
                  org=None, wit=False, outputs_hash=None, body=None, extra=None, payload_edit=None):
-        """A valid `decision` (ACT-09, VR-18). ts NOW-60 s, expires ts+3600 s.
+        """A valid `decision` (ACT-09, VR-18). ts NOW minus 60 s, expires ts plus 3600 s.
 
         The body is `{action, consumer, subject}`, `inputs_hash` is the hash of `content` and
         `outputs_hash` that of `{action, subject}` unless a row sets another. `body` replaces the

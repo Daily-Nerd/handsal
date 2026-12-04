@@ -70,8 +70,9 @@ fn nullable(value: Option<&JValue>, accepts: fn(&str) -> bool) -> bool {
     }
 }
 
-/// Step 3: ACT-01 constants and key set, ACT-07 forms of envelope fields, shape of `ext`.
-pub fn check_envelope(value: &JValue) -> Checked<()> {
+/// Step 3: ACT-01 constants and key set, ACT-07 forms of envelope fields, shape of `ext`. `ext_key` is the
+/// one scope key the payload must carry: an act's, or a person statement's.
+pub fn check_envelope(value: &JValue, ext_key: &str) -> Checked<()> {
     let p = value.dict().ok_or_else(refuse)?;
     if p.len() != KEYS.len() || !KEYS.iter().all(|k| p.contains_key(*k)) {
         return Err(refuse());
@@ -101,7 +102,7 @@ pub fn check_envelope(value: &JValue) -> Checked<()> {
         return Err(refuse());
     }
     let ext = p["ext"].dict().ok_or_else(refuse)?;
-    if ext.len() != 1 || ext.get(EXT_KEY).and_then(JValue::dict).is_none() {
+    if ext.len() != 1 || ext.get(ext_key).and_then(JValue::dict).is_none() {
         return Err(refuse());
     }
     Ok(())
@@ -207,7 +208,7 @@ pub fn parse(text: &str, registry: &Registry, wanted: &[&str], head_present: Opt
         Err(SubsetFailure::NotCanonical) => return Err(Refusal::new("payload_not_canonical_subset")),
     };
     let payload = value.dict().ok_or(Refusal::new("payload_not_canonical_subset"))?;
-    check_envelope(&value)?;
+    check_envelope(&value, EXT_KEY)?;
     let method = payload["method"].str().ok_or_else(refuse)?;
     let spec = match registry.methods.get(method) {
         Some(spec) if wanted.contains(&method) => spec,

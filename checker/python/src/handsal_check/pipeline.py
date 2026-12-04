@@ -24,7 +24,7 @@ def parse_act(inp, wire):
         return Verdict(err.code, None, None)
     receipt = envelope.receipt_id(parsed.payload)
     try:
-        envelope.check_envelope(payload)
+        envelope.check_envelope(payload, envelope.EXT_KEY)
         if wire.method(payload["method"]) is None:
             raise errors.Refused("method_unknown")
         if payload["method"] not in HUMAN_METHODS:
@@ -43,7 +43,7 @@ def tip(epochs, payload, inp):
 def head(epochs, payload, inp):
     """`recheck-act` examines the key in the state at the act's own head, in the epoch the lineage proves it
     belongs to (VR-17)."""
-    return pinned.head(epochs, payload["ext"]["dev.handsal/act"]["head"]["id"])
+    return pinned.head(epochs, payload["ext"][envelope.EXT_KEY]["head"]["id"])
 
 
 def judge(inp, profiles, allow_fixture, vitni, render_size=render_genesis.render_size, *, locate, steps):

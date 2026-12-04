@@ -4,7 +4,7 @@ This file holds section 7 of the normative profile (verifier rules). `spec/profi
 
 ## 7. Verifier rules
 
-`check-act` evaluates one non-chain act (section 2.1) for a consumer. It folds the evidence it is given and never accepts a state from the caller. `recheck-act` (VR-17) answers the time-free half of the same question for an act the consumer stored.
+`check-act` evaluates one non-chain act (section 2.1) for a consumer. It folds the evidence it is given and never accepts a state from the caller. `recheck-act` (VR-17) answers the time-free half of the same question for an act the consumer stored. `check-person` (VR-20) evaluates a signed statement of one person who belongs to no organization: it reads no pin, no fold and no store, and the set of keys the consumer trusts is its input.
 
 ### VR-01 check-act input and output
 
@@ -36,7 +36,7 @@ Why: `valid:true` means a fully checked human decision; there is no partial-succ
 `check-act` runs these steps in order and returns the first failure:
 1. `jws_shape` (ACT-02, ACT-03);
 2. `payload_not_canonical_subset`, `payload_too_large` (ACT-04);
-3. `schema`, envelope only: ACT-01 constants and key set, ACT-07 forms of envelope fields, and `ext` has exactly the key `dev.handsal/act` with an object value;
+3. `schema`, envelope only: ACT-01 constants and key set, ACT-07 forms of envelope fields, and `ext` has exactly the key `dev.handsal/act` with an object value (a person statement, ACT-15, is `schema` here);
 4. `method_unknown`, then `chain_method` for every method other than verdicts and `decision` (chain primaries, `chain.resolve`, `act.endorse`, `genesis.sign`), so no human act is ever treated as permanent;
 5. method-dependent: `schema` for the act object (ACT-06 keys, ACT-08 head presence and shape, ACT-09 extra keys, ACT-13 parent fields, ACT-14 `kid`, ACT-07 forms of act-object and body fields), then `body_schema` (ACT-09, ACT-10);
 6. pin and fold, in this order: (a) the probe's `org` or `filename` differs from the input `org`: `pin_org_mismatch`; (b) `owner_ok` false: the probe's reason; (c) `pin_malformed`; (d) the pin's `org` differs from the input `org`: `pin_org_mismatch`; (e) `profile_mismatch`; (f) production build only: `fixture_profile`, then the store reason (CF-09); (g) `lineage_broken` for an empty lineage, then `lineage_broken` for a first document whose hash differs from the pin's `org`, then `genesis_pin_mismatch` for a last document whose hash differs from the pin's `genesis` (GP-07); (h) `pin_spec_mismatch`; (i) the fold error code, `fork` included, but a `fork` where `next` is `"yes"` is `epoch_superseded` (VR-12);
@@ -52,6 +52,8 @@ Why: `valid:true` means a fully checked human decision; there is no partial-succ
 16. `unproven_class`, else `ok`.
 
 Why steps 3 and 5 are split: the act object's closed key set depends on the method, so it cannot be checked before the method is known; the envelope can. Profile rules have one owner (the checker) and ES256 has one owner (vitni). Two defects in one act return the earlier reason, so `unproven_class` appears only for an act that is otherwise perfect.
+
+Steps 12 and 13 are shared with `check-person` (VR-20): the words and bytes the caller expects are one value, held the same way for a verdict and for a decision, and the time rule takes its bounds as input.
 
 Steps 7 to 12 and 16 read no moment and no view age: they read the act, the request the consumer holds and the state at one node. Steps 13 to 15 read the verifier's clock, its view of the bag, the witness statement or its `seen` list. `recheck-act` (VR-17) runs steps 1 to 12 and 16 and no other, over the state at the act's own head.
 
@@ -127,7 +129,7 @@ A different org, a different relay, a swapped `request_id` or another request's 
 
 ### VR-11 Time rules
 
-`ts` MUST be at most `now + clock_skew_s`, else `ts_in_future`; exactly `now + clock_skew_s` is valid. Non-chain acts carry `expires`: `expires` MUST be after `ts` (else `bad_expiry`), and `expires - ts` MUST be at most `max_validity_s` (else `validity_too_long`). The act is `expired` when `now >= expires`. No act is permanent. The values come from the epoch policy's `freshness`.
+`ts` MUST be at most `now + clock_skew_s`, else `ts_in_future`; exactly `now + clock_skew_s` is valid. Non-chain acts carry `expires`: `expires` MUST be after `ts` (else `bad_expiry`), and `expires - ts` MUST be at most `max_validity_s` (else `validity_too_long`). The act is `expired` when `now >= expires`. No act is permanent. The values come from the epoch policy's `freshness`. VR-20 applies the same rule with the bounds of ACT-15.
 
 `now` is the verifier's clock. An agent that controls the clock defeats expiry and freshness (section 14, L11).
 
@@ -230,7 +232,7 @@ Why a command and not a flag on `check-act`: a flag is a second meaning under th
 
 ### VR-18 Decision acts
 
-`local:handsal.decision` records one decision of a person about content, on the machine where the person signs. It is the one generic method for a local human decision (ratify a ruling, forget an item), so a consumer does not need a method for each of its verbs. A verdict that travels between machines through a relay stays `request.*` (VR-08): it is addressed to a recipient and a relay, and a decision is for an act that stays on one machine, so it carries no `recipient`, no `relay` and no `request_id`.
+`local:handsal.decision` records one decision of a person about content, on the machine where the person signs. It is the one generic method for a local human decision (ratify a ruling, forget an item), so a consumer does not need a method for each of its verbs. A verdict that travels between machines through a relay stays `request.*` (VR-08): it is addressed to a recipient and a relay, and a decision is for an act that stays on one machine, so it carries no `recipient`, no `relay` and no `request_id`. A decision of a person who belongs to no organization is not this act: it is a person statement (ACT-15), checked by `check-person` (VR-20).
 
 The act (ACT-09): the act object has `expires` and `head` (always) besides the common keys; `performer_id` is the person of the signing device (ACT-13). The body is closed and all three keys are required:
 - `action`: a short label of what is decided, an `action` (section 2.2): lowercase ASCII words separated by single spaces, 1 to 24 characters;
@@ -289,3 +291,44 @@ Why: ACT-08 gives `head` to the caller of the signer and keeps the signer free o
 - S6: GIVEN a lineage of two epochs and a pin at the last WHEN `head` runs THEN the head is in the last epoch and never a position of the path of the earlier one. V: hed/ok-two-epochs
 - S7: GIVEN the production build and an input with any state key WHEN `head` runs THEN `{"error":"malformed_input"}` and nothing is read first; GIVEN a call THEN the store is read once; GIVEN no store THEN `store_missing`, after the pin reasons. T: checker/python/tests/test_builds.py::test_head_refuses_every_state_key_and_reads_nothing_first, checker/python/tests/test_builds.py::test_head_reads_the_store_once_per_call, checker/python/tests/test_builds.py::test_head_answers_store_missing_after_the_pin_reasons
 - S8: GIVEN any world of the `check-act` tests, and every vector of the group WHEN `head` runs and `check-act` runs on an otherwise perfect decision that names its head THEN they agree on `ok` or on the code (the equality above). T: checker/python/tests/test_head.py::test_head_and_check_act_agree_over_every_check_act_world, conformance/vectors/_gen/tests/test_group_hed.py::test_every_hed_vector_agrees_with_the_check_act_model
+
+### VR-20 Person check
+
+`check-person` evaluates one person statement (ACT-15) for a consumer. It has no pin, no lineage and no fold: the consumer gives the set of keys it trusts for its people, and the statement is checked against that set and against the rules of the edition the statement names. It answers whether a key of the set, held by the person the set names, decided these words over these bytes. It is a separate command, and not a mode of `check-act`, because a decision of an organization and a decision of one person prove different things under different roots (VR-01, L19).
+
+Input (conformance build): the closed object `{action, consumer, decision_b64, jws, now, set, subject}`. The production build refuses `now`, reads the clock in process once per call, and reads no pin and no store (CF-08). Any other key is `malformed_input` in both builds, `org`, `pin` and `expect_method` included, so a consumer that passes one fails loudly. `action`, `consumer` and `subject` have the forms of VR-18, `decision_b64` is canonical base64 (section 2.2), `now` is a `time`, all as in VR-01.
+
+`set` is the closed object `{"keys":[...]}`. Each entry is the closed object `{class, person, sign}`: `class` is a `class_id`, `person` a `member_id`, `sign` a point `{x,y}` on P-256 (ACT-11). The `kid` of an entry is the thumbprint of its `sign` and is never written in the input; two entries with one kid are `malformed_input`. A missing, mistyped or damaged `set` is `{"error":"malformed_input"}` with no `claim` key. An empty `keys` list is valid input, and every statement is then `unknown_key`. `class` is the consumer's label: it is echoed in the output and never looked up (L19).
+
+Output, always these five keys: `{"claim","class","not_proven","reason","receipt_id"}`. `claim` is the string `"person_decision"` exactly when `reason` is `ok`, else null. `not_proven` is always `["class","enrollment","replay","revocation"]`, in this order. There is no `valid` key and no `rechecked` key, so a consumer that swaps `check-act` for this command reads neither and fails closed. `receipt_id` is null for steps 1 and 2 and the hashstr of the payload bytes from step 3 on. `class` is null up to step 6; from step 7 on it is the `class` of the set entry whose kid is the header kid, else null. Like every issued command, its output gains no key in a later edition (CF-15).
+
+Steps, in order, first failure wins:
+1. `jws_shape` (ACT-02, ACT-03);
+2. `payload_not_canonical_subset`, `payload_too_large` (ACT-04);
+3. `schema`, envelope only: the checks of VR-02 step 3, with `dev.handsal/person` as the one `ext` key. An organization's act, a verdict and a chain act are `schema` here;
+4. `method_unknown`, unless `method` is `local:handsal.person.decision`;
+5. `schema` for the statement object (its closed key set, `kid`, both parents null; ACT-15), then `body_schema` for the body;
+6. the profile of the body: `profile_mismatch` when the hash is no hash of any edition of the supported set (GP-22); `fixture_profile` when it is a fixture hash and the build refuses fixtures (the production build, CF-08); `profile_mismatch` when the edition it names defines no `person_statement`;
+7. vitni `verify` (VR-03) with the keys map `{person: {kid: key}}` built from the set, every key active, and the method pinned to `local:handsal.person.decision`: `unknown_key`, `bad_signature`, `context_mismatch`, `verifier_unavailable`, `verifier_unexpected`. Under a production profile, an entry whose kid the named edition lists as a fixture kid is left out of the map and counts for nothing, its `class` included (GP-18); under a fixture profile it stays;
+8. `high_s` (VR-04);
+9. `consumer_mismatch` (the body's `consumer` differs from the input `consumer`), then `inputs_mismatch` and `outputs_mismatch` (VR-06, VR-07, VR-18): the steps VR-02 step 12 runs for a decision, in one implementation;
+10. time (VR-11) with the bounds of the edition the statement names (ACT-15): `ts_in_future`, `bad_expiry`, `validity_too_long`, `expired`;
+11. `ok`.
+
+No step reads a pin, a lineage, a store, a view age or a `seen` list. No reason code is new. `revoked_key` cannot occur, because every key of the set is active.
+
+Meaning. `ok` proves one thing: a key of the given set, held by the person the set names, decided these words over these bytes, under the rules of the named edition, and the statement is unexpired by the verifier's clock. It does not prove the four things `not_proven` names. `class`: the label is the consumer's, and no registry vouches for it. `enrollment`: who put the key into the set. `replay`: nothing says the statement was not presented before. `revocation`: the set is a snapshot, and a key may have left it since. A consumer that needs any of them keeps them itself (L19).
+
+Why a fixture kid is left out under a production profile: a key whose scalar is published is never human proof in production (GP-18), and the rule follows the profile the statement names, so a vector can show it.
+
+- S1: GIVEN a valid statement and a set holding its key WHEN checked THEN `ok`, `claim` `person_decision`, the five keys and the fixed `not_proven`. V: psn/ok, psn/ok-several-keys, psn/ok-class-not-in-registry
+- S2: GIVEN an input with an `org` key, without `now`, with a `consumer` that is not a `consumer_id`, or without `action`, `subject` or `decision_b64` WHEN run THEN `{"error":"malformed_input"}`. V: psn/org-input-malformed, psn/now-input-missing, psn/consumer-input-form-malformed, psn/action-input-missing, psn/subject-input-missing, psn/decision-input-missing
+- S3: GIVEN a set that is missing, not an object, has an extra key, an entry with an extra key, a point off the curve, two entries of one kid or a `class` outside its form WHEN run THEN `{"error":"malformed_input"}`; GIVEN an empty `keys` list THEN `unknown_key`. V: psn/set-missing-malformed, psn/set-not-object-malformed, psn/set-extra-key-malformed, psn/set-entry-extra-key-malformed, psn/set-entry-bad-point-malformed, psn/set-duplicate-kid-malformed, psn/set-class-form-malformed, psn/empty-set-unknown-key
+- S4: GIVEN a defect at each step WHEN checked THEN the code of that step. V: psn/jws-shape, psn/payload-not-canonical, psn/method-unknown, psn/statement-has-org-schema, psn/statement-has-head-schema, psn/parent-nonnull-schema, psn/kid-differs-schema, psn/profile-not-hashstr-schema, psn/body-extra-key-body-schema, psn/action-grammar-body-schema, psn/profile-mismatch, psn/profile-older-edition-mismatch, psn/kid-not-in-set-unknown-key, psn/performer-not-set-person-unknown-key, psn/bad-signature, psn/high-s, psn/other-consumer, psn/inputs-mismatch, psn/other-action, psn/other-subject, psn/outputs-hash-mismatch
+- S5: GIVEN an organization's decision, a verdict or a chain act WHEN `check-person` runs THEN `schema`, and GIVEN a person statement WHEN `check-act` runs THEN `schema`. V: psn/org-decision-schema, psn/verdict-schema, psn/chain-act-schema, psn/check-act-refuses-person-schema
+- S6: GIVEN two defects WHEN checked THEN the code of the earlier step. V: psn/ord-schema-before-method, psn/ord-method-before-statement, psn/ord-statement-before-profile, psn/ord-profile-before-signature, psn/ord-signature-before-consumer, psn/ord-consumer-before-inputs, psn/ord-outputs-before-time
+- S7: GIVEN a statement whose profile is a production hash and a set entry whose kid that edition lists as a fixture kid WHEN checked THEN `unknown_key`. V: psn/prod-profile-fixture-kid-unknown
+- S8: GIVEN `ts` exactly `clock_skew_s` ahead of `now`, an `expires` exactly `max_validity_s` after `ts`, or one second left WHEN checked THEN `ok`; GIVEN one second more at either bound, or `expires` equal to `ts`, or `now` equal to `expires` THEN `ts_in_future`, `validity_too_long`, `bad_expiry`, `expired`. V: psn/ts-future-by-skew-plus-1, psn/validity-max-plus-1, psn/expires-equal-ts, psn/expired-at-now. C: psn/ts-future-by-skew-ok, psn/validity-exactly-max-ok, psn/one-second-left-ok
+- S9: GIVEN the production build and a statement that names a fixture profile WHEN checked THEN `fixture_profile`; GIVEN an input with `now` THEN `{"error":"malformed_input"}`; GIVEN a call THEN the clock is read once and the pin probe and the store are never read. T: checker/python/tests/test_builds.py::test_check_person_refuses_a_fixture_profile_statement, checker/python/tests/test_builds.py::test_check_person_refuses_now_and_reads_the_clock_once, checker/python/tests/test_builds.py::test_check_person_reads_no_pin_and_no_store
+- S10: GIVEN every committed vector WHEN both envelope checks run THEN at most one accepts its payload: every `check-act` positive is `schema` under `check-person` and every `psn` positive is `schema` under `check-act`. T: checker/python/tests/test_person_scope.py::test_no_committed_payload_is_accepted_by_both_commands
+- S11: GIVEN a statement signed with a production key under the production profile of the current edition and a set holding that key WHEN checked THEN `ok`. P: psn/prodk-person-ok

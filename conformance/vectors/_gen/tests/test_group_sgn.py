@@ -40,6 +40,9 @@ REFUSED = {
     "sgn/verdict-draft-missing-relay-refused": "schema_refused",
     "sgn/verdict-recipient-not-performer-refused": "identity_mismatch",
 }
+# the refusals of the person draft (SG-04): its `fixed` has a fifth member, the profile
+PERSON_ROWS = {"sgn/person-draft-org-refused", "sgn/person-draft-profile-refused", "sgn/person-expires-over-max-refused"}
+REFUSED.update({name: "schema_refused" for name in PERSON_ROWS})
 WRITTEN = OK | set(REFUSED)
 # the signer, ceremony and installer ids (CF-07): no vector
 RETIRED_PREFIXES = ("sgn/pin-helper", "sgn/ceremony", "sgn/windows")
@@ -68,7 +71,8 @@ class Sgn(unittest.TestCase):
         for name, v in self.v.items():
             self.assertEqual(v["command"], "emit", name)
             self.assertEqual(sorted(v["input"]), ["attachments", "draft", "fixed"], name)
-            self.assertEqual(sorted(v["input"]["fixed"]), ["kid", "nonce", "performer", "ts"], name)
+            fixed = ["kid", "nonce", "performer", "profile", "ts"] if name in PERSON_ROWS else ["kid", "nonce", "performer", "ts"]
+            self.assertEqual(sorted(v["input"]["fixed"]), fixed, name)
 
     def test_a_refusal_exits_2_with_the_catalog_code(self):
         for name, code in REFUSED.items():

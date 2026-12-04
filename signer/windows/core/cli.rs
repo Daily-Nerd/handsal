@@ -93,6 +93,12 @@ impl Environment {
         Environment::new(None, Box::new(clock), Box::new(|| Err(Refusal::new("internal"))))
     }
 
+    /// The production profile of the newest edition of this environment's table: what a signer creates under
+    /// (SG-02). The one source of "the current profile" for every command.
+    pub fn current_production(&self) -> &str {
+        &self.profiles.current().production
+    }
+
     pub fn now(&self) -> i64 {
         (self.now)()
     }

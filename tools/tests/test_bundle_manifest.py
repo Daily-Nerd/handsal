@@ -192,6 +192,22 @@ class Editions(unittest.TestCase):
         self.catalog([old, mid, self.row("edition-3", self.current)])
         self.assertEqual(manifest.oldest_edition(self.tmp), old)      # freezing the current core moves nothing
 
+    def test_an_edition_is_found_by_its_label_whatever_the_current_core_is(self):
+        old, mid = self.row("edition-1", "uOne"), self.row("edition-2", "uTwo")
+        self.catalog([old, mid])
+        self.assertEqual(manifest.edition("edition-2", self.tmp), mid)
+        self.catalog([old, mid, self.row("edition-3", self.current)])
+        self.assertEqual(manifest.edition("edition-2", self.tmp), mid)      # a later edition moves nothing
+        self.assertEqual(manifest.edition("edition-1", self.tmp), old)
+
+    def test_a_label_the_catalog_lacks_is_an_error_and_never_another_edition(self):
+        self.catalog([self.row("edition-1", "uOne")])
+        with self.assertRaises(manifest.ManifestError):
+            manifest.edition("edition-9", self.tmp)
+        (self.tmp / "profiles" / "catalog.json").unlink()
+        with self.assertRaises(manifest.ManifestError):
+            manifest.edition("edition-1", self.tmp)
+
     def test_the_oldest_edition_is_none_before_founding(self):
         self.assertIsNone(manifest.oldest_edition(self.tmp))         # no catalog file
         self.catalog([])

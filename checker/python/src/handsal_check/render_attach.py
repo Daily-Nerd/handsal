@@ -5,6 +5,7 @@ words a person sees are a function of signed bytes only. An attachment is bound 
 
   verdicts          `request_b64`      hashstr(bytes) = `inputs_hash`
   decision          `decision_b64`     hashstr(bytes) = `inputs_hash`
+  person statement  `decision_b64`     hashstr(bytes) = `inputs_hash` (RN-13: the render follows the `ext` key of the payload)
   genesis.sign      `document`         hashstr(JCS(document)) = `inputs_hash`
                     `previous`         (a change) hashstr(JCS(previous)) = `document.prev`
                     `head.id` of the payload = `document.head` (a change)
@@ -28,7 +29,7 @@ other attachments in the order above, each read and bound completely before the 
 import base64
 import binascii
 
-from . import acts, chain, emit, encoding, errors, genesis, render, render_genesis, render_methods
+from . import acts, chain, emit, encoding, envelope, errors, genesis, personform, render, render_genesis, render_methods
 from .render import (DECISION, ENDORSE, GENESIS_SIGN, RESOLVE, VERDICTS, Facts, act_object, first_line,
                      refuse)
 
@@ -136,8 +137,8 @@ def _endorse_facts(payload, attachments, wire):
 def _frame(payload, first, body):
     act = act_object(payload)
     head = act.get("head")
-    return render.frame(first=first, method=payload["method"], org=act["org"], performer=payload["performer_id"],
-                        kid=act["kid"], body=body, ts=payload["ts"], expires=act.get("expires"),
+    return render.frame(first=first, method=payload["method"], scope_line=render.org_line(act["org"]),
+                        performer=payload["performer_id"], kid=act["kid"], body=body, ts=payload["ts"], expires=act.get("expires"),
                         parent=payload["parent_receipt_hash"], head=head["id"] if head else None,
                         sender=payload["method"] in VERDICTS)
 
@@ -155,8 +156,32 @@ def _genesis(inp, ctx):
     return _frame(payload, render_genesis.summary(doc, previous), render_genesis.lines(doc, previous))
 
 
+def _person(inp):
+    """The `Rendered` of a person statement (RN-13), in the order the spec gives: the envelope with the person key and the method
+    asked for (`schema`), the method (`method_unknown`), the statement and its body (`schema`, `body_schema`), then the one
+    attachment (`attachment_missing`, `attachment_mismatch`) and the size of the block (`render_refused`)."""
+    payload = inp.payload
+    envelope.check_envelope(payload, personform.EXT_KEY)
+    if payload["method"] != inp.method:
+        raise refuse("schema")
+    statement = personform.check_form(payload, inp.kid)
+    facts = Facts(raw=_bytes(inp.attachments, "decision_b64", payload["inputs_hash"]))
+    return render.frame(first=render_methods.person_first_line(payload, statement, facts), method=payload["method"],
+                        scope_line=render_methods.PERSON_SCOPE_LINE, performer=payload["performer_id"],
+                        kid=statement["kid"], body=render_methods.person_lines(payload, statement, facts),
+                        ts=payload["ts"], expires=statement["expires"], parent=None, head=None, sender=False)
+
+
+def _is_person(payload):
+    """The scope a payload names in its own bytes: its `ext` is exactly the person key (D6: the render follows the payload)."""
+    ext = payload.get("ext")
+    return type(ext) is dict and set(ext) == {personform.EXT_KEY}
+
+
 def render_payload(inp, profiles):
     """The `Rendered` of an `Input` (`render.parse_input`), or Refused with the code of section 11."""
+    if _is_person(inp.payload):
+        return _person(inp)
     payload, method = inp.payload, inp.method
     render.check_envelope(payload, method, profiles.wire)
     if method == GENESIS_SIGN:

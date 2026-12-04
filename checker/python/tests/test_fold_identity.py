@@ -1,6 +1,8 @@
 """The files an answer of the fold depends on are the files of the last release.
 
-An edition that changes no evaluation rule has no reason to touch the code that evaluates. The set of modules those
+An edition that changes no evaluation rule has no reason to touch the code that evaluates. An edition that adds one
+does, and says so in one place: `EVALUATION_CHANGE` names, for that edition alone, the files it rewrites and the modules
+it adds, with the authority that vouches for them. Every other file stays byte-identical to the tag. The set of modules those
 answers depend on is computed here from the imports of the commands that read a fold (`fold_commands`) (never listed by hand, so a
 new import is followed on its own), and each file of it must be byte-identical to the same path at the tag. A file may
 differ only through a named exception: an entry of `EXCEPTIONS` is a guard that reads the old and the new text and
@@ -11,33 +13,38 @@ not fetched is an error, never a skip. The differential test (`test_fold_differe
 cannot, whether the answers are the same; this one answers the question that test cannot, whether the code is.
 """
 import ast
+import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from . import v042_tree
 from .fold_commands import ENTRY_POINTS, NOT_FOLD_COMMANDS, NOT_IN_THE_CLOSURE
-from .identity_guards import (TAG, check_exception, docstrings_may_differ, fork_walk_takes_one_chosen_child,
-                              reads_open_store_from_opening, retain_gains_undecided, speculating_settles,
-                              the_functions_moved_out_of_admit, UNDECIDED)
+from .identity_guards import TAG, check_exception
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "handsal_check"
 
 # module name -> the tuple of maskers that name every change the file may have (see `identity_guards`). A file with two
 # changes carries two maskers; no file is exempt without one, and each masker says in its docstring what it admits.
-EXCEPTIONS = {
-    "fork": (fork_walk_takes_one_chosen_child, docstrings_may_differ),
-    "agreepoints": (reads_open_store_from_opening, docstrings_may_differ),
-    "pool": (reads_open_store_from_opening, docstrings_may_differ),
-    "compact": (reads_open_store_from_opening, docstrings_may_differ),
-    "retain": (retain_gains_undecided, docstrings_may_differ),
-    "verifier": (speculating_settles,),
-    "epoch": (docstrings_may_differ,),
-}
+# Empty: every change the earlier editions made is inside `TAG`.
+EXCEPTIONS = {}
 
 # modules that are new: module name -> guard(new_text), comparing with the tag itself
-NEW_FILES = {
-    "opening": the_functions_moved_out_of_admit,
+NEW_FILES = {}
+
+# The one edition that changes what check-act evaluates, while its tag does not exist yet: `files` are modules of the
+# tag it rewrites (each must differ from the tag), `new_files` the modules it adds (none may be at the tag). Every
+# other file of the closure is byte-identical to the tag. The list vouches for no behavior itself: its authority is
+# `test_fold_differential` (the answers of the package equal the answers of the release over generated stores) and
+# the conformance logs of the checker role, byte-identical before and after the change. It is None when no edition
+# is waiting for its tag, and at the tag of `edition` it must be emptied and `TAG` moved (`test_the_evaluation_change`).
+EVALUATION_CHANGE = {
+    "edition": "edition-4",
+    "files": ("acts", "checkact", "envelope", "pipeline", "render", "render_genesis", "rules", "rules_hash",
+              "rules_time", "witness_stmt"),
+    "new_files": ("expected",),
+    "authority": "test_fold_differential and byte-identical conformance logs (checker role, with and without --tags)",
 }
 
 
@@ -111,15 +118,20 @@ def closure(sources, entries):
     return seen
 
 
-def differences(new, old, entries=ENTRY_POINTS, exceptions=None, new_files=None):
+def differences(new, old, entries=ENTRY_POINTS, exceptions=None, new_files=None, change=False):
     """What is wrong with `new` against `old` (both `{module: bytes}`): one line per file of the closure of `new`
-    that is not at `old` (and is no guarded new file), differs beyond its maskers, or whose exception is stale."""
+    that is not at `old` (and is no guarded new file), differs beyond its maskers, or whose exception is stale.
+    `change` is the `EVALUATION_CHANGE` the files may differ through (False: the one of this module, None: none)."""
     exceptions = EXCEPTIONS if exceptions is None else exceptions
     new_files = NEW_FILES if new_files is None else new_files
+    change = EVALUATION_CHANGE if change is False else change
+    rewritten, added = (change["files"], change["new_files"]) if change else ((), ())
     wrong = []
     reached = closure(new, entries)
     for name in sorted(reached):
         if name not in old:
+            if name in added:
+                continue
             if name not in new_files:
                 wrong.append("%s.py is not at %s" % (name, TAG))
                 continue
@@ -135,14 +147,44 @@ def differences(new, old, entries=ENTRY_POINTS, exceptions=None, new_files=None)
                 check_exception(exceptions[name], old[name].decode("utf-8"), new[name].decode("utf-8"))
             except AssertionError as err:
                 wrong.append("%s.py: its exception refuses the change: %s" % (name, err))
+        elif name in rewritten:
+            if new[name] == old[name]:
+                wrong.append("%s.py is named by the evaluation change and does not differ" % name)
         elif new[name] != old[name]:
             wrong.append("%s.py differs from %s" % (name, TAG))
+    for name in sorted(set(rewritten) - reached):
+        wrong.append("%s.py is named by the evaluation change and is not a dependency of the fold" % name)
+    for name in sorted(set(added) - reached):
+        wrong.append("%s.py is added by the evaluation change and is not a dependency of the fold" % name)
+    for name in sorted(set(added) & set(old)):
+        wrong.append("%s.py is added by the evaluation change and is at %s" % (name, TAG))
     for name in sorted(set(exceptions) - reached):
         wrong.append("%s.py has an exception and is not a dependency of the fold" % name)
     for name in sorted(set(new_files) - reached):
         wrong.append("%s.py is a guarded new file and is not a dependency of the fold" % name)
     for name in sorted(set(new_files) & set(old)):
         wrong.append("%s.py is a guarded new file and is at %s" % (name, TAG))
+    return wrong
+
+
+def evaluation_change_problems(change, catalog, tag):
+    """What is wrong with the edition-scoped list `change` given the `catalog` rows and the tag `TAG` names: a list that
+    outlives its edition (the edition has a row, so a tag), a base that is not the last release, an authority that does
+    not name the differential test, a name that is no plain module name (no wildcard, no path). None is no list."""
+    if change is None:
+        return []
+    wrong = []
+    if change["edition"] in [row["label"] for row in catalog]:
+        wrong.append("%s has a tag: empty the list and move TAG" % change["edition"])
+    if tag != catalog[-1]["tag"]:
+        wrong.append("TAG %s is not the last release %s" % (tag, catalog[-1]["tag"]))
+    if "test_fold_differential" not in change["authority"]:
+        wrong.append("the authority does not name the differential test")
+    for name in change["files"] + change["new_files"]:
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+            wrong.append("%r is not a module name" % name)
+    if not change["files"]:
+        wrong.append("the list names no file: it is None when there is no change")
     return wrong
 
 
@@ -219,9 +261,28 @@ class Identity(unittest.TestCase):
             with self.subTest(new_file=name):
                 self.assertTrue((guard.__doc__ or "").strip(), "a guarded new file without a reason")
 
+    def test_the_evaluation_change_lasts_only_until_the_tag_of_its_edition(self):
+        catalog = json.loads((PACKAGE / "data" / "profiles" / "catalog.json").read_text(encoding="utf-8"))
+        self.assertEqual(evaluation_change_problems(EVALUATION_CHANGE, catalog, TAG), [])
+
+    def test_every_name_of_the_evaluation_change_is_a_real_file_or_a_real_new_one(self):
+        for name in EVALUATION_CHANGE["files"]:
+            self.assertIn(name, self.old, name)
+            self.assertTrue((PACKAGE / (name + ".py")).is_file(), name)
+        for name in EVALUATION_CHANGE["new_files"]:
+            self.assertNotIn(name, self.old, name)
+            self.assertTrue((PACKAGE / (name + ".py")).is_file(), name)
+
     def test_a_missing_tag_is_an_error_and_never_a_skip(self):
         with self.assertRaises(v042_tree.TagMissing):
             v042_tree.sources("v0.0.0-no-such-tag")
+
+
+def isolated(*args, **kw):
+    """`differences` with no evaluation change unless a control gives one: a control starts from the tag, so the live
+    list must not decide what it says."""
+    kw.setdefault("change", None)
+    return differences(*args, **kw)
 
 
 class Controls(unittest.TestCase):
@@ -237,15 +298,15 @@ class Controls(unittest.TestCase):
         return dict(self.old, **{name: text})
 
     def test_one_changed_byte_in_quorum_fails(self):
-        self.assertEqual(differences(self.changed("quorum", self.old["quorum"] + b"\n"), self.old, exceptions={}, new_files={}),
+        self.assertEqual(isolated(self.changed("quorum", self.old["quorum"] + b"\n"), self.old, exceptions={}, new_files={}),
                          ["quorum.py differs from %s" % TAG])
 
     def test_a_closure_module_that_imports_a_new_file_pulls_the_new_file_in(self):
         new = dict(self.changed("foldcmd", self.old["foldcmd"] + b"\nfrom . import a_new_file\n"), a_new_file=b"X = 1\n")
-        self.assertEqual(differences(new, self.old, exceptions={}, new_files={}), ["a_new_file.py is not at %s" % TAG, "foldcmd.py differs from %s" % TAG])
+        self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}), ["a_new_file.py is not at %s" % TAG, "foldcmd.py differs from %s" % TAG])
 
     def test_a_changed_file_outside_the_closure_is_not_the_concern_of_this_test(self):
-        self.assertEqual(differences(self.changed("server", self.old["server"] + b"\n"), self.old, exceptions={}, new_files={}), [])
+        self.assertEqual(isolated(self.changed("server", self.old["server"] + b"\n"), self.old, exceptions={}, new_files={}), [])
 
     def test_a_file_with_an_exception_passes_only_through_its_maskers(self):
         def drops_extra(tree, side):
@@ -255,13 +316,13 @@ class Controls(unittest.TestCase):
             return bool(found)
         extra = b"\n\ndef extra():\n    return 1\n"
         new = self.changed("quorum", self.old["quorum"] + extra)
-        self.assertEqual(differences(new, self.old, new_files={}, exceptions={"quorum": (drops_extra,)}), [])
+        self.assertEqual(isolated(new, self.old, new_files={}, exceptions={"quorum": (drops_extra,)}), [])
         new = self.changed("quorum", self.old["quorum"] + extra + b"\nX = 1\n")
-        self.assertEqual(differences(new, self.old, new_files={}, exceptions={"quorum": (drops_extra,)}),
+        self.assertEqual(isolated(new, self.old, new_files={}, exceptions={"quorum": (drops_extra,)}),
                          ["quorum.py: its exception refuses the change: more than drops_extra"])
         # a masker for a change that is not there finds nothing to remove: a stale guard fails
         new = self.changed("quorum", self.old["quorum"] + b"\nX = 1\n")
-        self.assertEqual(differences(new, self.old, new_files={}, exceptions={"quorum": (drops_extra,)}),
+        self.assertEqual(isolated(new, self.old, new_files={}, exceptions={"quorum": (drops_extra,)}),
                          ["quorum.py: its exception refuses the change: drops_extra finds nothing to remove"])
 
     def test_two_maskers_on_one_file_compose_and_each_is_needed(self):
@@ -276,121 +337,82 @@ class Controls(unittest.TestCase):
             return mask
         first, second = drops("first"), drops("second")
         new = self.changed("quorum", self.old["quorum"] + b"\n\ndef first():\n    return 1\n\n\ndef second():\n    return 2\n")
-        self.assertEqual(differences(new, self.old, new_files={}, exceptions={"quorum": (first, second)}), [])
-        self.assertEqual(differences(new, self.old, new_files={}, exceptions={"quorum": (second, first)}), [])
+        self.assertEqual(isolated(new, self.old, new_files={}, exceptions={"quorum": (first, second)}), [])
+        self.assertEqual(isolated(new, self.old, new_files={}, exceptions={"quorum": (second, first)}), [])
         for only in (first, second):
-            self.assertEqual(len(differences(new, self.old, new_files={}, exceptions={"quorum": (only,)})), 1)
+            self.assertEqual(len(isolated(new, self.old, new_files={}, exceptions={"quorum": (only,)})), 1)
 
     def test_a_new_file_passes_only_through_its_guard(self):
         def accepts(text):
             """X = 1, for the test."""
             assert text == "X = 1\n", "not the one statement"
         base = self.changed("foldcmd", self.old["foldcmd"] + b"\nfrom . import a_new_file\n")
-        self.assertEqual(differences(dict(base, a_new_file=b"X = 1\n"), self.old, exceptions={}, new_files={"a_new_file": accepts}),
+        self.assertEqual(isolated(dict(base, a_new_file=b"X = 1\n"), self.old, exceptions={}, new_files={"a_new_file": accepts}),
                          ["foldcmd.py differs from %s" % TAG])
-        self.assertEqual(differences(dict(base, a_new_file=b"X = 2\n"), self.old, exceptions={}, new_files={"a_new_file": accepts}),
+        self.assertEqual(isolated(dict(base, a_new_file=b"X = 2\n"), self.old, exceptions={}, new_files={"a_new_file": accepts}),
                          ["a_new_file.py: its guard refuses the new file: not the one statement", "foldcmd.py differs from %s" % TAG])
 
     def test_a_guard_for_a_new_file_that_is_at_the_tag_or_unreached_is_stale(self):
         guard = lambda text: None
-        self.assertEqual(differences(self.old, self.old, exceptions={}, new_files={"quorum": guard}),
+        self.assertEqual(isolated(self.old, self.old, exceptions={}, new_files={"quorum": guard}),
                          ["quorum.py is a guarded new file and is at %s" % TAG])
-        self.assertEqual(differences(self.old, self.old, exceptions={}, new_files={"zz_nowhere": guard}),
+        self.assertEqual(isolated(self.old, self.old, exceptions={}, new_files={"zz_nowhere": guard}),
                          ["zz_nowhere.py is a guarded new file and is not a dependency of the fold"])
 
-    def fork_with_one_chosen_child(self):
-        """The tag text of `fork` with the candidate computation of `walk` replaced by the raise (the change the
-        guard names), each replacement checked to have applied."""
-        old = self.old["fork"].decode("utf-8")
-        branch = ('''            if len(chosen) == 1:
-                node = epoch.nodes[next(iter(chosen))]
-            else:
-                candidates = chosen or {child.id for child in node.children}
-                return Walk(accepted, Fork(node, sorted(candidates)))
-''')
-        self.assertIn(branch, old)
-        new = old.replace(branch, '''            if len(chosen) > 1:
-                raise RuntimeError("two current resolves choose different children")
-            if not chosen:
-                return Walk(accepted, Fork(node, sorted(child.id for child in node.children)))
-            node = epoch.nodes[next(iter(chosen))]
-''')
-        return old, new
+    def test_a_listed_file_may_differ_and_a_file_outside_the_list_may_not(self):
+        change = {"edition": "edition-9", "files": ("quorum",), "new_files": (), "authority": "x"}
+        self.assertEqual(isolated(self.changed("quorum", self.old["quorum"] + b"\n"), self.old, exceptions={},
+                                     new_files={}, change=change), [])
+        both = dict(self.changed("foldcmd", self.old["foldcmd"] + b"\n"), quorum=self.old["quorum"] + b"\n")
+        self.assertEqual(isolated(both, self.old, exceptions={}, new_files={}, change=change),
+                         ["foldcmd.py differs from %s" % TAG])
 
-    def test_the_fork_guard_accepts_the_change_to_the_walk_and_its_docstring(self):
-        old, new = self.fork_with_one_chosen_child()
-        new = new.replace("The accepted chain is walked", "The accepted chain is walked (reworded)")
-        self.assertNotEqual(new, old)
-        self.assertEqual(differences(self.changed("fork", new.encode("utf-8")), self.old, new_files={}, exceptions={"fork": (fork_walk_takes_one_chosen_child, docstrings_may_differ)}), [])
+    def test_a_listed_file_that_is_at_the_tag_or_outside_the_closure_is_stale(self):
+        change = {"edition": "edition-9", "files": ("quorum", "server"), "new_files": (), "authority": "x"}
+        self.assertEqual(isolated(self.old, self.old, exceptions={}, new_files={}, change=change),
+                         ["quorum.py is named by the evaluation change and does not differ",
+                          "server.py is named by the evaluation change and is not a dependency of the fold"])
 
-    def test_the_fork_guard_refuses_a_second_changed_definition(self):
-        old, new = self.fork_with_one_chosen_child()
-        for what, edit in (("a changed namedtuple", lambda t: t.replace('"parent candidates"', '"parent candidates extra"')),
-                           ("a changed second function", lambda t: t + "\n\ndef other():\n    return 1\n"),
-                           ("a changed statement of walk outside the branch",
-                            lambda t: t.replace("accepted = [node]", "accepted = [node, node]")),
-                           ("candidates cut to the first", lambda t: t.replace("for child in node.children)", "for child in node.children)[:1]")),
-                           ("a changed one-child step", lambda t: t.replace("node = node.children[0]", "node = node.children[-1]"))):
-            with self.subTest(what):
-                planted = edit(new)
-                self.assertNotEqual(planted, new)
-                got = differences(self.changed("fork", planted.encode("utf-8")), self.old, new_files={}, exceptions={"fork": (fork_walk_takes_one_chosen_child, docstrings_may_differ)})
-                self.assertEqual(len(got), 1)
-                self.assertIn("its exception refuses the change", got[0])
+    def test_a_listed_new_module_passes_and_an_unlisted_or_stale_one_does_not(self):
+        base = self.changed("foldcmd", self.old["foldcmd"] + b"\nfrom . import a_new_file\n")
+        new = dict(base, a_new_file=b"X = 1\n")
+        listed = {"edition": "edition-9", "files": ("foldcmd",), "new_files": ("a_new_file",), "authority": "x"}
+        self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}, change=listed), [])
+        unlisted = dict(listed, new_files=())
+        self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}, change=unlisted),
+                         ["a_new_file.py is not at %s" % TAG])
+        stale = dict(listed, new_files=("a_new_file", "quorum"))
+        self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}, change=stale),
+                         ["quorum.py is added by the evaluation change and is at %s" % TAG])
 
-    def test_the_docstring_guard_accepts_a_docstring_and_refuses_a_statement(self):
-        old = self.old["agreepoints"].decode("utf-8")
-        reworded = old.replace("`agree-points`:", "`agree-points` (reworded):", 1)
-        self.assertNotEqual(reworded, old)
-        check_exception((docstrings_may_differ,), old, reworded)
-        planted = old + "\nX = 1\n"
-        with self.assertRaises(AssertionError):
-            check_exception((docstrings_may_differ,), old, planted)
+    def test_no_change_at_all_leaves_every_file_at_the_tag(self):
+        self.assertEqual(isolated(self.changed("quorum", self.old["quorum"] + b"\n"), self.old, exceptions={},
+                                     new_files={}, change=None), ["quorum.py differs from %s" % TAG])
 
-    def test_the_guard_for_retain_takes_the_three_functions_after_the_text_and_nothing_else(self):
-        old = self.old["retain"].decode("utf-8")
-        added = "".join("\n\ndef %s(bag):\n    return bag\n" % name for name in UNDECIDED)
-        maskers = (retain_gains_undecided, docstrings_may_differ)
-        check_exception(maskers, old, old + added)
-        check_exception(maskers, old, old.replace("What a store keeps", "What a store holds", 1) + added)
-        for name, text in (
-                ("an edited old line", old.replace("def dropped(snap, kept):", "def dropped(snap, kept, spare=1):") + added),
-                ("a fourth function", old + added + "\n\ndef more(bag):\n    return bag\n"),
-                ("an assignment added", old + added + "\nX = 1\n"),
-                ("one of the three missing", old + added.replace("def _readable", "def _readable_")),
-                ("nothing added", old)):
-            with self.subTest(name), self.assertRaises(AssertionError):
-                check_exception(maskers, old, text)
-
-    def test_the_guard_for_retain_refuses_whatever_runs_when_the_module_is_imported(self):
-        """A header is executed at import: a decorator, a default value or an annotation of one of the three functions
-        could rebind a name of the module, and the masker that removes the functions whole would never see it."""
-        old = self.old["retain"].decode("utf-8")
-        maskers = (retain_gains_undecided, docstrings_may_differ)
-        plain = {"_root_of": "def _root_of(groups, act):", "_readable": "def _readable(found):",
-                 "undecided": "def undecided(bag, open_epochs, settled):"}
-
-        def text(**headers):
-            return old + "".join("\n\n%s\n    return None\n" % headers.get(name, header) for name, header in plain.items())
-
-        check_exception(maskers, old, text())
-        for name, headers in (
-                ("a decorator", {"undecided": "@rebind\ndef undecided(bag, open_epochs, settled):"}),
-                ("a default value", {"_readable": "def _readable(found, spare=rebind()):"}),
-                ("a keyword default", {"_readable": "def _readable(found, *, spare=rebind()):"}),
-                ("an argument annotation", {"_root_of": "def _root_of(groups: rebind(), act):"}),
-                ("a keyword argument annotation", {"_root_of": "def _root_of(groups, *, act: rebind() = None):"}),
-                ("a return annotation", {"undecided": "def undecided(bag, open_epochs, settled) -> rebind():"}),
-                ("a variadic annotation", {"_readable": "def _readable(*found: rebind()):"})):
-            with self.subTest(name), self.assertRaises(AssertionError):
-                check_exception(maskers, old, text(**headers))
+    def test_the_list_cannot_outlive_its_edition_or_hide_behind_a_wildcard(self):
+        catalog = [{"label": "edition-3", "tag": "v0.5.0"}]
+        change = {"edition": "edition-4", "files": ("acts",), "new_files": (), "authority": "test_fold_differential"}
+        self.assertEqual(evaluation_change_problems(change, catalog, "v0.5.0"), [])
+        self.assertEqual(evaluation_change_problems(None, catalog, "v0.5.0"), [])
+        later = catalog + [{"label": "edition-4", "tag": "v0.6.0"}]
+        self.assertEqual(evaluation_change_problems(change, later, "v0.6.0"),
+                         ["edition-4 has a tag: empty the list and move TAG"])
+        self.assertEqual(evaluation_change_problems(change, catalog, "v0.4.2"),
+                         ["TAG v0.4.2 is not the last release v0.5.0"])
+        self.assertEqual(evaluation_change_problems(dict(change, authority="trust me"), catalog, "v0.5.0"),
+                         ["the authority does not name the differential test"])
+        for bad in ("*", "acts.py", "../acts", "ac*"):
+            self.assertEqual(evaluation_change_problems(dict(change, files=("acts", bad)), catalog, "v0.5.0"),
+                             ["%r is not a module name" % bad])
+        self.assertEqual(evaluation_change_problems(dict(change, files=()), catalog, "v0.5.0"),
+                         ["the list names no file: it is None when there is no change"])
 
     def test_an_exception_for_a_file_that_does_not_differ_is_stale(self):
-        self.assertEqual(differences(self.old, self.old, new_files={}, exceptions={"quorum": (lambda tree, side: True,)}),
+        self.assertEqual(isolated(self.old, self.old, new_files={}, exceptions={"quorum": (lambda tree, side: True,)}),
                          ["quorum.py has an exception and does not differ"])
 
     def test_an_exception_for_a_file_outside_the_closure_is_stale(self):
-        self.assertEqual(differences(self.old, self.old, new_files={}, exceptions={"server": (lambda tree, side: True,)}),
+        self.assertEqual(isolated(self.old, self.old, new_files={}, exceptions={"server": (lambda tree, side: True,)}),
                          ["server.py has an exception and is not a dependency of the fold"])
 
 

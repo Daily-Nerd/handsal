@@ -14,7 +14,7 @@ Why: the render is a pure function of signed bytes plus bound attachments, in AS
 
 ### RN-02 Layout
 
-Line 1 is the first line (RN-03). Then, in order: `Method: <method>`, `Org: <hash12(org)>`, `Signer: <performer_id> key <kid12>`, the method lines (RN-04), `Signed at: <ts>`, `Expires: <expires>` when present, `Parent: <hash12(parent_receipt_hash)>` when non-null, and `Head: <hash12(head.id)>` when present. Verdicts add `Sender: not proven` (RN-07). The org name is shown only for `genesis.sign`, from the signed document: for other acts the signer does not fold, so a name could only come from the caller, and the caller never chooses the words.
+Line 1 is the first line (RN-03). Then, in order: `Method: <method>`, the scope line (`Org: <hash12(org)>` for an act, `Scope: one person, no organization` for a person statement, RN-13), `Signer: <performer_id> key <kid12>`, the method lines (RN-04), `Signed at: <ts>`, `Expires: <expires>` when present, `Parent: <hash12(parent_receipt_hash)>` when non-null, and `Head: <hash12(head.id)>` when present. Verdicts add `Sender: not proven` (RN-07). The org name is shown only for `genesis.sign`, from the signed document: for other acts the signer does not fold, so a name could only come from the caller, and the caller never chooses the words.
 
 Every line after line 1 is at most 100 bytes. A longer line is written as its first 98 bytes, with no prefix, and then continuation lines, each `+ ` followed by the next at most 98 bytes, so no signed byte is hidden; a 253-character relay hostname stays fully visible. A render longer than 72 lines is refused (`render_refused`).
 
@@ -28,6 +28,7 @@ Line 1 is at most 80 bytes, is the OS prompt text (RN-11), and MUST carry the de
 - `member.add`: `Add device <kid12> as member <member> (<role>)`
 - `chain.resolve`: `Resolve fork, keep: ` followed by line 1 of the chosen candidate cut to 59 bytes, plus `~` when cut
 - `request.approve`: `APPROVE request <request_id> (<hash12(inputs_hash)>, <N> bytes)`; `request.reject`: `REJECT request ...`; `request.needs-info`: `NEEDS-INFO on request ...`, with the same tail
+- `local:handsal.person.decision`: `SOLO <consumer>: <action> <subject> (<hash12(inputs_hash)>, <N>B)`, with `<consumer>` and `<subject>` cut like the decision's, `<action>` whole and `<N>` at most 2048, so four digits: 5 + 12 + 2 + 24 + 1 + 12 + 2 + 14 + 2 + 4 + 2 = 80 bytes (RN-13). The uppercase lead cannot come out of any other template, because a `consumer_id` is lowercase (section 2.2)
 - `decision`: `<consumer>: <action> <subject> (<hash12(inputs_hash)>, <N> bytes)`. `<action>` is shown whole, never cut: its grammar bounds it at 24 characters (section 2.2), so a consumer and a subject cut to 12 characters each, the hash12 and a size of four digits (the content block bound is 2048 bytes, RN-05) give a line 1 of at most 80 bytes
 - `genesis.sign` over an original: `Sign genesis of <name> (<hash12(doc)>): <M> members, <D> devices`
 - `genesis.sign` over a change: `Change <name> (<hash12(doc)>): +<A>/-<R> dev, <C> mem, policy same|NEW`, where A and R are the devices added and removed, C counts member entries added, removed or with a changed role, and `NEW` means some policy byte differs
@@ -35,8 +36,8 @@ Line 1 is at most 80 bytes, is the OS prompt text (RN-11), and MUST carry the de
 
 There is one vector per method at maximum field lengths proving the 80-byte bound.
 
-- S1: GIVEN maximum-length fields WHEN rendered THEN line 1 is at most 80 bytes. V: rnd/prompt-line-max-length, rnd/prompt-line-max-device-remove, rnd/prompt-line-max-member-add, rnd/prompt-line-max-resolve, rnd/prompt-line-max-approve, rnd/prompt-line-max-reject, rnd/prompt-line-max-needs-info, rnd/prompt-line-max-decision, rnd/prompt-line-max-genesis-original, rnd/prompt-line-max-genesis-change, rnd/first-line-tilde, rnd/line1-endorse-bounded
-- S2: GIVEN each method WHEN rendered THEN line 1 follows its template. V: rnd/decision, rnd/line1-approve-size, rnd/line1-device-add-class, rnd/line1-member-add-kid-first, rnd/line1-resolve-keeps-kid12, rnd/line1-genesis-change-summary
+- S1: GIVEN maximum-length fields WHEN rendered THEN line 1 is at most 80 bytes. V: rnd/prompt-line-max-length, rnd/prompt-line-max-device-remove, rnd/prompt-line-max-member-add, rnd/prompt-line-max-resolve, rnd/prompt-line-max-approve, rnd/prompt-line-max-reject, rnd/prompt-line-max-needs-info, rnd/prompt-line-max-decision, rnd/prompt-line-max-person, rnd/prompt-line-max-genesis-original, rnd/prompt-line-max-genesis-change, rnd/first-line-tilde, rnd/line1-endorse-bounded
+- S2: GIVEN each method WHEN rendered THEN line 1 follows its template. V: rnd/decision, rnd/person, rnd/line1-approve-size, rnd/line1-device-add-class, rnd/line1-member-add-kid-first, rnd/line1-resolve-keeps-kid12, rnd/line1-genesis-change-summary
 - S3: GIVEN a kid or a hashstr whose twelve shown characters hold `-`, at the edge of a group or inside one, WHEN rendered THEN the short form is three groups of four joined by one space and each `-` stays in its group (`pbubEyWn-20K` shows as `pbub EyWn -20K`). V: rnd/decision-hash12-dash, rnd/resolve-max-caps-fits. T: checker/python/tests/test_render.py::test_a_dash_at_any_place_of_the_twelve_leaves_three_groups_of_four, conformance/vectors/_gen/tests/test_render.py::test_a_dash_at_any_place_of_the_twelve_leaves_three_groups_of_four, signer/apple/Tests/HandsalCoreTests/RenderCoreTests.swift::aDashOfTheAlphabetIsNeverTakenForTheSeparator, signer/windows/tests/draft.rs::a_dash_of_the_alphabet_is_never_taken_for_the_group_separator
 
 ### RN-04 Method lines
@@ -48,6 +49,7 @@ Every signed value a person decides on is rendered: one line per field, in ACT-0
 - `chain.resolve`: `Fork parent: <full id>`, `Choose: <full id>`; `Candidates:` and one line per candidate in `candidates` order, `  > <hash12> <line 1>` for the chosen one and `    <hash12> <line 1>` for the others; `Heads:` and one line per head in `heads` order, `  - <hash12> <line 1 of the attached head act>`; then `Overrides: none`, or `Overrides:` and one line per entry in entry order, `  - <hash12 of resolve> (endorsements: <E>)`, E the decimal count.
 - `request.*`: `Request: <request_id>`, `Recipient: <recipient>`, `Relay: <relay>`, `Request hash: <hash12(inputs_hash)>`, then the request block (RN-05).
 - `decision`: `Consumer: <consumer>`, `Action: <action>`, `Subject: <subject>`, `Decision hash: <hash12(inputs_hash)>`, then the decision block (RN-12). A decision has no `Sender` line: it names no sender and no recipient.
+- `local:handsal.person.decision`: the lines of RN-13.
 - `genesis.sign` over an original: `Org name: <name>`, `Profile: <full profile hash>`, `Members:` and per member `  - <id> <role>`, `Devices:` and per device four lines, `  - <full kid> of <person>`, `    Class: <class>`, `    Label: <label>`, `    Agree: <thumbprint of agree>`, then the policy lines (below), then `Document hash: <hash12 of the document hash>`. Members and devices are in document order, which is sorted (GP-01). A change renders as a difference (RN-10).
 - `act.endorse`: `Endorsed act: <full receipt id>`, then the endorsed act's method lines. For an endorsed resolve these run from its first method line through its last `Overrides` line, never the resolve's line 1, `Method`, `Org`, `Signer`, `Signed at` or `Parent`, so the endorser sees the same method lines as the resolve's signer.
 
@@ -79,10 +81,10 @@ Why: no Unicode tables (they differ across implementation languages and versions
 
 ### RN-06 Refusal
 
-`render` MUST refuse any payload that is not schema-valid for its method, any method not in the registry, any value outside the alphabets, and any render over 72 lines. A signer MUST NOT sign what its own renderer refuses.
+`render` MUST refuse any payload that is not schema-valid for its method, any method not in the registry (except `local:handsal.person.decision`, which RN-13 renders), any value outside the alphabets, and any render over 72 lines. A signer MUST NOT sign what its own renderer refuses.
 
 - S1: GIVEN a payload with an extra key WHEN rendered THEN `schema`. V: rnd/refuse-extra-key
-- S2: GIVEN a method that is not in the registry WHEN rendered THEN `method_unknown`. V: rnd/refuse-unknown-method
+- S2: GIVEN a method that is not in the registry WHEN rendered THEN `method_unknown`. V: rnd/refuse-unknown-method, rnd/person-other-method-unknown
 
 ### RN-07 Sender not proven
 
@@ -104,6 +106,7 @@ Every renderer (checker `render`, signer `render` and `sign`) MUST verify every 
 |---|---|---|
 | verdicts | `request_b64` | hashstr(bytes) = `inputs_hash` |
 | `decision` | `decision_b64` | hashstr(bytes) = `inputs_hash` |
+| person statement | `decision_b64` | hashstr(bytes) = `inputs_hash` |
 | `genesis.sign` | `document` | hashstr(JCS(document)) = `inputs_hash` |
 | `genesis.sign` over a change | `previous` | hashstr(JCS(previous)) = `document.prev` |
 | `genesis.sign` over a change | `document` | `head.id` of the payload = `document.head` |
@@ -121,7 +124,7 @@ Why: the words a person sees are a function of signed bytes only; an attachment 
 - S1: GIVEN an endorse draft whose attachment is another act WHEN signed THEN exit 2, `attachment_mismatch`, no prompt (a signer implementation test, CF-07). V: rnd/endorse-attachment-mismatch
 - S2: GIVEN an endorsement draft of a resolve without `heads`, or with a candidate act outside the resolve's candidates, or a head act whose act `kid` differs from its header kid WHEN rendered THEN `attachment_missing`, `attachment_mismatch`, `attachment_mismatch`. V: rnd/endorse-attachment-missing, rnd/endorse-resolve-heads-missing, rnd/endorse-resolve-candidate-mismatch, rnd/attachment-act-kid-differs, rnd/endorse-primary-extra-attachment. C: rnd/endorse-resolve-nested-attached
 - S7: GIVEN an endorsement of a resolve whose attached act does not bind to `body.act` and that carries no `heads`, or a resolve whose `candidates` do not bind and that carries no `heads` WHEN rendered THEN `attachment_mismatch`; GIVEN a change `genesis.sign` with no `head` and no `previous` attachment THEN `schema`. V: rnd/endorse-resolve-act-mismatch-before-heads-missing, rnd/resolve-candidates-mismatch-before-heads-missing, rnd/genesis-head-missing-before-previous-missing
-- S3: GIVEN a request, decision, document or candidate attachment that does not bind WHEN rendered THEN `attachment_mismatch` or `attachment_missing`. V: rnd/request-attachment-mismatch, rnd/decision-attachment-mismatch, rnd/decision-attachment-missing, rnd/genesis-attachment-hash-mismatch, rnd/genesis-change-previous-mismatch, rnd/resolve-candidate-wrong-parent, rnd/resolve-candidate-missing, rnd/resolve-head-attachment-missing
+- S3: GIVEN a request, decision, document or candidate attachment that does not bind WHEN rendered THEN `attachment_mismatch` or `attachment_missing`. V: rnd/request-attachment-mismatch, rnd/decision-attachment-mismatch, rnd/person-decision-attachment-mismatch, rnd/decision-attachment-missing, rnd/genesis-attachment-hash-mismatch, rnd/genesis-change-previous-mismatch, rnd/resolve-candidate-wrong-parent, rnd/resolve-candidate-missing, rnd/resolve-head-attachment-missing
 - S4: GIVEN a change whose `head.id` differs from `document.head` WHEN rendered THEN `attachment_mismatch`. V: rnd/genesis-head-mismatch
 - S5: GIVEN a `document` or a `previous` that binds by hash and is not a valid document WHEN rendered THEN `attachment_mismatch`. V: rnd/genesis-document-invalid-bound, rnd/genesis-previous-invalid-bound
 - S6: GIVEN an `act.endorse` whose `act` attachment is a number WHEN rendered THEN `attachment_mismatch`. V: rnd/attachment-wrong-type-mismatch
@@ -141,7 +144,7 @@ Why: every valid genesis document is signable by every listed device. An organiz
 
 ### RN-11 The display is not a trust boundary
 
-The signer's display channel (`/dev/tty`, `CONOUT$`) and the OS prompt text are both reachable by same-user processes (section 1.2). The full render and line 1 are aids. The signer MUST still put line 1 into the OS prompt; where a platform prompt cannot carry it, that is stated for that class. Chain security comes from FO-22. A tricked touch on a non-chain act signs one decision whose request, or consumer, action and subject, hash12 and size are in line 1; a consumer that needs more requires decisions from more than one recipient, which is consumer policy outside this profile. The ceremony's hash12 comparison is an aid (SG-12).
+The signer's display channel (`/dev/tty`, `CONOUT$`) and the OS prompt text are both reachable by same-user processes (section 1.2). The full render and line 1 are aids. The signer MUST still put line 1 into the OS prompt; where a platform prompt cannot carry it, that is stated for that class. Chain security comes from FO-22. A tricked touch on a non-chain act signs one decision whose request, or consumer, action and subject, hash12 and size are in line 1; on a person statement it signs one decision whose consumer, action, subject, hash12 and size are in line 1 under `SOLO`; a consumer that needs more requires decisions from more than one recipient, which is consumer policy outside this profile. The ceremony's hash12 comparison is an aid (SG-12).
 
 - S1: GIVEN a verdict draft WHEN the signer asks the platform to confirm THEN the prompt text is line 1 of the render, the `first_line` that `render` returns for the same draft. T: signer/apple/Tests/HandsalCoreTests/SignTests.swift::theDisplayShowsTheRenderBeforeThePrompt
 
@@ -152,3 +155,19 @@ The signer's display channel (`/dev/tty`, `CONOUT$`) and the OS prompt text are 
 - S1: GIVEN a decision WHEN rendered THEN the decision block appears, line 1 carries the consumer, the action whole, the subject, the hash12 and the size, and nothing is truncated. V: rnd/decision, rnd/decision-block-hostile, rnd/decision-empty
 - S2: GIVEN a decision content over 2048 bytes or over 32 block lines WHEN rendered THEN `render_refused`; GIVEN exactly 2048 bytes in 32 lines THEN rendered. V: rnd/decision-over-2048-refused, rnd/decision-33-lines-refused. C: rnd/decision-exactly-2048-ok
 - S3: GIVEN a decision payload whose `action` is outside its grammar WHEN rendered THEN `body_schema`. V: rnd/decision-action-grammar-refused
+
+### RN-13 Person statement
+
+A person statement (ACT-15) renders by the frame of RN-02, the binding of RN-09 and the content block of RN-12. The render dispatches on the `ext` key of the payload: a payload whose `ext` is exactly `{dev.handsal/person}` takes this path, and every other payload takes the path of an act, unchanged, where a foreign `ext` is `schema` (RN-06).
+
+Line 1 is `SOLO <consumer>: <action> <subject> (<hash12(inputs_hash)>, <N>B)` (RN-03), at most 80 bytes. After it come, in order: `Method: local:handsal.person.decision`, `Scope: one person, no organization`, `Signer: <performer_id> key <kid12>`, then the method lines `Consumer: <consumer>`, `Action: <action>`, `Subject: <subject>`, `Profile: <full profile hash>` and `Decision hash: <hash12(inputs_hash)>`, then the decision block of RN-12 from the bound attachment `decision_b64`, then `Signed at: <ts>` and `Expires: <expires>`. There is no `Org`, `Parent`, `Head` or `Sender` line: a person statement has none of them. The longest render is 45 lines, inside the limit of RN-02.
+
+Order of checks: the envelope with `dev.handsal/person` as the one `ext` key and the method asked for (`schema`), the method itself (`method_unknown` for any method but `local:handsal.person.decision`), the statement object and the body (`schema`, `body_schema`; an `org` key is `schema`), then the attachment (`attachment_missing`, `attachment_mismatch`), then the size of the block (`render_refused`).
+
+Why: the person who touches the key must see that this decision belongs to no organization, and must see the profile whose rules it is signed under. `SOLO` leads line 1 and the scope line takes the place of `Org`, so a person statement is never mistaken for an organization's decision at the one place the OS prompt shows.
+
+- S1: GIVEN maximum-length fields WHEN a person statement is rendered THEN line 1 is at most 80 bytes. V: rnd/prompt-line-max-person. T: signer/apple/Tests/HandsalCoreTests/RenderCoreTests.swift::thePersonLineOneIsAtMostEightyBytesAtMaxLengths, signer/windows/tests/draft.rs::the_person_line_one_is_at_most_eighty_bytes
+- S2: GIVEN a person statement WHEN rendered THEN the text matches the anchor: the scope line, the profile line and no `Org`, `Parent`, `Head` or `Sender` line; and GIVEN a decision of zero bytes THEN the block has no content line. V: rnd/person, rnd/person-empty
+- S3: GIVEN a person statement whose act object carries an `org` key WHEN rendered THEN `schema`. V: rnd/person-has-org-refused
+- S4: GIVEN the person `ext` and another method WHEN rendered THEN `method_unknown`. V: rnd/person-other-method-unknown
+- S5: GIVEN an attachment whose bytes do not hash to `inputs_hash` WHEN rendered THEN `attachment_mismatch`. V: rnd/person-decision-attachment-mismatch

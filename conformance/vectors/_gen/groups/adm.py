@@ -12,7 +12,9 @@ The rows of the resolve world (CF-11 S16 to S27) share one world: a fork at the 
 (bob signs, carol endorses) that chooses the first, and a resolve S (alice signs, bob endorses) that chooses the
 second and names R1 in an `overrides` entry together with `e_alice`, the endorsement that gives R1 its second person
 for that entry. The two rows about a store the last two releases wrote (`adm/legacy-*`) are built under the profile
-of the previous edition, the one such a store names, so the strings are ones those releases could have admitted.
+of the newest edition those releases (v0.4.1 and v0.4.2) implement, the one such a store names, so the strings are ones
+those releases could have admitted. That edition is named by its label: the previous edition moves with every new
+edition, and a release does not.
 """
 from types import SimpleNamespace
 
@@ -21,6 +23,7 @@ from lib.changes import E0, record_sigs
 from lib.forks import AB, AC, BC
 
 ENDORSE = chain.ENDORSE
+LEGACY_EDITION = "edition-2"   # the newest edition v0.4.1 and v0.4.2 implement (CF-11)
 DEVICE_ADD = "local:handsal.device.add"
 
 
@@ -151,7 +154,7 @@ def generate(ctx):
     docs = lineage + [{"doc": bad, "sigs": epochs.sign_change(fx, bad)}]
     row("adm/store-doc-invalid", group, "doc_not_sorted", docs=docs)
 
-    # ---- Phase 14: a closed epoch and a compacted store (CF-11, CF-14, SD6)
+    # ---- Phase 14: a closed epoch and a compacted store (CF-11, CF-14)
     closed = dropscenes.closed_epoch(ctx)   # CHG-VALID at H = 2, epoch 0 holding positions 3 and 4 above it
     e0, whole, compacted = closed.e0, closed.input(), closed.compacted()
     late = e0.c.device_add("carol2", BC, parent=e0.built[4], ok=False, valid=True)   # valid, below position 4
@@ -233,7 +236,7 @@ def generate(ctx):
         store=kept(s, now.e_alice))
 
     # a store the last two releases wrote: S admitted bare, its evidence in no store (CF-11, stores before the closure)
-    fx1 = base.Fixtures(base.previous_profile("fixture"))
+    fx1 = base.Fixtures(base.edition_profile(LEGACY_EDITION, "fixture"))
     old = world(fx1)
     s_old = old.second([old.e_alice])
     legacy = old.stored_r1 + s_old.acts

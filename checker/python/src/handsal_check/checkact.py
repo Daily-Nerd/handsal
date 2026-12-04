@@ -24,16 +24,14 @@ from collections import namedtuple
 import base64
 import binascii
 
-from . import errors, foldcmd, pipeline, render_genesis, rules, schema
+from . import errors, expected, foldcmd, pipeline, render_genesis, rules, schema
 from .human import DECISION, VERDICTS
 from .pinfile import Probe
 
 # the inputs of the act and its evidence, read the same way by `check-act` and `recheck-act`
-ACT_FIELDS = ("acts action consumer decision_b64 decision_bytes expect_method jws lineage org pin recipient "
-              "request_b64 request_id subject request_bytes store_reason")
-Input = namedtuple("Input", "acts action consumer decision_b64 decision_bytes expect_method jws lineage next now org "
-                            "pin recipient request_b64 request_id seen subject synced_at tip_statement "
-                            "request_bytes store_reason")
+ACT_FIELDS = "acts expect_method expected jws lineage org pin store_reason"
+Input = namedtuple("Input", "acts expect_method expected jws lineage next now org pin seen synced_at tip_statement "
+                            "store_reason")
 
 
 def _malformed():
@@ -58,6 +56,31 @@ def _raw(text):
     return raw
 
 
+def decided(value):
+    """The `expected.Decided` of the inputs `consumer`, `action`, `subject` and `decision_b64` (VR-18): the consumer the
+    verifier is, the words it expects and the content bytes. `check-act` reads them for a decision and `check-person` for a
+    person statement, so the forms are checked in one place. Raises Malformed."""
+    consumer = _get(value, "consumer", str)
+    if not schema.is_consumer_id(consumer):   # a name no act can carry is told at once (VR-18)
+        raise _malformed()
+    action, subject = _get(value, "action", str), _get(value, "subject", str)
+    if not (schema.is_action(action) and schema.is_subject_id(subject)):
+        raise _malformed()   # the words the caller expects have the forms of the body (VR-18)
+    return expected.Decided(consumer=consumer, action=action, subject=subject,
+                            held_bytes=_raw(_get(value, "decision_b64", str)))
+
+
+def _expected(value, expect_method):
+    """What the caller expects of the act (`expected.Requested` for a verdict, `expected.Decided` for a decision),
+    or None for any other method, which no verifier answers `ok` for (VR-02 step 9). Raises Malformed."""
+    if expect_method in VERDICTS:
+        return expected.Requested(request_id=_get(value, "request_id", str), recipient=_get(value, "recipient", str),
+                                  held_bytes=_raw(_get(value, "request_b64", str)))
+    if expect_method == DECISION:
+        return decided(value)
+    return None
+
+
 def parse_act_fields(value, conformance_build):
     """The inputs of the act and of its evidence, as a dict keyed by `ACT_FIELDS`: what `check-act` and
     `recheck-act` read the same way (VR-01, VR-17). `value` is a dict; `pin` is the probe in the conformance
@@ -70,23 +93,8 @@ def parse_act_fields(value, conformance_build):
     if not schema.is_hashstr(org):
         raise _malformed()
     pin = Probe.from_json(value["pin"]) if conformance_build else None
-    fields = dict(acts=acts, action=None, subject=None, consumer=None, decision_b64=None, decision_bytes=None, expect_method=expect_method,
-                  jws=jws_text, lineage=lineage, org=org, pin=pin, recipient=None,
-                  request_b64=None, request_id=None, request_bytes=None, store_reason=None)
-    if expect_method in VERDICTS:
-        fields.update(request_b64=_get(value, "request_b64", str), request_id=_get(value, "request_id", str),
-                      recipient=_get(value, "recipient", str))
-        fields["request_bytes"] = _raw(fields["request_b64"])
-    elif expect_method == DECISION:
-        fields["consumer"] = _get(value, "consumer", str)
-        if not schema.is_consumer_id(fields["consumer"]):   # a name no act can carry is told at once (VR-18)
-            raise _malformed()
-        fields["action"], fields["subject"] = _get(value, "action", str), _get(value, "subject", str)
-        if not (schema.is_action(fields["action"]) and schema.is_subject_id(fields["subject"])):
-            raise _malformed()   # the words the caller expects have the forms of the body (VR-18)
-        fields["decision_b64"] = _get(value, "decision_b64", str)
-        fields["decision_bytes"] = _raw(fields["decision_b64"])
-    return fields
+    return dict(acts=acts, expect_method=expect_method, expected=_expected(value, expect_method), jws=jws_text,
+                lineage=lineage, org=org, pin=pin, store_reason=None)
 
 
 def parse_input(value, conformance_build=True):

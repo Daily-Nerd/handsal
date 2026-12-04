@@ -71,6 +71,26 @@ enum RenderLines {
         }
     }
 
+    // MARK: person statement (RN-13)
+
+    /// Line 1 of a person statement: `SOLO <consumer>: <action> <subject> (<hash12>, <N>B)`. The consumer and the subject are
+    /// cut like any free field and the action is whole (its grammar bounds it at 24), so the line is at most 80 bytes with
+    /// the four digits of the largest block (RN-03). The uppercase lead is the scope: no template of an org begins with one.
+    static func personFirstLine(_ statement: [String: JValue], inputs: String, raw: [UInt8]) throws -> String {
+        let b = try body(statement)
+        return "SOLO \(Render.cut12(try field(b, "consumer"))): \(try field(b, "action")) \(Render.cut12(try field(b, "subject"))) (\(Render.hash12(inputs)), \(raw.count)B)"
+    }
+
+    /// The method lines of a person statement: the words whole, the profile it is signed under whole, the hash of what was
+    /// decided, and the decision block (RN-12).
+    static func personMethodLines(_ statement: [String: JValue], inputs: String, raw: [UInt8]) throws -> [String] {
+        let b = try body(statement)
+        let out = ["Consumer: " + (try field(b, "consumer")), "Action: " + (try field(b, "action")),
+                   "Subject: " + (try field(b, "subject")), "Profile: " + (try field(b, "profile")),
+                   "Decision hash: " + Render.hash12(inputs)]
+        return out + (try block(title: "decision", raw: raw, inputsHash: inputs))
+    }
+
     // MARK: block
 
     private static func escape(_ raw: ArraySlice<UInt8>) -> [String] {

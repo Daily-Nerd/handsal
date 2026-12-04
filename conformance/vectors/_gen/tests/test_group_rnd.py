@@ -1,9 +1,10 @@
-"""T3.47 vectors rnd/*: the render text and its refusals (RN-01 to RN-12)."""
+"""T3.47 vectors rnd/*: the render text and its refusals (RN-01 to RN-13)."""
 import base64
 import json
+import re
 import unittest
 
-from lib import base
+from lib import base, render as render_model
 from tests import catalog
 
 WRITTEN = {
@@ -55,7 +56,12 @@ WRITTEN = {
     "rnd/decision-hash12-dash",
     # the policy line `Relays` (RN-04, RN-10)
     "rnd/genesis-relays-line", "rnd/genesis-change-relays-diff",
+    # the person statement (RN-13)
+    "rnd/person", "rnd/person-empty", "rnd/prompt-line-max-person", "rnd/person-has-org-refused",
+    "rnd/person-other-method-unknown", "rnd/person-decision-attachment-mismatch",
 }
+PERSON_ERRORS = {"rnd/person-has-org-refused": "schema", "rnd/person-other-method-unknown": "method_unknown",
+                 "rnd/person-decision-attachment-mismatch": "attachment_mismatch"}
 NOT_WRITTEN = set()
 
 
@@ -101,7 +107,7 @@ class Rnd(unittest.TestCase):
 
     def test_every_prompt_line_max_row_is_a_method_at_most_80_bytes(self):
         names = [k for k in self.v if k.startswith("rnd/prompt-line-max-")]
-        self.assertEqual(len(names), 10)
+        self.assertEqual(len(names), 11)  # ten methods of the chain and the verdicts, and the person statement
         for name in names:
             first = json.loads(self.v[name]["anchor"])["first_line"]
             self.assertLessEqual(len(first), 80, name)
@@ -250,6 +256,38 @@ class Rnd(unittest.TestCase):
         v = self.v["rnd/approve"]
         self.assertEqual(v["input"]["attachments"], {"request_b64": base.Fixtures.request_b64(
             None, base.REQUEST)})
+
+    def test_the_person_rows_state_their_answers(self):
+        for name in sorted(n for n in WRITTEN if "person" in n):
+            with self.subTest(name):
+                anchor = json.loads(self.v[name]["anchor"])
+                if name in PERSON_ERRORS:
+                    self.assertEqual(anchor, {"error": PERSON_ERRORS[name]})
+                else:
+                    self.assertEqual(sorted(anchor), ["first_line", "text"])
+
+    def test_the_person_render_is_the_text_of_the_spec(self):
+        vector = self.v["rnd/person"]
+        anchor = json.loads(vector["anchor"])
+        kid = vector["input"]["kid"]
+        lines = anchor["text"].split("\n")
+        digest = render_model.hash12(base.hashstr(base.DECISION_BODY))
+        self.assertEqual(lines[0], "SOLO notes: ratify ruling ruling-0001 (%s, 44B)" % digest)
+        self.assertEqual(anchor["first_line"], lines[0])
+        self.assertEqual(lines[1:4], ["Method: local:handsal.person.decision", "Scope: one person, no organization",
+                                      "Signer: alice key " + render_model.kid12(kid)])
+        self.assertEqual(lines[4:7], ["Consumer: notes", "Action: ratify ruling", "Subject: ruling-0001"])
+        self.assertEqual(lines[7], "Profile: " + base.fixture_profile())
+        self.assertEqual(lines[8], "Decision hash: " + digest)
+        self.assertEqual(lines[9], "----- decision (44 bytes, sha256 %s) -----" % digest)
+        self.assertEqual(lines[10:12], ["| Ruling 0001: keep the retry limit at three.", "----- end -----"])
+        self.assertEqual(lines[12:], ["Signed at: 2026-11-08T11:59:00Z", "Expires: 2026-11-08T12:59:00Z", ""])
+        self.assertFalse([line for line in lines if re.match(r"(Org|Parent|Head|Sender):", line)])
+
+    def test_the_person_line_one_is_exactly_eighty_bytes_at_the_maximum_lengths(self):
+        first = json.loads(self.v["rnd/prompt-line-max-person"]["anchor"])["first_line"]
+        self.assertEqual(len(first), 80)
+        self.assertRegex(first, r"^SOLO consumer-cc~: ratify ruling and record subject-000~ \(.{14}, 2048B\)$")
 
 
 if __name__ == "__main__":

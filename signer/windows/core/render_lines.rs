@@ -119,6 +119,36 @@ pub fn first_line(method: &str, payload: &Object, facts: &Facts) -> Checked<Stri
     }
 }
 
+/// Line 1 of a person statement (RN-03, RN-13): `SOLO <consumer>: <action> <subject> (<hash12>, <N>B)`, at most 80
+/// bytes. Consumer and subject are cut like any free field; the action is whole (its grammar bounds it at 24) and
+/// the size has four digits at most (RN-12).
+pub fn person_first_line(statement: &Object, inputs_hash: &str, raw: &[u8]) -> Checked<String> {
+    let body = statement.get("body").and_then(JValue::dict);
+    Ok(format!(
+        "SOLO {}: {} {} ({}, {}B)",
+        cut12(field(body, "consumer")?),
+        field(body, "action")?,
+        cut12(field(body, "subject")?),
+        hash12(inputs_hash),
+        raw.len()
+    ))
+}
+
+/// The method lines of a person statement (RN-13): the words, the profile whole, the hash of the decision, then
+/// the decision block (RN-12). No `Org`, `Parent`, `Head` or `Sender`.
+pub fn person_lines(statement: &Object, inputs_hash: &str, raw: &[u8]) -> Checked<Vec<String>> {
+    let body = statement.get("body").and_then(JValue::dict);
+    let mut out = vec![
+        format!("Consumer: {}", field(body, "consumer")?),
+        format!("Action: {}", field(body, "action")?),
+        format!("Subject: {}", field(body, "subject")?),
+        format!("Profile: {}", field(body, "profile")?),
+        format!("Decision hash: {}", hash12(inputs_hash)),
+    ];
+    out.extend(block("decision", raw, inputs_hash)?);
+    Ok(out)
+}
+
 // block
 
 fn escape(raw: &[u8]) -> Vec<String> {
