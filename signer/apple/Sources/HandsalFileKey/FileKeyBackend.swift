@@ -27,7 +27,9 @@ import HandsalCore
 /// directory from signing for the wrong org, nothing more. The same limit holds for the proof of possession: the
 /// signer reads the attached device.add without any key (`Acts.parse` checks forms only), so it cannot tell who signed
 /// it. A caller that fabricates a device.add naming this key can bind it to any `tmp-` org it can show the original of,
-/// and the key then signs only for that throwaway org.
+/// and the key then signs only for that throwaway org. The genesis-change path has the same limit: a `genesis.sign` of
+/// an attached change document binds the key to the org of any valid original that is attached beside it, as long as
+/// the change document lists the key, and nothing proves the change was ever made by anyone.
 ///
 /// Deviations from the signer profile, each made on purpose (KC-07 style):
 /// - SG-02: `impl` is `handsal-sign-software` and the class is declared, not attested (see `keyClass`).
