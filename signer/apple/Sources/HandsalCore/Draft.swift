@@ -98,6 +98,51 @@ public struct Draft: Sendable {
     }
 }
 
+/// The second kind of draft (SG-04, ACT-15): the decision of one person with no organization.
+///
+/// Invariants: exactly `{body, expires_in_s, method}`; the body is the closed `{action, consumer, subject}` of a decision, so
+/// a `profile` in it is a defect: the signer fills the profile of its current edition and the caller never names one.
+/// `expires_in_s` runs from 1 to `person_statement.max_validity_s` of the edition, the bound every verifier applies, so the
+/// signer never signs what every verifier refuses (SG-04).
+public struct PersonDraft: Sendable {
+    public let body: JValue
+    public let expiresInS: Int
+
+    fileprivate static func read(_ members: [String: JValue], registry: Registry) throws -> PersonDraft {
+        let refused = Refusal("schema_refused")
+        guard Set(members.keys) == ["body", "expires_in_s", "method"], let body = members["body"],
+              case .string(let text)? = members["expires_in_s"], Forms.isDecimal(text),
+              let seconds = Int(text), seconds >= 1, seconds <= registry.number("person_statement.max_validity_s"),
+              Schema.defects(.keys(PersonStatement.words), body, registry, code: "body_schema").isEmpty else { throw refused }
+        return PersonDraft(body: body, expiresInS: seconds)
+    }
+}
+
+/// A draft is one of two kinds, and every reader switches on it: an act of an org or a statement of one person.
+public enum Drafted: Sendable {
+    case act(Draft)
+    case person(PersonDraft)
+
+    public var method: String {
+        switch self {
+        case .act(let draft): return draft.method
+        case .person: return PersonStatement.method
+        }
+    }
+
+    /// Whether `value` is a draft of the second kind: it names its method. One test, so `emit` choosing the members of `fixed`
+    /// and `read` choosing the kind cannot disagree.
+    static func isPerson(_ value: JValue) -> Bool { value["method"] == .string(PersonStatement.method) }
+
+    /// SG-08 step 1: a draft is a closed object of its kind. A person draft is read by its own closed form, every other
+    /// method by the act rules (`org`, then the registry, `unsupported_method`).
+    public static func read(_ value: JValue, registry: Registry = .standard) throws -> Drafted {
+        guard case .object(let members) = value else { throw Refusal("schema_refused") }
+        if isPerson(value) { return .person(try PersonDraft.read(members, registry: registry)) }
+        return .act(try Draft.read(value, registry: registry))
+    }
+}
+
 /// The values `emit` takes from the caller, and the values `sign` takes from the signer itself.
 public struct Fixed: Sendable {
     public let kid: String
@@ -171,8 +216,7 @@ public enum PayloadBuilder {
     /// derive from; nothing here trusts a hash the caller wrote.
     public static func build(draft: Draft, attachments: JValue, fixed: Fixed, registry: Registry = .standard) throws -> JValue {
         guard case .object(let files) = attachments else { throw refused() }
-        guard Forms.isB64u32(fixed.kid), Forms.isHashstr(fixed.nonce), Forms.isMemberId(fixed.performer),
-              let start = Forms.epochSeconds(fixed.ts) else { throw refused() }
+        let start = try startSeconds(of: fixed)
         guard let spec = registry.methods[draft.method] else { throw Refusal("unsupported_method") }
         // Identity has one owner, the key: a verdict is addressed to one person (SG-04, ACT-13).
         if let verdict = draft.verdict, verdict.recipient != fixed.performer { throw Refusal("identity_mismatch") }
@@ -194,14 +238,47 @@ public enum PayloadBuilder {
             act["request_id"] = .string(verdict.requestId)
         }
 
-        return .object([
+        return envelope(extKey: Envelope.extKey, object: .object(act), method: draft.method, inputs: inputs, outputs: outputs,
+                        parent: draft.parent, fixed: fixed)
+    }
+
+    /// The payload the signer would sign for a person draft (ACT-15). The words of the decision and the `profile` it is signed
+    /// under go in the body; the profile is the signer's own, never the caller's. `inputs_hash` is the hash of the decided
+    /// bytes and `outputs_hash` the hash of the words (VR-18), both derived here from the attachment and the draft.
+    public static func buildPerson(draft: PersonDraft, attachments: JValue, fixed: Fixed, profile: String) throws -> JValue {
+        guard case .object(let files) = attachments else { throw refused() }
+        let start = try startSeconds(of: fixed)
+        guard Forms.isHashstr(profile), case .object(var body) = draft.body, let action = body["action"], let subject = body["subject"] else {
+            throw refused()
+        }
+        let inputs = Encoding.hashstr(try rawBytes(files, "decision_b64"))
+        let outputs = Encoding.hashstr(try Emit.subset(.object(["action": action, "subject": subject])))
+        body["profile"] = .string(profile)
+        let statement = JValue.object(["body": .object(body), "expires": .string(Forms.time(epochSeconds: start + draft.expiresInS)),
+                                       "kid": .string(fixed.kid)])
+        return envelope(extKey: PersonStatement.extKey, object: statement, method: PersonStatement.method, inputs: inputs,
+                        outputs: outputs, parent: nil, fixed: fixed)
+    }
+
+    /// The seconds of `fixed.ts` when the four values the signer fills are of their forms (ACT-07), else `schema_refused`.
+    private static func startSeconds(of fixed: Fixed) throws -> Int {
+        guard Forms.isB64u32(fixed.kid), Forms.isHashstr(fixed.nonce), Forms.isMemberId(fixed.performer),
+              let start = Forms.epochSeconds(fixed.ts) else { throw refused() }
+        return start
+    }
+
+    /// The envelope of ACT-01, written once: the constants, the two hashes, the parents, the signer's values and the one
+    /// `ext` key of the scope. An act and a person statement differ in what `object` and `extKey` are and in nothing else.
+    static func envelope(extKey: String, object: JValue, method: String, inputs: String, outputs: String, parent: DraftParent?,
+                         fixed: Fixed) -> JValue {
+        .object([
             "action_ref": .null, "binding": .string("local"),
             "cost": .object(["rail_ref": .null, "tokens": .string("0"), "usd_micros": .string("0"), "wall_ms": .string("0")]),
-            "ext": .object(["dev.handsal/act": .object(act)]),
-            "inputs_hash": .string(inputs), "log_policy": .string("best_effort"), "method": .string(draft.method),
+            "ext": .object([extKey: object]),
+            "inputs_hash": .string(inputs), "log_policy": .string("best_effort"), "method": .string(method),
             "nonce": .string(fixed.nonce), "outputs_hash": .string(outputs),
-            "parent_performer_id": draft.parent?.performer.map { .string($0) } ?? .null,
-            "parent_receipt_hash": draft.parent.map { .string($0.id) } ?? .null,
+            "parent_performer_id": parent?.performer.map { .string($0) } ?? .null,
+            "parent_receipt_hash": parent.map { .string($0.id) } ?? .null,
             "performer_id": .string(fixed.performer), "reason": .null, "requester_id": .null,
             "status": .string("OK"), "ts": .string(fixed.ts), "v": .string("vitni/0.2"),
         ])
@@ -212,17 +289,27 @@ public enum SignerCommands {
     private static let hex = Array("0123456789abcdef".utf8)
 
     /// `emit` (SG-01): `{attachments, draft, fixed}` in, `{payload_hex}` out. It never signs, so the
-    /// caller may choose `fixed = {kid, nonce, performer, ts}` here and nowhere else.
+    /// caller may choose `fixed = {kid, nonce, performer, ts}` here and nowhere else. A person draft takes a fifth member,
+    /// the `profile` the statement names: `sign` fills it from the current edition, and `emit` keeps the vector's own (SG-04).
     public static func emit(_ input: JValue) throws -> JValue {
+        let person = Drafted.isPerson(input["draft"] ?? .null)
+        let members: Set = person ? ["kid", "nonce", "performer", "profile", "ts"] : ["kid", "nonce", "performer", "ts"]
         guard case .object(let top) = input, Set(top.keys) == ["attachments", "draft", "fixed"],
               let attachments = top["attachments"], let draftValue = top["draft"],
-              case .object(let f)? = top["fixed"], Set(f.keys) == ["kid", "nonce", "performer", "ts"],
+              case .object(let f)? = top["fixed"], Set(f.keys) == members, f.values.allSatisfy({ $0.str != nil }),
               case .string(let kid)? = f["kid"], case .string(let nonce)? = f["nonce"],
               case .string(let performer)? = f["performer"], case .string(let ts)? = f["ts"] else {
             throw Refusal("schema_refused")
         }
-        let payload = try PayloadBuilder.build(draft: Draft.read(draftValue), attachments: attachments,
-                                               fixed: Fixed(kid: kid, nonce: nonce, performer: performer, ts: ts))
+        let fixed = Fixed(kid: kid, nonce: nonce, performer: performer, ts: ts)
+        let payload: JValue
+        switch try Drafted.read(draftValue) {
+        case .act(let draft):
+            payload = try PayloadBuilder.build(draft: draft, attachments: attachments, fixed: fixed)
+        case .person(let draft):
+            guard case .string(let profile)? = f["profile"] else { throw Refusal("schema_refused") }
+            payload = try PayloadBuilder.buildPerson(draft: draft, attachments: attachments, fixed: fixed, profile: profile)
+        }
         var digits: [UInt8] = []
         for byte in try Emit.subset(payload) { digits.append(hex[Int(byte >> 4)]); digits.append(hex[Int(byte & 15)]) }
         return .object(["payload_hex": .string(String(decoding: digits, as: UTF8.self))])

@@ -27,11 +27,15 @@ extension Binding {
 
     /// The one rule. Pure and total.
     ///
-    ///     binding \ scope | entry, name tmp-     | entry, other name   | act
-    ///     unbound         | bind(org)            | refuse              | refuse
-    ///     bound(o)        | allow if org == o    | allow if org == o   | allow if org == o
+    ///     binding \ scope | entry, name tmp-     | entry, other name   | act                 | person statement
+    ///     unbound         | bind(org)            | refuse              | refuse              | refuse
+    ///     bound(o)        | allow if org == o    | allow if org == o   | allow if org == o   | refuse
+    ///
+    /// A person statement belongs to no org, so a key that signs only for one org (or for none yet) has no org to sign it for.
     static func decide(_ binding: Binding, _ scope: ActScope) -> Decision {
         switch (binding, scope) {
+        case (_, .person):
+            return .refuse
         case (.unbound, .entry(let org, let name)):
             return name.hasPrefix(throwawayPrefix) ? .bind(org) : .refuse
         case (.unbound, .act):

@@ -5,6 +5,8 @@ public enum ActScope: Equatable, Sendable {
     case entry(org: String, name: String)
     /// Every other act: its method and the org the payload commits to.
     case act(method: String, org: String)
+    /// A person statement (ACT-15): it belongs to no org, so no org rule can be about it.
+    case person(method: String)
 
     /// Step 4a input, called after the render accepted everything. The org is the one the payload commits to.
     ///
@@ -19,13 +21,15 @@ public enum ActScope: Equatable, Sendable {
     /// way it must be valid alone and hash to the org. The name is always the original's, never a later document's
     /// (a change can rename the org, the original cannot).
     ///
-    /// Total: whatever is missing or malformed, the result is `.act`. `original` is read only here and only to compute
+    /// Total: whatever is missing or malformed, the result is `.act` (and a person statement is `.person`). `original` is read only here and only to compute
     /// a scope, so nothing about it can make the signer refuse or change what it shows or signs
     /// (`spec/profile-display.md:101,115,117`, `RenderAttach.swift:20-21,86-87`). The one throw is a payload without its org, which the
     /// build always writes.
     static func derive(method: String, payload: JValue, attachments: JValue, key: KeyMaterial,
                        registry: Registry, context: GenesisContext) throws -> ActScope {
-        guard let org = payload["ext"]?["dev.handsal/act"]?["org"]?.str else { throw Refusal("internal") }
+        // the scope is read from the ext key first: a person payload has no org and must never reach the guard below
+        if PersonStatement.names(payload) { return .person(method: method) }
+        guard let org = payload["ext"]?[Envelope.extKey]?["org"]?.str else { throw Refusal("internal") }
         let document = attachments["document"]
         let candidate = method == Methods.genesisSign && document?["prev"] == .null ? document : attachments["original"]
         guard introduces(method: method, attachments: attachments, org: org, key: key, registry: registry),

@@ -60,6 +60,27 @@ struct ActScopeTests {
 
     private func isAnAct(_ scope: ActScope, org: String) -> Bool { scope == .act(method: Methods.endorse, org: org) }
 
+    // MARK: a person statement
+
+    /// A person payload has no org, so `derive` reads the ext key first and never reaches the org guard.
+    @Test func aPersonStatementHasThePersonScopeAndNeverTheOrgInternalError() throws {
+        let key = try #require(Rig().material)
+        let registry = context.profiles.current.registry
+        guard case .person(let draft) = try Drafted.read(personDraft(), registry: registry) else { Issue.record("not a person draft"); return }
+        let attachments = JValue.object(["decision_b64": jstr(decisionB64)])
+        let payload = try PayloadBuilder.buildPerson(draft: draft, attachments: attachments,
+                                                     fixed: Fixed(kid: key.kid, nonce: Rig.nonce, performer: key.person, ts: Rig.ts),
+                                                     profile: context.profiles.production)
+        let result = try ActScope.derive(method: PersonStatement.method, payload: payload, attachments: attachments, key: key,
+                                         registry: registry, context: context)
+        #expect(result == .person(method: PersonStatement.method))
+        // the org guard is still the guard of an act: a payload with neither ext key is a bug of the builder
+        #expect(throws: Refusal("internal")) {
+            _ = try ActScope.derive(method: Methods.approve, payload: .object(["ext": .object([:])]), attachments: attachments, key: key,
+                                    registry: registry, context: context)
+        }
+    }
+
     // MARK: a genesis the key is listed in
 
     @Test func aGenesisListingTheKeyIsAnEntry() throws {

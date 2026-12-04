@@ -104,16 +104,35 @@ extension Render {
         guard let act = payload["ext"]?[Envelope.extKey]?.dict, let method = payload["method"]?.str,
               let org = act["org"]?.str, let performer = payload["performer_id"]?.str, let kid = act["kid"]?.str,
               let ts = payload["ts"]?.str else { throw Refusal("schema") }
-        return try frame(first: first, method: method, org: org, performer: performer, kid: kid, body: body, ts: ts,
+        return try frame(first: first, method: method, scopeLine: "Org: " + hash12(org), performer: performer, kid: kid, body: body, ts: ts,
                          expires: act["expires"]?.str, parent: payload["parent_receipt_hash"]?.str,
                          head: act["head"]?["id"]?.str, sender: Methods.verdicts.contains(method))
+    }
+
+    /// A person statement (RN-13): the render takes this path when the `ext` of the payload is exactly the person key, and
+    /// every other payload takes the path of an act. Order of checks: the envelope with the person key and the method asked
+    /// for (`schema`), the method itself (`method_unknown`), the statement object and its body (`schema`, `body_schema`),
+    /// then the decided bytes (`attachment_missing`, `attachment_mismatch`), then the size of the block (`render_refused`).
+    private static func renderPerson(_ input: RenderInput) throws -> Rendered {
+        try Envelope.checkEnvelope(input.payload, extKey: PersonStatement.extKey)
+        guard let payload = input.payload.dict, payload["method"]?.str == input.method else { throw Refusal("schema") }
+        let statement = try PersonStatement.read(payload, headerKid: input.kid)
+        guard let attachments = input.attachments.dict, let inputs = payload["inputs_hash"]?.str,
+              let performer = payload["performer_id"]?.str, let ts = payload["ts"]?.str,
+              let expires = statement["expires"]?.str else { throw Refusal("schema") }
+        let raw = try bytes(attachments, "decision_b64", bound: inputs)
+        return try frame(first: try RenderLines.personFirstLine(statement, inputs: inputs, raw: raw), method: input.method,
+                         scopeLine: PersonStatement.scopeLine, performer: performer, kid: input.kid,
+                         body: try RenderLines.personMethodLines(statement, inputs: inputs, raw: raw), ts: ts, expires: expires,
+                         parent: nil, head: nil, sender: false)
     }
 
     /// The `Rendered` of an input (RN-01), or a `Refusal` with the code of section 11.
     public static func render(_ input: RenderInput, registry: Registry = .standard,
                               genesis ctx: GenesisContext = GenesisContext()) throws -> Rendered {
+        if PersonStatement.names(input.payload) { return try renderPerson(input) }
         let method = input.method
-        try Envelope.checkEnvelope(input.payload)
+        try Envelope.checkEnvelope(input.payload, extKey: Envelope.extKey)
         guard let payload = input.payload.dict, payload["method"]?.str == method else { throw Refusal("schema") }
         guard registry.methods[method] != nil else { throw Refusal("method_unknown") }
         guard let attachments = input.attachments.dict, let inputs = payload["inputs_hash"]?.str else { throw Refusal("schema") }

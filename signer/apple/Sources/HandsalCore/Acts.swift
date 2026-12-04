@@ -17,8 +17,9 @@ public enum Envelope {
 
     private static func refuse() -> Refusal { Refusal("schema") }
 
-    /// Step 3: ACT-01 constants and key set, ACT-07 forms of envelope fields, shape of `ext`.
-    public static func checkEnvelope(_ value: JValue) throws {
+    /// Step 3: ACT-01 constants and key set, ACT-07 forms of envelope fields, shape of `ext`. `extKey` is the one key `ext`
+    /// holds: the scope the caller checks for, `Envelope.extKey` for an act, `PersonStatement.extKey` for a person statement.
+    public static func checkEnvelope(_ value: JValue, extKey: String) throws {
         guard case .object(let p) = value, Set(p.keys) == keys else { throw refuse() }
         for (key, want) in constants where p[key] != .string(want) { throw refuse() }
         for key in ["reason", "action_ref", "requester_id"] where p[key] != .null { throw refuse() }
@@ -117,8 +118,27 @@ public enum Acts {
         return (kid, decoded[1], decoded[2])
     }
 
-    /// The `ParsedAct` of `text`, whose method must be in `wanted`, else a `Refusal`.
-    public static func parse(_ text: String, registry: Registry, wanted: Set<String>, headPresent: Bool? = nil) throws -> ParsedAct {
+    /// The JWS opened: its header kid, its signature, its canonical payload and the receipt id (ACT-02, ACT-03, ACT-12).
+    /// Both readers of a signed statement, the act's and the person's, start here.
+    struct Opened {
+        let jws: String
+        let kid: String
+        let signature: [UInt8]
+        let value: JValue
+        let payload: [String: JValue]
+        let id: String
+
+        /// The `ParsedAct` of this payload around the act object (or person object) `act` already read from it.
+        func parsed(act: [String: JValue]) throws -> ParsedAct {
+            guard case .string(let method)? = payload["method"], case .string(let performer)? = payload["performer_id"] else { throw Refusal("schema") }
+            func field(_ key: String) -> String? { if case .string(let s)? = payload[key] { return s } else { return nil } }
+            return ParsedAct(jws: jws, kid: kid, signature: signature, payload: payload, method: method, id: id, performer: performer,
+                             parent: field("parent_receipt_hash"), parentPerformer: field("parent_performer_id"), act: act,
+                             body: act["body"] ?? .null, head: act["head"])
+        }
+    }
+
+    static func open(_ text: String) throws -> Opened {
         let parts = try jwsParts(text)
         let value: JValue
         switch Subset.parse(parts.payload, maxSize: Limits.maxPayload) {
@@ -127,18 +147,20 @@ public enum Acts {
         case .failure(.notCanonical): throw Refusal("payload_not_canonical_subset")
         }
         guard case .object(let payload) = value else { throw Refusal("payload_not_canonical_subset") }
-        try Envelope.checkEnvelope(value)
-        guard case .string(let method)? = payload["method"], let spec = registry.methods[method], wanted.contains(method) else {
+        return Opened(jws: text, kid: parts.kid, signature: parts.signature, value: value, payload: payload, id: Encoding.hashstr(parts.payload))
+    }
+
+    /// The `ParsedAct` of `text`, whose method must be in `wanted`, else a `Refusal`.
+    public static func parse(_ text: String, registry: Registry, wanted: Set<String>, headPresent: Bool? = nil) throws -> ParsedAct {
+        let opened = try open(text)
+        try Envelope.checkEnvelope(opened.value, extKey: Envelope.extKey)
+        guard case .string(let method)? = opened.payload["method"], let spec = registry.methods[method], wanted.contains(method) else {
             throw Refusal("method_unknown")
         }
-        try Envelope.checkActObject(payload, headerKid: parts.kid, registry: registry, headPresent: headPresent)
-        if spec.inputsHash == "empty", payload["inputs_hash"] != .string(Encoding.emptyHash) { throw Refusal("schema") }
-        if spec.outputsHash == "empty", payload["outputs_hash"] != .string(Encoding.emptyHash) { throw Refusal("schema") }
-        guard case .object(let ext)? = payload["ext"], case .object(let act)? = ext[Envelope.extKey],
-              case .string(let performer)? = payload["performer_id"] else { throw Refusal("schema") }
-        func field(_ key: String) -> String? { if case .string(let s)? = payload[key] { return s } else { return nil } }
-        return ParsedAct(jws: text, kid: parts.kid, signature: parts.signature, payload: payload, method: method,
-                         id: Encoding.hashstr(parts.payload), performer: performer, parent: field("parent_receipt_hash"),
-                         parentPerformer: field("parent_performer_id"), act: act, body: act["body"] ?? .null, head: act["head"])
+        try Envelope.checkActObject(opened.payload, headerKid: opened.kid, registry: registry, headPresent: headPresent)
+        if spec.inputsHash == "empty", opened.payload["inputs_hash"] != .string(Encoding.emptyHash) { throw Refusal("schema") }
+        if spec.outputsHash == "empty", opened.payload["outputs_hash"] != .string(Encoding.emptyHash) { throw Refusal("schema") }
+        guard case .object(let ext)? = opened.payload["ext"], case .object(let act)? = ext[Envelope.extKey] else { throw Refusal("schema") }
+        return try opened.parsed(act: act)
     }
 }
