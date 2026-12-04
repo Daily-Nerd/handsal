@@ -15,8 +15,10 @@ import CryptoKit
 ///      (SG-17). `render` and `emit` sign nothing and never apply it, and a change is never refused for its
 ///      edition here: I4 is the fold's, and the signer keeps no second copy of it
 ///   4. render it (`render_refused`)
-///   4a. ask the backend whether this key may sign this act (`authorize`); only `sign` asks, and the shipped
-///      hardware backend has no rule. Every refusal is an SG-08 code, before the display is opened
+///   4a. ask the backend whether this key may sign this act (`authorize`) about the scope `ActScope.derive` gives:
+///      an entry of the org (this act introduces this key and its original is attached) or any other act. Only
+///      `sign` asks, and the shipped hardware backend has no rule. Every refusal is an SG-08 code, before the
+///      display is opened
 ///   5. open the display channel (`no_display`), then ask the backend whether the person can be
 ///      asked now (`biometric_unavailable`)
 ///   6. take the prompt guard (`prompt_refused`, SG-10); only then write the render and
@@ -30,7 +32,7 @@ extension SignerCommands {
         let payload: [UInt8]
         let rendered: Rendered
         /// What the backend's own rule is asked about (step 4a), derived from the payload the key signs and the
-        /// document the render has validated, never from anything the caller supplied on its own.
+        /// attachments the render has validated, never from anything the caller supplied on its own.
         let scope: ActScope
     }
 
@@ -56,17 +58,8 @@ extension SignerCommands {
         let rendered = try Render.render(RenderInput(attachments: attachments, kid: key.kid, method: draft.method, payload: payload),
                                          registry: registry, genesis: context)
         return Prepared(draft: draft, key: key, payload: try Emit.subset(payload), rendered: rendered,
-                        scope: try scope(of: draft, payload: payload, attachments: attachments))
-    }
-
-    /// Step 4a input. The org is the one the payload commits to: for a `genesis.sign` original the build already
-    /// proved it equals the hash of the attached document (SG-13), for a change the document's own `org`. The
-    /// document name is read only for a `genesis.sign`, after the render has accepted the document.
-    private static func scope(of draft: Draft, payload: JValue, attachments: JValue) throws -> ActScope {
-        guard let org = payload["ext"]?["dev.handsal/act"]?["org"]?.str else { throw Refusal("internal") }
-        guard draft.method == Methods.genesisSign else { return .act(method: draft.method, org: org) }
-        guard let name = attachments["document"]?["name"]?.str else { throw Refusal("internal") }
-        return .genesis(org: org, name: name)
+                        scope: try ActScope.derive(method: draft.method, payload: payload, attachments: attachments,
+                                                   key: key, registry: registry, context: context))
     }
 
     /// Step 3a (SG-08, SG-17): the attached document of a `genesis.sign` is an original that names the current

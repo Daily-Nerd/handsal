@@ -16,7 +16,7 @@ struct KeyScanTests {
         func keep(_ out: Outcome) { outputs.append(out.line) }
         let made = rig.keygen()
         keep(made)
-        let document = try GenesisDocs.original(named: "tmp-acme")
+        let document = try rig.original(named: "tmp-acme")
         let genesis = rig.run(["sign"], try GenesisDocs.input(document), context: context)
         #expect(genesis.exit == 0, "\(lineText(genesis))")
         keep(genesis)

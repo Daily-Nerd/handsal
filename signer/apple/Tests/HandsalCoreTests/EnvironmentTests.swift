@@ -10,7 +10,7 @@ struct EnvironmentTests {
         let directory = NSTemporaryDirectory() + "handsal-test-\(UUID().uuidString)"
         let shipped = SecureEnclaveBackend(directory: directory)
         try shipped.authorize(.act(method: Methods.approve, org: hsh("org")))
-        try shipped.authorize(.genesis(org: hsh("org"), name: "acme"))
+        try shipped.authorize(.entry(org: hsh("org"), name: "acme"))
         let rig = Rig()
         let out = rig.run(["sign"], signInput(verdictDraft(), .object(["request_b64": jstr(requestB64)])))
         #expect(out.exit == 0 && rig.backend.authorizations.count == 1)

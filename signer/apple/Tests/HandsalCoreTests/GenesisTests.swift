@@ -294,3 +294,27 @@ struct GenesisTextTests {
         #expect(throws: Refusal("genesis_schema")) { try Render.genesisText(document: .null, previous: nil) }
     }
 }
+
+@Suite("an original that lists a key")
+struct ListingOriginalTests {
+    @Test func theKeyReplacesTheFirstDeviceOfItsPersonAndTheDocumentStaysValidAlone() throws {
+        let rig = Rig(person: "bob")
+        let key = try #require(rig.material)
+        let doc = try GenesisDocs.original(named: "tmp-acme", listing: key)
+        try Genesis.checkAlone(doc, Editions.context())
+        #expect(doc["name"]?.str == "tmp-acme")
+        let devices = try #require(doc["devices"]?.list)
+        #expect(devices.count == 3)
+        let mine = try #require(devices.first { $0["kid"]?.str == key.kid })
+        #expect(devices.filter { $0["kid"]?.str == key.kid }.count == 1)
+        #expect(mine["person"]?.str == "bob")
+        let sign: JValue? = mine["sign"], agree: JValue? = mine["agree"]
+        #expect(sign == key.sign.value)
+        #expect(agree == key.agree.value)
+        let kids = devices.compactMap { $0["kid"]?.str }
+        #expect(kids == kids.sorted())
+        // the other people keep their own devices
+        let people = Set(devices.compactMap { $0["person"]?.str })
+        #expect(people == ["alice", "bob", "carol"])
+    }
+}

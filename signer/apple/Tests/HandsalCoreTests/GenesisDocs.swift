@@ -36,6 +36,27 @@ enum GenesisDocs {
         return .object(doc)
     }
 
+    /// An original named `name` that lists `key` as a device of its person: `sign`, `agree` and `kid` of the first
+    /// device of `key.person` are the key's, and `devices` stays sorted by kid (GP-01), so the document is still valid
+    /// alone. Signing it is a genesis the key enters.
+    static func original(named name: String, listing key: KeyMaterial) throws -> JValue {
+        try listing(key, in: try original(named: name))
+    }
+
+    /// `document` with `key` in the place of the first device of `key.person`.
+    static func listing(_ key: KeyMaterial, in document: JValue) throws -> JValue {
+        guard case .object(var doc) = document, case .array(var devices)? = doc["devices"],
+              let index = devices.firstIndex(where: { $0["person"]?.str == key.person }),
+              case .object(var device) = devices[index] else { throw Refusal("vector missing") }
+        device["sign"] = key.sign.value
+        device["agree"] = key.agree.value
+        device["kid"] = .string(key.kid)
+        devices[index] = .object(device)
+        devices.sort { ($0["kid"]?.str ?? "") < ($1["kid"]?.str ?? "") }
+        doc["devices"] = .array(devices)
+        return .object(doc)
+    }
+
     /// A change of `previous` (an original) that names `profile`: `prev`, `org` and `head` are what GP-15 gives a change.
     static func change(of previous: JValue, profile: String) throws -> JValue {
         guard case .object(var doc) = try original(profile: profile) else { throw Refusal("vector missing") }
