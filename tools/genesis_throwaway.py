@@ -1,6 +1,7 @@
 """Make a throwaway genesis org for tests: software keys, a draft, and the receipts that sign it.
 
 Usage: genesis_throwaway.py mint --signer PATH --keys KEYS DIR          (input JSON on stdin)
+       genesis_throwaway.py add-device --signer PATH --link PATH --key HOME (input JSON on stdin)
 
 PATH is the absolute path of the handsal-sign-software binary (swift build, signer/apple). KEYS and DIR must not
 exist: KEYS gets one directory per software device (the signer's key directories), DIR gets the draft and the
@@ -22,7 +23,28 @@ What this is, in plain words:
 
   Such an org must never be pinned on a real machine, because a pin is permanent.
 
-The input is the input of genesis_build.py with two changes. The name must start with tmp-. A device without a
+add-device gives a throwaway org one more software key, through the org's own device.add:
+
+  python -I tools/genesis_throwaway.py add-device --signer /abs/handsal-sign-software --link /abs/handsal-link \\
+      --key /abs/new-home < add.json
+
+HOME (--key) must not exist: the signer makes the new key in it. The input is one closed object,
+{"original": the org's original genesis document, "parent": {"id", "performer"} of the act the new one follows
+(performer null when that is the org's genesis), "person", "label" (starting with "throwaway software key"),
+"signers": [absolute key directories]}. The first signer's key signs the device.add that names the new key; each
+other signer's key signs one counted endorsement of it; the new key signs the last endorsement, the one that proves
+it holds its key, and that is the act that binds the key to this org and to no other. The tool prints one line,
+{"admit": {"act", "sigs"}, "kid", "link_code_hash"}: the act item that the checker's admit takes. It never decides
+whether enough people agreed: admit does.
+
+The link code is made and shown by handsal-link, never by this tool: the person sees the code on the terminal this
+tool runs in, so run it from a terminal. Without one, handsal-link refuses and nothing is made.
+
+The signer reads the attached device.add without any key, so it cannot tell who signed it. A caller that invents a
+device.add naming a new key can bind that key to any tmp- org. The key then signs only for that throwaway org, where
+its acts count for nothing. The binding guards against mistakes, not against someone who controls the caller.
+
+The input of mint is the input of genesis_build.py with two changes. The name must start with tmp-. A device without a
 pubkey is a software device: its label must start with "throwaway software key" and a key is made for it.
 The tool refuses any signer that does not call itself handsal-sign-software, so it never drives the Touch ID one.
 """
@@ -38,11 +60,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import genesis_build  # noqa: E402,F401
 
-from handsal_check import emit, genesis, genesis_sigs, ijson, profiles  # noqa: E402
+from handsal_check import chain, emit, encoding, errors, genesis, genesis_sigs, ijson, profiles  # noqa: E402
 
 SOFTWARE_LABEL = "throwaway software key"
 SIGNER_IMPL = "handsal-sign-software"
 HOME_VARIABLE = "HANDSAL_SIGN_SOFTWARE_HOME"
+DEVICE_ADD = "local:handsal.device.add"
+ENDORSE = "local:handsal.act.endorse"
 
 
 class Signer:
@@ -89,6 +113,40 @@ class Signer:
     def sign(self, home, sign_in):
         """The receipt {jws, receipt_id} of the key in `home` over `sign_in` ({attachments, draft})."""
         return self._call("sign", home, sign_in)
+
+    def pubkey(self, home):
+        """The public key {agree, class, kid, sign} of the key kept in the directory `home`."""
+        return self._call("pubkey", home, None)
+
+
+class Link:
+    """The link tool at `path` (handsal-link): the one owner of the link code and of how it is shown. It is run
+    with no argument, no stdin and an empty environment; its stderr and its controlling terminal are ours, which
+    is where it draws the code. Its stdout is one JCS line, and the code itself never reaches it."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def code(self):
+        """The hash of a fresh link code, as the tool prints it. A tool that cannot run is `link_unavailable`, one
+        that refuses (no display, say) is `link_refused` with its word; any other answer is a bug, not a refusal."""
+        if not os.path.isabs(self.path):
+            raise genesis_build.Refusal("link_unavailable")
+        try:
+            done = subprocess.run([self.path], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env={}, check=False)
+        except OSError:
+            raise genesis_build.Refusal("link_unavailable") from None
+        try:
+            answer = ijson.loads(done.stdout)
+        except ijson.Unparseable:
+            answer = None
+        if done.returncode == 0 and type(answer) is dict and set(answer) == {"link_code_hash"}:
+            code = answer["link_code_hash"]
+            if type(code) is str and encoding.is_hashstr(code):
+                return code
+        if done.returncode != 0 and type(answer) is dict and set(answer) == {"error"} and type(answer["error"]) is str:
+            raise genesis_build.Refusal("link_refused", link=answer["error"])
+        raise RuntimeError("the link tool answered with status %d and no link code hash" % done.returncode)
 
 
 def read_input(value, signer_class):
@@ -153,6 +211,101 @@ def mint(value, profile_set, signer, keys, directory):
     return {"document": doc, "draft_bytes": composed["draft_bytes"], "receipts": receipts, "result": result}
 
 
+ADD_KEYS = {"label", "original", "parent", "person", "signers"}
+
+
+def read_add_input(value):
+    """The input of `add_device`: a closed object, types only. Every `signers` entry must be an absolute path."""
+    malformed = genesis_build.Refusal("malformed_input")
+    if type(value) is not dict or set(value) != ADD_KEYS:
+        raise malformed
+    parent, signers = value["parent"], value["signers"]
+    if (type(value["original"]) is not dict or type(parent) is not dict or set(parent) != {"id", "performer"}
+            or type(parent["id"]) is not str or type(parent["performer"]) not in (str, type(None))
+            or type(value["person"]) is not str or type(value["label"]) is not str
+            or type(signers) is not list or not signers or not all(type(path) is str for path in signers)):
+        raise malformed
+    for index, path in enumerate(signers):
+        if not os.path.isabs(path):
+            raise genesis_build.Refusal("key_not_absolute", signer=index)
+    return value
+
+
+def check_original(original, profile_set):
+    """The refusal of an `original` that is not the original of a throwaway org: a document with a `prev`, one the
+    checker refuses on its own (the rule the signer applies to an attached document), or one whose name is not
+    tmp-."""
+    if original.get("prev") is not None:
+        raise genesis_build.Refusal("not_original")
+    try:
+        genesis.check_alone(original, genesis.Context(profile_set, True))
+    except errors.Refused as refused:
+        raise genesis_build.Refusal(refused.code) from None
+    if not original["name"].startswith(genesis_build.THROWAWAY_PREFIX):
+        raise genesis_build.Refusal("name_not_throwaway")
+
+
+def _receipt(signer, home, draft, attachments, org, wire, kid, method):
+    """The receipt of the key in `home` over `draft`, and the checker's reading of it. Only a receipt the checker
+    reads as a chain act of this org, of this method, by this key, is returned."""
+    signed = signer.sign(home, {"attachments": attachments, "draft": draft})
+    act = chain.read(signed["jws"], wire, org)
+    if (act is None or act.kid != kid or act.method != method or act.id != signed["receipt_id"]
+            or set(signed) != {"jws", "receipt_id"}):
+        raise RuntimeError("the checker does not read this receipt as the %s of this key" % method)
+    return signed, act
+
+
+def add_device(value, profile_set, signer, link, key):
+    """`{admit, kid, link_code_hash}`: a new software key made in the new directory `key`, and the act group that
+    adds it to the throwaway org of `value["original"]`. `admit` is the checker's act item `{act, sigs}`: the
+    primary device.add by `signers[0]`, then one counted endorsement by each of `signers[1:]`, then the new key's
+    own endorsement of the primary (its proof of possession), which carries the original. The builder computes no
+    quorum: the checker's `admit` decides. Everything that can be refused is refused before the key exists. A
+    failure after that removes `key`, the one directory this run made, and is raised again."""
+    spec = read_add_input(value)
+    info = signer.version()
+    if info.get("impl") != SIGNER_IMPL or type(info.get("class")) is not str:
+        raise genesis_build.Refusal("signer_unavailable")
+    original = spec["original"]
+    check_original(original, profile_set)
+    if not spec["label"].startswith(SOFTWARE_LABEL):
+        raise genesis_build.Refusal("label_not_throwaway")
+    code = link.code()
+    org, wire, parent = genesis.doc_hash(original), profile_set.wire, spec["parent"]
+    homes = spec["signers"]
+    try:
+        pub = signer.keygen(key, spec["label"], spec["person"])
+        body = {**pub, "label": spec["label"], "link_code_hash": code, "person": spec["person"]}
+        primary_draft = {"body": body, "method": DEVICE_ADD, "org": org, "parent": parent}
+        primary, act = _receipt(signer, homes[0], primary_draft, {}, org, wire, signer.pubkey(homes[0])["kid"], DEVICE_ADD)
+        endorse = {"body": {"act": act.id}, "head": {"id": parent["id"], "kind": "chain"}, "method": ENDORSE, "org": org,
+                   "parent": {"id": act.id, "performer": act.performer}}
+        sigs = []
+        for home in homes[1:]:
+            signed, _ = _receipt(signer, home, endorse, {"act": primary["jws"]}, org, wire, signer.pubkey(home)["kid"], ENDORSE)
+            sigs.append(signed["jws"])
+        proof, _ = _receipt(signer, key, endorse, {"act": primary["jws"], "original": original}, org, wire, pub["kid"], ENDORSE)
+        sigs.append(proof["jws"])
+    except BaseException:
+        if os.path.lexists(key):
+            shutil.rmtree(key)
+        raise
+    return {"admit": {"act": primary["jws"], "sigs": sigs}, "kid": pub["kid"], "link_code_hash": code}
+
+
+def _add_device(args, stdin, stdout):
+    if not os.path.isabs(args.key):
+        raise genesis_build.Refusal("key_not_absolute")
+    if os.path.lexists(args.key):
+        raise genesis_build.Refusal("key_exists")
+    if not os.path.isabs(args.link):
+        raise genesis_build.Refusal("link_unavailable")
+    value = genesis_build.read_text(stdin.read())
+    out = add_device(value, profiles.load(), Signer(args.signer), Link(args.link), args.key)
+    stdout.write(emit.emit_result(out) + b"\n")
+
+
 def _mint(args, stdin, stdout):
     if not os.path.isabs(args.keys):
         raise genesis_build.Refusal("keys_not_absolute")
@@ -172,6 +325,14 @@ def _parser():
                         help="absolute path of a new directory: the signer keeps one key directory per software device in it")
     minted.add_argument("dir", metavar="DIR")
     minted.set_defaults(run=_mint)
+    added = commands.add_parser("add-device", help="add a new software key to a throwaway org through its own device.add")
+    added.add_argument("--signer", required=True, metavar="PATH",
+                       help="absolute path of the handsal-sign-software binary; any other signer is refused")
+    added.add_argument("--link", required=True, metavar="PATH",
+                       help="absolute path of the handsal-link binary, which shows the link code on the terminal")
+    added.add_argument("--key", required=True, metavar="HOME",
+                       help="absolute path of a new directory: the signer keeps the new key in it")
+    added.set_defaults(run=_add_device)
     return parser
 
 
