@@ -109,6 +109,13 @@ class LinuxServerWorkflow(unittest.TestCase):
     def test_it_runs_the_tests_of_the_vitni_command(self):
         self.assertIn("sh tools/release/test-build-vitni.sh", self.text)
 
+    def test_it_runs_the_tests_of_the_prodk_scripts_by_the_command_of_the_final_proof(self):
+        """Only the key ceremony ran them, so a change to final-proof.sh broke them unseen. They run on stand-ins,
+        so this job has all they need. The command is read from final-proof.sh, so the two cannot drift."""
+        command = proof_command("prodk-script-tests")
+        self.assertEqual(command, "sh tools/release/test-prodk.sh")
+        self.assertIn("run: " + command, self.text)
+
     def test_it_builds_the_server_zipapp_twice_and_compares(self):
         self.assertIn("build_zipapp.py", self.text)
         self.assertIn("--entry handsal_check.server:main", self.text)
