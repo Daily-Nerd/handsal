@@ -10,6 +10,8 @@ import io
 import json
 import os
 import re
+import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -330,17 +332,26 @@ class SoftwareSigner(Minted):
         self.assertEqual(leaks(scalars, self.minted.stdout, self.minted.stderr, out, err, keygen[1], keygen[2], *files), [])
 
 
-def with_terminal(argv, stdin):
+TERMINAL_TIMEOUT = 120   # seconds a run may take, and again for the terminal to be let go: a hang fails, it never waits
+
+
+def with_terminal(argv, stdin, timeout=TERMINAL_TIMEOUT):
     """`(CompletedProcess, terminal bytes)` of `argv` run with a controlling terminal of its own, which is where
     handsal-link draws its code. The builder has no terminal logic: the harness gives the whole process tree one.
-    `os.openpty` and a new session whose preexec step takes the slave as controlling terminal (TIOCSCTTY); stdout
-    stays a separate pipe, so the result line is never mixed with the drawing (`pty.fork` would put it on the
-    terminal). A thread drains the master until EIO: the terminal buffer is small and the drawing would block."""
+    `os.openpty` and a new session whose preexec step takes the slave as controlling terminal (TIOCSCTTY; the step
+    runs in the child before its descriptors are closed, so the slave needs no `pass_fds`); stdout stays a separate
+    pipe, so the result line is never mixed with the drawing (`pty.fork` would put it on the terminal). The thread
+    that drains the master starts after the child exists, so the child's setup never runs beside it: the terminal
+    buffer is small and the drawing would block. Nothing waits without a bound: a program that does not exit within
+    `timeout` seconds, or a process that still holds the terminal that long after it exits, is a failure that
+    names it, and the whole process group is killed."""
     master, slave = os.openpty()
-    seen = []
+    seen, stop, reader, proc = [], threading.Event(), None, None
 
     def drain():
-        while True:
+        while not stop.is_set():
+            if not select.select([master], [], [], 0.1)[0]:
+                continue
             try:
                 data = os.read(master, 65536)
             except OSError:   # EIO: the last process holding the slave is gone
@@ -349,16 +360,64 @@ def with_terminal(argv, stdin):
                 return
             seen.append(data)
 
-    reader = threading.Thread(target=drain)
-    reader.start()
+    def kill():
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)   # the child leads its own session, so its pid is the group
+        except ProcessLookupError:
+            pass
+
     try:
-        done = subprocess.run(argv, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
-                              preexec_fn=lambda: fcntl.ioctl(slave, termios.TIOCSCTTY, 0), pass_fds=(slave,), check=False)
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True, preexec_fn=lambda: fcntl.ioctl(slave, termios.TIOCSCTTY, 0))
+        reader = threading.Thread(target=drain)
+        reader.start()
+        try:
+            out, err = proc.communicate(stdin, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill()
+            proc.communicate()
+            raise AssertionError("%s did not exit within %s seconds: its process group was killed" % (argv[0], timeout)) from None
+        os.close(slave)   # the parent's copy, so the last holder going away ends the drain
+        slave = None
+        reader.join(timeout)
+        held = reader.is_alive()
+        if held:
+            kill()
     finally:
-        os.close(slave)
-        reader.join()
+        if slave is not None:
+            os.close(slave)
+        stop.set()
+        if reader is not None:
+            reader.join()
         os.close(master)
-    return done, b"".join(seen)
+        if proc is not None and proc.poll() is None:
+            kill()
+            proc.wait()
+    if held:
+        raise AssertionError("a process still holds the terminal of %s %s seconds after it exited: its group was killed" % (argv[0], timeout))
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err), b"".join(seen)
+
+
+class Terminal(unittest.TestCase):
+    """The harness itself: a hang is a loud failure that names what hung, and nothing is left running."""
+
+    def test_a_program_that_never_exits_fails_loudly_and_is_killed(self):
+        began = time.monotonic()
+        with self.assertRaises(AssertionError) as caught:
+            with_terminal(["sleep", "30"], b"", timeout=1)
+        self.assertIn("sleep", str(caught.exception))
+        self.assertLess(time.monotonic() - began, 15)
+
+    def test_an_orphan_that_keeps_the_output_open_fails_loudly_and_is_killed(self):
+        began = time.monotonic()
+        with self.assertRaises(AssertionError) as caught:
+            with_terminal(["sh", "-c", "trap '' HUP; sleep 30 &"], b"", timeout=1)   # sh exits, its child ignores the hangup and holds stdout
+        self.assertIn("sh", str(caught.exception))
+        self.assertLess(time.monotonic() - began, 15)
+
+    def test_a_program_that_ends_returns_its_output_and_the_terminal_bytes(self):
+        done, terminal = with_terminal(["sh", "-c", "printf out; printf err >&2; printf tty > /dev/tty"], b"")
+        self.assertEqual((done.returncode, done.stdout, done.stderr, terminal), (0, b"out", b"err", b"tty"))
 
 
 def add_device(org, home, signers, label="throwaway software key new", person="alice", parent=None):
