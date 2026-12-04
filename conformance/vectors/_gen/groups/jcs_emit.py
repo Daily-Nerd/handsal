@@ -70,3 +70,7 @@ def generate(ctx):
             ("jcs/emit-genesis-sign-change", lambda: emitrows.genesis_change_input(fx))):
         inp, jws = build()
         emitrows.ok(ctx, name, inp, jws)
+
+    # the draft of a person statement (SG-04): its `fixed` has five members, the profile among them
+    inp, jws = emitrows.person_input(fx)
+    emitrows.ok(ctx, "jcs/emit-person", inp, jws)

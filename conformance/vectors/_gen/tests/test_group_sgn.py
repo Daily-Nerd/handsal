@@ -40,10 +40,10 @@ REFUSED = {
     "sgn/verdict-draft-missing-relay-refused": "schema_refused",
     "sgn/verdict-recipient-not-performer-refused": "identity_mismatch",
 }
-WRITTEN = OK | set(REFUSED)
-# the refusals of the person draft (SG-04) are written by the `psn` group with the rest of the person statement
-# (`test_group_psn.py`), and read there against the model of the person draft
+# the refusals of the person draft (SG-04): its `fixed` has a fifth member, the profile
 PERSON_ROWS = {"sgn/person-draft-org-refused", "sgn/person-draft-profile-refused", "sgn/person-expires-over-max-refused"}
+REFUSED.update({name: "schema_refused" for name in PERSON_ROWS})
+WRITTEN = OK | set(REFUSED)
 # the signer, ceremony and installer ids (CF-07): no vector
 RETIRED_PREFIXES = ("sgn/pin-helper", "sgn/ceremony", "sgn/windows")
 
@@ -62,7 +62,7 @@ class Sgn(unittest.TestCase):
 
     def test_written_ids_are_the_active_sgn_ids(self):
         # CF-04: the active `sgn` ids are exactly the `emit` vectors
-        active = {i for i in generate.shipping_ids() if i.startswith("sgn/")} - PERSON_ROWS
+        active = {i for i in generate.shipping_ids() if i.startswith("sgn/")}
         self.assertEqual(WRITTEN, active)
         for name in WRITTEN:
             self.assertIn("`emit`", catalog.ROWS[name]["input"], name)
@@ -71,7 +71,8 @@ class Sgn(unittest.TestCase):
         for name, v in self.v.items():
             self.assertEqual(v["command"], "emit", name)
             self.assertEqual(sorted(v["input"]), ["attachments", "draft", "fixed"], name)
-            self.assertEqual(sorted(v["input"]["fixed"]), ["kid", "nonce", "performer", "ts"], name)
+            fixed = ["kid", "nonce", "performer", "profile", "ts"] if name in PERSON_ROWS else ["kid", "nonce", "performer", "ts"]
+            self.assertEqual(sorted(v["input"]["fixed"]), fixed, name)
 
     def test_a_refusal_exits_2_with_the_catalog_code(self):
         for name, code in REFUSED.items():

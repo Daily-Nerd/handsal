@@ -7,7 +7,7 @@ are implementation tests (CF-07) and are not vectors. Every row here is an `emit
 good except for the one thing the id names. Each outcome is stated here and the signer model
 (`lib/signer_emit.py`) must agree before the row is written.
 """
-from lib import base, emitrows, retired
+from lib import base, emitrows, person as pm, retired
 from lib.emitrows import device_add_input, device_remove_input, genesis_input, verdict_input
 
 
@@ -108,3 +108,14 @@ def generate(ctx):
     # SG-01: the stdin bound is MAX_INPUT, and the harness pads inside one string to exceed it
     inp, _jws = verdict_input(fx)
     refuse("sgn/signer-stdin-over-max-input-refused", inp, pad=["attachments", "request_b64"])
+
+    # the person draft is closed and bounded (SG-04): no org, no `profile` in its body, `expires_in_s` stops at the edition's bound
+    inp, _jws = emitrows.person_input(fx)
+    inp["draft"]["org"] = fx.org_id
+    refuse("sgn/person-draft-org-refused", inp)
+    inp, _jws = emitrows.person_input(fx)
+    inp["draft"]["body"]["profile"] = fx.profile
+    refuse("sgn/person-draft-profile-refused", inp)
+    inp, _jws = emitrows.person_input(fx)
+    inp["draft"]["expires_in_s"] = str(pm.MAX_VALIDITY_S + 1)
+    refuse("sgn/person-expires-over-max-refused", inp)

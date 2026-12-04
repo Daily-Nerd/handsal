@@ -23,7 +23,7 @@ METHOD_ROWS = {  # ACT-05 S1: one signer `emit` row per method that has no other
     "jcs/emit-device-remove": "device.remove", "jcs/emit-member-add": "member.add",
     "jcs/emit-chain-resolve": "chain.resolve", "jcs/emit-endorse": "act.endorse",
     "jcs/emit-reject": "request.reject", "jcs/emit-needs-info": "request.needs-info",
-    "jcs/emit-decision": "decision",
+    "jcs/emit-decision": "decision", "jcs/emit-person": "person.decision",
     "jcs/emit-genesis-sign-original": "genesis.sign",
     "jcs/emit-genesis-sign-change": "genesis.sign"}
 EMIT = {"jcs/emit-sorted", "jcs/emit-slash-raw", "jcs/emit-value-with-number-refused"} | set(METHOD_ROWS)
@@ -95,6 +95,7 @@ class Emit(unittest.TestCase):
                  "jcs/emit-reject": emitrows.verdict_input(fx, "reject"),
                  "jcs/emit-needs-info": emitrows.verdict_input(fx, "needs-info"),
                  "jcs/emit-decision": emitrows.decision_input(fx),
+                 "jcs/emit-person": emitrows.person_input(fx),
                  "jcs/emit-genesis-sign-original": emitrows.genesis_original_input(fx),
                  "jcs/emit-genesis-sign-change": emitrows.genesis_change_input(fx)}
         for name, method in METHOD_ROWS.items():

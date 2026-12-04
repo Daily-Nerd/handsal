@@ -1,5 +1,6 @@
-"""Vectors psn/*, and the person rows of rnd, jcs and sgn (ACT-15, VR-20, RN-13, SG-04): the rows are the ones the spec names,
-each anchor is authored by the generator's model and pinned here against literals, and the model is independent of the checker.
+"""Vectors psn/* (ACT-15, VR-20): the rows are the ones the spec names, each anchor is authored by the generator's model and pinned
+here against literals, and the model is independent of the checker. The person rows of rnd, jcs and sgn are read in the tests of
+those groups.
 """
 import json
 import re
@@ -7,7 +8,7 @@ import unittest
 from pathlib import Path
 
 import generate
-from lib import base, person as pm, render as render_model
+from lib import base, person as pm
 from tests import catalog
 
 GEN = Path(generate.HERE)
@@ -46,21 +47,16 @@ CHECK_PERSON = {
     "validity_too_long": ("psn/validity-max-plus-1",),
     "expired": ("psn/expired-at-now",),
 }
-RENDER = {"rnd/person": None, "rnd/person-empty": None, "rnd/prompt-line-max-person": None,
-          "rnd/person-has-org-refused": "schema", "rnd/person-other-method-unknown": "method_unknown",
-          "rnd/person-decision-attachment-mismatch": "attachment_mismatch"}
-EMIT = {"jcs/emit-person": None, "sgn/person-draft-org-refused": "schema_refused",
-        "sgn/person-draft-profile-refused": "schema_refused", "sgn/person-expires-over-max-refused": "schema_refused"}
 OTHER_COMMANDS = {"psn/check-act-refuses-person-schema": "check-act", "psn/recheck-act-refuses-person-schema": "recheck-act"}
 
 
 class PersonGroup(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.vectors = catalog.generate_group("psn", ["psn", "rnd", "jcs", "sgn"])
+        cls.vectors = catalog.generate_group("psn", ["psn"])
 
     def test_the_group_writes_exactly_the_rows_the_spec_names(self):
-        named = {n for names in CHECK_PERSON.values() for n in names} | set(RENDER) | set(EMIT) | set(OTHER_COMMANDS)
+        named = {n for names in CHECK_PERSON.values() for n in names} | set(OTHER_COMMANDS)
         self.assertEqual(set(self.vectors), named)
 
     def test_every_check_person_row_states_the_reason_of_its_table_row(self):
@@ -145,47 +141,10 @@ class PersonGroup(unittest.TestCase):
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"handsal_check|checker/python")
 
 
-class PersonRender(unittest.TestCase):
-    """The `rnd` rows against literal text, so the render model is pinned and not only self-consistent (RN-13)."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.vectors = catalog.generate_group("psn", ["rnd"])
-
-    def test_the_rows_state_their_answers(self):
-        for name, error in RENDER.items():
-            with self.subTest(name):
-                anchor = json.loads(self.vectors[name]["anchor"])
-                self.assertEqual(anchor, {"error": error}) if error else self.assertEqual(sorted(anchor), ["first_line", "text"])
-
-    def test_the_person_render_is_the_text_of_the_spec(self):
-        vector = self.vectors["rnd/person"]
-        anchor = json.loads(vector["anchor"])
-        kid = vector["input"]["kid"]
-        lines = anchor["text"].split("\n")
-        digest = render_model.hash12(base.hashstr(base.DECISION_BODY))
-        self.assertEqual(lines[0], "SOLO notes: ratify ruling ruling-0001 (%s, 44B)" % digest)
-        self.assertEqual(anchor["first_line"], lines[0])
-        self.assertEqual(lines[1:4], ["Method: local:handsal.person.decision", "Scope: one person, no organization",
-                                      "Signer: alice key " + render_model.kid12(kid)])
-        self.assertEqual(lines[4:7], ["Consumer: notes", "Action: ratify ruling", "Subject: ruling-0001"])
-        self.assertEqual(lines[7], "Profile: " + base.fixture_profile())
-        self.assertEqual(lines[8], "Decision hash: " + digest)
-        self.assertEqual(lines[9], "----- decision (44 bytes, sha256 %s) -----" % digest)
-        self.assertEqual(lines[10:12], ["| Ruling 0001: keep the retry limit at three.", "----- end -----"])
-        self.assertEqual(lines[12:], ["Signed at: 2026-11-08T11:59:00Z", "Expires: 2026-11-08T12:59:00Z", ""])
-        self.assertFalse([line for line in lines if re.match(r"(Org|Parent|Head|Sender):", line)])
-
-    def test_line_one_is_exactly_eighty_bytes_at_the_maximum_lengths(self):
-        first = json.loads(self.vectors["rnd/prompt-line-max-person"]["anchor"])["first_line"]
-        self.assertEqual(len(first), 80)
-        self.assertRegex(first, r"^SOLO consumer-cc~: ratify ruling and record subject-000~ \(.{14}, 2048B\)$")
-
-
 class Stable(unittest.TestCase):
     def test_a_rerun_is_byte_identical(self):
-        one = catalog.generate_group("psn", ["psn", "rnd", "jcs", "sgn"])
-        two = catalog.generate_group("psn", ["psn", "rnd", "jcs", "sgn"])
+        one = catalog.generate_group("psn", ["psn"])
+        two = catalog.generate_group("psn", ["psn"])
         self.assertEqual(one, two)
 
 

@@ -1,16 +1,16 @@
 """Vectors psn/*: `check-person`, and the two other commands that refuse a person statement (ACT-15, VR-20).
 
 Every `psn` row is a `check-person` input over a statement of the generator's own builder (`lib/person.py`), good except for the
-one thing the id names. The group also writes the rows of the other components that read a person statement: the `render` rows
-of RN-13 (`rnd/person*`), the `emit` row of its draft (`jcs/emit-person`) and the refusals of that draft (`sgn/person-*`). The outcome of a row is stated here and the generator's model of VR-20 must agree before the row is written,
+one thing the id names. The rows of the other components that read a person statement belong to their own groups, which build
+them over the same model: the `render` rows of RN-13 (`rnd/person*`), the `emit` row of its draft (`jcs/emit-person`) and the
+refusals of that draft (`sgn/person-*`). The outcome of a row is stated here and the generator's model of VR-20 must agree before the row is written,
 as the render model does for `rnd/*`. Positive acts and every signature that is judged are also sent to both vitni binaries
 (CF-06). `psn/prodk-person-ok` is owner-signed (CF-08): the generator never writes it.
 
 Conformance build only: it accepts both profiles, so a statement under a production profile can be judged here; the refusal of
 a fixture profile by the production build (`fixture_profile`) is an implementation test (CF-07).
 """
-from lib import base, checkrows, emitrows, forge, inputs, person as pm, renderrows, result
-from groups.rnd import FULL_REQUEST, LONG_CONSUMER, LONG_SUBJECT
+from lib import base, checkrows, forge, inputs, person as pm, result
 
 UNKNOWN_PROFILE = base.hashstr(b"an edition no catalog entry lists")
 INPUT = "malformed_input"
@@ -160,45 +160,3 @@ def generate(ctx):
     # the other commands refuse a person statement at their envelope step (ACT-15)
     checkrows.row(ctx, "psn/check-act-refuses-person-schema", good, "schema", method=inputs.DECISION)
     checkrows.recheck_row(ctx, "psn/recheck-act-refuses-person-schema", good, "schema", method=inputs.DECISION)
-
-    generate_render(ctx)
-    generate_emit(ctx)
-
-
-def _render(ctx, name, *, content=base.DECISION_BODY, attached=None, error=None, **kwargs):
-    """A `render` row over a person statement (RN-13): the content is attached unless `attached` says other bytes, which
-    the statement does not bind."""
-    fx = ctx.fixtures
-    jws = pm.statement(fx, "alice", content=content, **kwargs)
-    renderrows.pos(ctx, jws)
-    attachments = {"decision_b64": fx.request_b64(content if attached is None else attached)}
-    return renderrows.add(ctx, name, renderrows.render_input(jws, attachments), error)
-
-
-def generate_render(ctx):
-    _render(ctx, "rnd/person")
-    _render(ctx, "rnd/person-empty", content=b"")
-    # RN-03: the longest consumer, action and subject and the largest block, line 1 is exactly 80 bytes
-    _render(ctx, "rnd/prompt-line-max-person", content=FULL_REQUEST, consumer=LONG_CONSUMER,
-            action=base.DECISION_ACTION_24, subject=LONG_SUBJECT)
-    _render(ctx, "rnd/person-has-org-refused", statement_edit=lambda s: s.__setitem__("org", ctx.fixtures.org_id),
-            error="schema")
-    _render(ctx, "rnd/person-other-method-unknown", method="local:handsal.decision", error="method_unknown")
-    _render(ctx, "rnd/person-decision-attachment-mismatch", attached=b"another content", error="attachment_mismatch")
-
-
-def generate_emit(ctx):
-    """`jcs/emit-person` and the three refusals of the person draft (SG-04): its `fixed` has five members, the profile among
-    them; the draft is closed, its body holds no `profile`, and `expires_in_s` stops at the bound of the edition."""
-    fx = ctx.fixtures
-    inp, jws = emitrows.person_input(fx)
-    emitrows.ok(ctx, "jcs/emit-person", inp, jws)
-    inp, _jws = emitrows.person_input(fx)
-    inp["draft"]["org"] = fx.org_id
-    emitrows.refused(ctx, "sgn/person-draft-org-refused", inp, "schema_refused")
-    inp, _jws = emitrows.person_input(fx)
-    inp["draft"]["body"]["profile"] = fx.profile
-    emitrows.refused(ctx, "sgn/person-draft-profile-refused", inp, "schema_refused")
-    inp, _jws = emitrows.person_input(fx)
-    inp["draft"]["expires_in_s"] = str(pm.MAX_VALIDITY_S + 1)
-    emitrows.refused(ctx, "sgn/person-expires-over-max-refused", inp, "schema_refused")
