@@ -1,4 +1,4 @@
-"""signer/apple/scripts/test.sh asks the active developer directory where the test frameworks live.
+"""signer/apple/scripts/test.sh asks the active developer directory where the test frameworks and the macro plugin live.
 
 The runner's active toolchain is full Xcode while a Command Line Tools install also sits on disk, so paths named after
 Command Line Tools say nothing about the toolchain that builds. A fake `swift` records the arguments the script passes.
@@ -53,23 +53,38 @@ class DeveloperDirectoryLayouts(unittest.TestCase):
             code, args, err = run(dev)
         self.assertEqual((code, err), (0, ""))
         self.assertNotIn("-rpath", args)
+        self.assertNotIn("-plugin-path", args)
 
     def test_command_line_tools_get_framework_and_library_flags_from_the_developer_dir(self):
         with tempfile.TemporaryDirectory() as dev:
             frameworks = make(dev, "Library", "Developer", "Frameworks")
             make(frameworks, "Testing.framework")
             libs = make(dev, "Library", "Developer", "usr", "lib")
+            plugins = make(dev, "usr", "lib", "swift", "host", "plugins", "testing")
             code, args, _ = run(dev)
         self.assertEqual(code, 0)
         self.assertEqual(args.count(str(frameworks)), 3)
         self.assertIn(str(libs), args)
+        # SwiftPM only sometimes hands the compiler the Swift Testing macro plugin on Command Line Tools.
+        self.assertEqual(args[args.index("-plugin-path") - 1], "-Xswiftc")
+        self.assertEqual(args[args.index("-plugin-path") + 1:][:2], ["-Xswiftc", str(plugins)])
         self.assertEqual(args[:3], ["test", "--package-path", PACKAGE])
 
     def test_command_line_tools_without_the_library_dir_fail_naming_it(self):
         with tempfile.TemporaryDirectory() as dev:
             make(dev, "Library", "Developer", "Frameworks", "Testing.framework")
+            make(dev, "usr", "lib", "swift", "host", "plugins", "testing")
             code, args, err = run(dev)
             expected = os.path.join(dev, "Library", "Developer", "usr", "lib")
+        self.assertEqual((code, args), (1, []))
+        self.assertIn(expected + " is missing", err)
+
+    def test_command_line_tools_without_the_macro_plugin_dir_fail_naming_it(self):
+        with tempfile.TemporaryDirectory() as dev:
+            make(dev, "Library", "Developer", "Frameworks", "Testing.framework")
+            make(dev, "Library", "Developer", "usr", "lib")
+            code, args, err = run(dev)
+            expected = os.path.join(dev, "usr", "lib", "swift", "host", "plugins", "testing")
         self.assertEqual((code, args), (1, []))
         self.assertIn(expected + " is missing", err)
 
