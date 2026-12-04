@@ -777,8 +777,12 @@ class AddDeviceRefusals(unittest.TestCase):
                          (2, {"error": "signer_unavailable"}, 0, False))
 
     def test_relative_link(self):
-        status, answer = self.cli(link="link")
-        self.assertEqual((status, answer, self.signer.calls, self.link.calls), (2, {"error": "link_unavailable"}, [], 0))
+        stdout = io.BytesIO()
+        with mock.patch.object(genesis_throwaway, "Signer", lambda path: self.signer):   # the real Link judges its own path
+            status = genesis_throwaway.main(["add-device", "--signer", "/abs/signer", "--link", "link", "--key", self.key],
+                                            io.BytesIO(json.dumps(self.value()).encode()), stdout)
+        self.assertEqual((status, ijson.loads(stdout.getvalue()), self.signer.keygens(), Path(self.key).exists()),
+                         (2, {"error": "link_unavailable"}, [], False))
 
     def test_existing_home(self):
         Path(self.key).mkdir()
@@ -813,6 +817,24 @@ class AddDeviceRefusals(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, done.stdout)
         self.assertIn("add-device", genesis_throwaway.__doc__)
+
+    def test_a_home_made_by_someone_else_in_the_meantime_is_never_removed(self):
+        class Racing(fixture_receipts.FakeLink):
+            """Another process makes the key directory while the person reads the link code, after the early check."""
+
+            def code(link):
+                Path(self.key).mkdir()
+                (Path(self.key) / "keep.txt").write_text("keep")
+                return super().code()
+
+        try:
+            self.add(link=Racing())
+        except genesis_build.Refusal as refusal:
+            code = refusal.code
+        except Exception as crash:   # whatever it is, the directory is judged first
+            code = type(crash).__name__
+        self.assertEqual([p.name for p in Path(self.key).iterdir()] if Path(self.key).is_dir() else None, ["keep.txt"])
+        self.assertEqual((code, self.signer.keygens()), ("key_exists", []))
 
     def test_failing_pop_removes_home(self):
         class Failing(fixture_receipts.FakeSigner):

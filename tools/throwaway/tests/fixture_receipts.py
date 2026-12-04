@@ -156,7 +156,7 @@ class FakeSigner:
 
     def keygen(self, home, label, person):
         self.calls.append(("keygen", home))
-        os.mkdir(home, 0o700)   # the signer creates the key directory, like the real one
+        os.makedirs(home, mode=0o700, exist_ok=True)   # like the real one: it makes the directory if absent, and uses one that exists
         key = SoftwareKey.generate()
         self._keys[home] = (key, person)
         self.made.append(key.pubkey())

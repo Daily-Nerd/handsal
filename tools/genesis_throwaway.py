@@ -261,8 +261,10 @@ def add_device(value, profile_set, signer, link, key):
     adds it to the throwaway org of `value["original"]`. `admit` is the checker's act item `{act, sigs}`: the
     primary device.add by `signers[0]`, then one counted endorsement by each of `signers[1:]`, then the new key's
     own endorsement of the primary (its proof of possession), which carries the original. The builder computes no
-    quorum: the checker's `admit` decides. Everything that can be refused is refused before the key exists. A
-    failure after that removes `key`, the one directory this run made, and is raised again."""
+    quorum: the checker's `admit` decides. Everything that can be refused is refused before the key exists. This
+    run makes `key` itself, exclusively, before the signer is asked for a key (the signer uses a directory that
+    exists), so a directory that is there already, whoever made it and whenever, is `key_exists` and is never
+    touched. A failure after that removes `key`, the one directory this run made, and is raised again."""
     spec = read_add_input(value)
     info = signer.version()
     if info.get("impl") != SIGNER_IMPL or type(info.get("class")) is not str:
@@ -274,6 +276,10 @@ def add_device(value, profile_set, signer, link, key):
     code = link.code()
     org, wire, parent = genesis.doc_hash(original), profile_set.wire, spec["parent"]
     homes = spec["signers"]
+    try:
+        os.makedirs(key, mode=0o700)
+    except FileExistsError:
+        raise genesis_build.Refusal("key_exists") from None
     try:
         pub = signer.keygen(key, spec["label"], spec["person"])
         body = {**pub, "label": spec["label"], "link_code_hash": code, "person": spec["person"]}
@@ -288,8 +294,7 @@ def add_device(value, profile_set, signer, link, key):
         proof, _ = _receipt(signer, key, endorse, {"act": primary["jws"], "original": original}, org, wire, pub["kid"], ENDORSE)
         sigs.append(proof["jws"])
     except BaseException:
-        if os.path.lexists(key):
-            shutil.rmtree(key)
+        shutil.rmtree(key)
         raise
     return {"admit": {"act": primary["jws"], "sigs": sigs}, "kid": pub["kid"], "link_code_hash": code}
 
@@ -299,8 +304,6 @@ def _add_device(args, stdin, stdout):
         raise genesis_build.Refusal("key_not_absolute")
     if os.path.lexists(args.key):
         raise genesis_build.Refusal("key_exists")
-    if not os.path.isabs(args.link):
-        raise genesis_build.Refusal("link_unavailable")
     value = genesis_build.read_text(stdin.read())
     out = add_device(value, profiles.load(), Signer(args.signer), Link(args.link), args.key)
     stdout.write(emit.emit_result(out) + b"\n")
