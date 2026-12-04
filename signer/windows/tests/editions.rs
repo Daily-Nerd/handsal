@@ -178,3 +178,21 @@ fn the_table_has_one_row_per_catalog_entry() {
     }
     assert_eq!(Profiles::standard().production_hashes(), want);
 }
+
+/// The person statement bounds are rules of an edition (GP-22): the live registry defines them, the
+/// first edition does not, and asking for a constant a registry lacks still stops the process.
+#[test]
+fn the_person_statement_bounds_belong_to_the_edition_that_defines_them() {
+    use handsal_core::registry::Registry;
+    assert_eq!(Registry::standard().person_statement(), Some((300, 2_592_000)));
+    let first = Registry::from_bytes(profiles::VERSIONS[0].registry).unwrap();
+    assert_eq!(first.person_statement(), None);
+}
+
+#[test]
+#[should_panic(expected = "registry has no constant person_statement.max_validity_s")]
+fn a_registry_without_the_person_bounds_still_panics_on_the_name() {
+    use handsal_core::registry::Registry;
+    let first = Registry::from_bytes(profiles::VERSIONS[0].registry).unwrap();
+    first.number("person_statement.max_validity_s");
+}
