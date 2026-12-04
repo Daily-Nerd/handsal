@@ -39,13 +39,7 @@ NEW_FILES = {}
 # `test_fold_differential` (the answers of the package equal the answers of the release over generated stores) and
 # the conformance logs of the checker role, byte-identical before and after the change. It is None when no edition
 # is waiting for its tag, and at the tag of `edition` it must be emptied and `TAG` moved (`test_the_evaluation_change`).
-EVALUATION_CHANGE = {
-    "edition": "edition-4",
-    "files": ("acts", "checkact", "envelope", "pipeline", "render", "render_genesis", "rules", "rules_hash",
-              "rules_time", "witness_stmt"),
-    "new_files": ("expected",),
-    "authority": "test_fold_differential and byte-identical conformance logs (checker role, with and without --tags)",
-}
+EVALUATION_CHANGE = None
 
 
 def read_sources(directory):
@@ -266,10 +260,11 @@ class Identity(unittest.TestCase):
         self.assertEqual(evaluation_change_problems(EVALUATION_CHANGE, catalog, TAG), [])
 
     def test_every_name_of_the_evaluation_change_is_a_real_file_or_a_real_new_one(self):
-        for name in EVALUATION_CHANGE["files"]:
+        change = EVALUATION_CHANGE or {"files": (), "new_files": ()}
+        for name in change["files"]:
             self.assertIn(name, self.old, name)
             self.assertTrue((PACKAGE / (name + ".py")).is_file(), name)
-        for name in EVALUATION_CHANGE["new_files"]:
+        for name in change["new_files"]:
             self.assertNotIn(name, self.old, name)
             self.assertTrue((PACKAGE / (name + ".py")).is_file(), name)
 
