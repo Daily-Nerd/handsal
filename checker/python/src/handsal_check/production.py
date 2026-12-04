@@ -24,15 +24,15 @@ from . import commands, core, host, profiles, render_genesis, store, sync, verif
 BUILD = commands.Build(conformance=False, allow_fixture=False)
 
 
-def build_commands(vitni, probe, clock, store_port, render_size=render_genesis.render_size,
-                   load_profiles=profiles.load):
-    """The command table of the production build over the verifier `vitni`, the pin `probe`, the `clock` and the
-    `store_port`."""
+def fill_input(probe, clock, store_port):
+    """The `fill` of a call: it reads what the input declares, one read of each, after parsing. The pin only for
+    an input with a `pin` field (the probe's answer for its `org`), the time now where it has `now`, and the
+    store's view where it has `store_reason`, and `synced_at` for a chain with a view."""
 
     def fill(inp):
-        """The parsed input with the probe's answer for its `org`, the time now where it takes one, and the
-        store's view where it takes a chain (one read of each, after parsing)."""
-        found = {"pin": probe.read(inp.org)}
+        found = {}
+        if "pin" in inp._fields:
+            found["pin"] = probe.read(inp.org)
         if "now" in inp._fields:
             found["now"] = clock()
         if "store_reason" in inp._fields:
@@ -41,6 +41,16 @@ def build_commands(vitni, probe, clock, store_port, render_size=render_genesis.r
             if "synced_at" in inp._fields:
                 found.update(next=held.next, synced_at=held.synced_at, tip_statement=held.witness)
         return inp._replace(**found)
+
+    return fill
+
+
+def build_commands(vitni, probe, clock, store_port, render_size=render_genesis.render_size,
+                   load_profiles=profiles.load):
+    """The command table of the production build over the verifier `vitni`, the pin `probe`, the `clock` and the
+    `store_port`."""
+
+    fill = fill_input(probe, clock, store_port)
 
     def sync_command(value):
         return sync.run(sync.parse_input(value), load_profiles(), vitni, render_size, probe, store_port, clock,

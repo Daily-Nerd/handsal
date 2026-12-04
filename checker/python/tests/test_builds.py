@@ -877,5 +877,36 @@ class OneMemoPerCall(unittest.TestCase):
         self.assertIsNot(table_made[0], table_made[1])
 
 
+class FieldKeyedFill(unittest.TestCase):
+    """What the production `fill` reads follows the fields the input declares, one read of each (CF-08)."""
+
+    def fill(self, fields, **values):
+        from collections import namedtuple
+        probe, clock, port = Probe({}), Clock(), Store()
+        inp = namedtuple("Input", fields)(**values)
+        got = production.fill_input(probe, clock, port)(inp)
+        return got, probe, clock, port
+
+    def test_an_input_without_a_pin_never_calls_the_probe(self):
+        got, probe, clock, port = self.fill("now", now=None)
+        self.assertEqual((probe.asked, clock.calls, port.asked), ([], 1, []))
+        self.assertEqual(got.now, NOW)
+
+    def test_an_input_that_needs_nothing_reads_nothing(self):
+        got, probe, clock, port = self.fill("jws", jws="x")
+        self.assertEqual((probe.asked, clock.calls, port.asked), ([], 0, []))
+        self.assertEqual(got.jws, "x")
+
+    def test_an_input_with_a_pin_asks_the_probe_once_for_its_org(self):
+        world = Scenario().w
+        wire = probe_for(world.doc, world.id)
+        probe, clock, port = Probe(wire), Clock(), Store()
+        from collections import namedtuple
+        inp = namedtuple("Input", "org pin now")(org=world.id, pin=None, now=None)
+        got = production.fill_input(probe, clock, port)(inp)
+        self.assertEqual((probe.asked, clock.calls, port.asked), ([world.id], 1, []))
+        self.assertEqual(got.pin, pinfile.Probe.from_json(wire))
+
+
 if __name__ == "__main__":
     unittest.main()
