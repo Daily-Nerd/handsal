@@ -16,7 +16,7 @@ now inside the tag was removed with the move to it: a guard for a change the tag
 """
 import ast
 
-TAG = "v0.5.0"
+TAG = "v0.6.0"
 
 
 def check_exception(maskers, old, new):

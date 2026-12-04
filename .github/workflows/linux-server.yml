@@ -63,6 +63,12 @@ jobs:
       - name: The release vulnerability gate
         run: sh tools/release/test-vuln-gate.sh
 
+      # The tests of the PRODK scripts run against stand-ins for uv, go, node, npm, cargo and git, so they need
+      # nothing from the network. Only the ceremony ran them before, so a change to final-proof.sh could break
+      # them unseen until the keys were in hand.
+      - name: The PRODK script tests
+        run: sh tools/release/test-prodk.sh
+
       # The genesis tool suite calls checker internals. No other step runs it, so a checker change could break it
       # unseen. Without an installed vitni its real-vitni test asserts verifier_unavailable; nothing is skipped.
       - name: Throwaway suite

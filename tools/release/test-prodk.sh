@@ -32,6 +32,16 @@ same_text() { [ "$1" = "$2" ]; }
 is_status() { [ "$status" = "$1" ]; }
 absent() { [ ! -e "$1" ]; }
 line_of() { grep -n -m1 -F -- "$1" "$2" | cut -d: -f1; } # first line number of a fixed string in a log
+step_log() { # PROOFDIR NAME: the log of a final-proof.sh step, found by its name. The position number is not part of
+    # the name: moving a step renumbers the ones after it, so a test that spells the number breaks with no real fault.
+    n=0
+    for f in "$1"/[0-9][0-9]-"$2".log; do [ -e "$f" ] && n=$((n + 1)); done
+    [ "$n" -eq 1 ] # exactly one log per step name
+}
+nonempty_step_log() { # PROOFDIR NAME: the one log of that step exists and has output
+    step_log "$1" "$2" || return 1
+    for f in "$1"/[0-9][0-9]-"$2".log; do [ -s "$f" ]; done
+}
 before() { # A B LOG: the first A is logged before the first B, and both are there
     a=$(line_of "$1" "$3")
     b=$(line_of "$2" "$3")
@@ -427,10 +437,11 @@ for step in tools-tests throwaway-tests checker-tests conformance-tests gen-test
     release-macos-tests release-linux-tests release-vitni-tests release-gate-tests prodk-script-tests release-hashes-twice; do
     check "the final proof runs $step" has "^$step " "$tmp/out"
 done
-check "each step has its own log" test -s "$tmp/fp1/proof/01-tools-tests.log"
-check "the throwaway suite runs in its own project, after the tools suite" same_text \
-    "$(has_fixed 'uv run --project tools/throwaway python -I -m unittest discover -s tools/throwaway/tests -t tools/throwaway' "$log" && before 'unittest discover -s tools/tests' 'unittest discover -s tools/throwaway/tests' "$log" && echo yes)" yes
-check "the throwaway suite has its own log" test -s "$tmp/fp1/proof/02-throwaway-tests.log"
+check "each step has its own log" nonempty_step_log "$tmp/fp1/proof" tools-tests
+check "the throwaway suite runs in its own project" has_fixed 'uv run --project tools/throwaway python -I -m unittest discover -s tools/throwaway/tests -t tools/throwaway' "$log"
+check "the throwaway suite runs after the tools suite" before 'unittest discover -s tools/tests' 'unittest discover -s tools/throwaway/tests' "$log"
+check "the throwaway suite runs after the Swift build that leaves its software signer" before 'swift-tests ' 'throwaway-tests ' "$tmp/fp1/proof/summary.txt"
+check "the throwaway suite has its own log" nonempty_step_log "$tmp/fp1/proof" throwaway-tests
 check "the harness runs with both verifiers" has_fixed "--vitni $tmp/fp1/vitni/vitni-verify-go" "$log"
 check "the tag run of the checker harness reads the tags of the catalog" has "run.py --role checker --tags --impl" "$log"
 check "the tag run of the Swift signer reads the tags of the catalog" has "run.py --role signer --tags --impl .*apple/.build/debug/handsal-sign-conformance" "$log"
