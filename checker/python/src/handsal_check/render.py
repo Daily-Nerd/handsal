@@ -84,12 +84,17 @@ def wrap(line):
     return out
 
 
-def frame(*, first, method, org, performer, kid, body, ts, expires, parent, head, sender):
-    """The `Rendered` of RN-02: line 1, `Method`, `Org`, `Signer`, the method lines `body`, `Signed at`,
+def org_line(org):
+    """The scope line of an act: `Org: <hash12(org)>` (RN-02)."""
+    return "Org: " + hash12(org)
+
+
+def frame(*, first, method, scope_line, performer, kid, body, ts, expires, parent, head, sender):
+    """The `Rendered` of RN-02: line 1, `Method`, the scope line, `Signer`, the method lines `body`, `Signed at`,
     `Expires`, `Parent`, `Head`, and `Sender: not proven` for verdicts. A render over 72 lines is
-    `render_refused`. `org`, `parent` and `head` are hashstrs shown as `hash12`; `expires`, `parent` and
-    `head` are None where the act has none."""
-    lines = [first, "Method: " + method, "Org: " + hash12(org), "Signer: %s key %s" % (performer, kid12(kid))]
+    `render_refused`. `scope_line` is line 3 as it is shown (`org_line` for an act); `parent` and `head` are
+    hashstrs shown as `hash12`; `expires`, `parent` and `head` are None where the act has none."""
+    lines = [first, "Method: " + method, scope_line, "Signer: %s key %s" % (performer, kid12(kid))]
     lines.extend(body)
     lines.append("Signed at: " + ts)
     if expires is not None:
@@ -125,7 +130,7 @@ def act_object(payload):
 def check_envelope(payload, method, wire):
     """The payload's envelope (`schema`), that it is the method asked for (`schema`), and that the
     registry knows it (`method_unknown`): the order of `check-act` steps 3 and 4 (VR-02)."""
-    envelope.check_envelope(payload)
+    envelope.check_envelope(payload, envelope.EXT_KEY)
     if payload["method"] != method:
         raise refuse("schema")
     if wire.method(method) is None:

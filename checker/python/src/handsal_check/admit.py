@@ -43,7 +43,7 @@ Document group, in order: `already_stored`, `lineage_broken` (an original that i
 org), `parent_unknown` (`prev` not stored), `kid_repeated`, the GP-15 code of the path ending at the document,
 `store_full`, `ok`.
 
-The kept texts are exactly the ones the fold counts, and `retain` owns them (SD13): `retain.kept_act` (the copy of an
+The kept texts are exactly the ones the fold counts, and `retain` owns them: `retain.kept_act` (the copy of an
 act and its endorsements), `retain.kept_endorsements` and `retain.kept_receipts` keep what `quorum.introduced` and
 `epoch.authority_person`, the fold's own public functions, say counts, for this module, for `compact` and for
 `sync`. What stays here is what only admission has: the order of the answers, `kid_repeated` (one text per unit, before
@@ -97,7 +97,7 @@ def _parse_act(text, wire):
     is not a chain primary or `chain.resolve` is `not_chain_act`, then the closed schemas."""
     parsed = jws.parse(text)
     payload = envelope.parse_payload(parsed.payload)
-    envelope.check_envelope(payload)
+    envelope.check_envelope(payload, envelope.EXT_KEY)
     method = wire.method(payload["method"])
     if method is None:
         raise errors.Refused("method_unknown")

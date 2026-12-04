@@ -15,7 +15,8 @@ LONG = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 
 def frame(**over):
-    args = dict(first="line one", method="local:handsal.request.approve", org=te.ORG, performer="alice",
+    args = dict(first="line one", method="local:handsal.request.approve", scope_line="Org: " + render.hash12(te.ORG),
+                performer="alice",
                 kid=te.KID, body=["Request: req-00000001"], ts="2026-11-08T11:59:00Z", expires=None,
                 parent=None, head=None, sender=False)
     args.update(over)
@@ -81,6 +82,17 @@ class Wrap(unittest.TestCase):
 
 
 class Frame(unittest.TestCase):
+    def test_the_scope_line_is_required_and_there_is_no_org_parameter(self):
+        args = dict(first="line one", method="m", performer="alice", kid=te.KID, body=[], ts="2026-11-08T11:59:00Z",
+                    expires=None, parent=None, head=None, sender=False)
+        with self.assertRaises(TypeError):
+            render.frame(**args)
+        with self.assertRaises(TypeError):
+            render.frame(scope_line="Org: x", org=te.ORG, **args)
+
+    def test_the_scope_line_is_the_third_line_as_given(self):
+        self.assertEqual(frame(scope_line="Scope: anything").text.split("\n")[2], "Scope: anything")
+
     def test_layout_order_for_a_verdict(self):
         got = frame(expires="2026-11-08T13:00:00Z", parent=H, head=H, sender=True)
         self.assertEqual(got.text.split("\n"), [

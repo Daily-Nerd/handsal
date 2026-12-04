@@ -29,7 +29,7 @@ def _shape(text):
         raise _malformed()
     parsed = jws.parse(text)
     payload = envelope.parse_payload(parsed.payload)
-    envelope.check_envelope(payload)
+    envelope.check_envelope(payload, envelope.EXT_KEY)
     if (payload["method"] != METHOD or payload["performer_id"] != PERFORMER
             or payload["parent_receipt_hash"] is not None or payload["parent_performer_id"] is not None
             or payload["inputs_hash"] != encoding.EMPTY_HASH or payload["outputs_hash"] != encoding.EMPTY_HASH):

@@ -100,7 +100,7 @@ ACT = ("ext", "dev.handsal/act")
 
 def step3(payload):
     try:
-        envelope.check_envelope(payload)
+        envelope.check_envelope(payload, envelope.EXT_KEY)
     except errors.Refused as err:
         return err.code
     return None
@@ -134,6 +134,16 @@ class Step2Payload(unittest.TestCase):
 
 
 class Step3Envelope(unittest.TestCase):
+    def test_the_ext_key_is_a_required_parameter(self):
+        with self.assertRaises(TypeError):
+            envelope.check_envelope(verdict())
+
+    def test_the_ext_key_given_is_the_one_ext_must_hold(self):
+        envelope.check_envelope(verdict(), envelope.EXT_KEY)
+        with self.assertRaises(errors.Refused) as caught:
+            envelope.check_envelope(verdict(), "dev.handsal/other")
+        self.assertEqual(caught.exception.code, "schema")
+
     def test_valid_envelopes(self):
         for payload in (verdict(), decision(), device_add(), genesis_sign(True), endorse()):
             self.assertIsNone(step3(payload))

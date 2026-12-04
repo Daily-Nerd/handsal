@@ -136,8 +136,8 @@ def _endorse_facts(payload, attachments, wire):
 def _frame(payload, first, body):
     act = act_object(payload)
     head = act.get("head")
-    return render.frame(first=first, method=payload["method"], org=act["org"], performer=payload["performer_id"],
-                        kid=act["kid"], body=body, ts=payload["ts"], expires=act.get("expires"),
+    return render.frame(first=first, method=payload["method"], scope_line=render.org_line(act["org"]),
+                        performer=payload["performer_id"], kid=act["kid"], body=body, ts=payload["ts"], expires=act.get("expires"),
                         parent=payload["parent_receipt_hash"], head=head["id"] if head else None,
                         sender=payload["method"] in VERDICTS)
 

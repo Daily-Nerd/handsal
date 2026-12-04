@@ -24,7 +24,7 @@ def parse_act(inp, wire):
         return Verdict(err.code, None, None)
     receipt = envelope.receipt_id(parsed.payload)
     try:
-        envelope.check_envelope(payload)
+        envelope.check_envelope(payload, envelope.EXT_KEY)
         if wire.method(payload["method"]) is None:
             raise errors.Refused("method_unknown")
         if payload["method"] not in HUMAN_METHODS:
