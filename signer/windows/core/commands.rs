@@ -3,8 +3,9 @@
 
 use crate::agree;
 use crate::cli::Environment;
-use crate::draft::{self, Draft, Fixed};
+use crate::draft::{self, Drafted, Fixed};
 use crate::forms;
+use crate::person;
 use crate::render::RenderInput;
 use crate::render_attach;
 use crate::value::{Checked, JValue, Refusal};
@@ -23,14 +24,28 @@ fn closed<'a>(input: &'a JValue, keys: &[&str]) -> Checked<&'a std::collections:
     Ok(top)
 }
 
+/// The members of `fixed` that `emit` takes from the caller: an act draft's four, and for a person draft
+/// the `profile` it names as well (the signer fills it itself everywhere but here).
+const FIXED_ACT: [&str; 4] = ["kid", "nonce", "performer", "ts"];
+const FIXED_PERSON: [&str; 5] = ["kid", "nonce", "performer", "profile", "ts"];
+
 /// `emit` (SG-01): `{attachments, draft, fixed}` in, `{payload_hex}` out. It never signs, so the
-/// caller may choose `fixed = {kid, nonce, performer, ts}` here and nowhere else.
+/// caller may choose `fixed` here and nowhere else: `{kid, nonce, performer, ts}` for an act draft,
+/// and also `profile` for a person draft (the hashstr form only; `emit` signs nothing).
 pub fn emit(input: &JValue) -> Checked<JValue> {
     let top = closed(input, &["attachments", "draft", "fixed"])?;
-    let f = closed(&top["fixed"], &["kid", "nonce", "performer", "ts"])?;
-    let text = |key: &str| f[key].str().map(str::to_string).ok_or_else(refused);
+    let given = top["fixed"].dict().ok_or_else(refused)?;
+    let members: BTreeSet<&str> = given.keys().map(String::as_str).collect();
+    if members != FIXED_ACT.into_iter().collect() && members != FIXED_PERSON.into_iter().collect() {
+        return Err(refused());
+    }
+    let text = |key: &str| given[key].str().map(str::to_string).ok_or_else(refused);
     let fixed = Fixed { kid: text("kid")?, nonce: text("nonce")?, performer: text("performer")?, ts: text("ts")? };
-    let payload = draft::build(&Draft::read(&top["draft"])?, &top["attachments"], &fixed)?;
+    let payload = match (Drafted::read(&top["draft"])?, given.contains_key("profile")) {
+        (Drafted::Act(draft), false) => draft::build(&draft, &top["attachments"], &fixed)?,
+        (Drafted::Person(draft), true) => draft::build_person(&draft, &top["attachments"], &fixed, &text("profile")?)?,
+        _ => return Err(refused()),
+    };
     let hex: String = crate::emit::subset(&payload)?.iter().map(|b| format!("{:02x}", b)).collect();
     Ok(JValue::Object([("payload_hex".to_string(), JValue::String(hex))].into()))
 }
@@ -40,7 +55,7 @@ pub fn emit(input: &JValue) -> Checked<JValue> {
 /// must be bound first.
 pub fn render(input: &JValue, environment: &Environment) -> Checked<JValue> {
     let top = closed(input, &["attachments", "draft"])?;
-    let draft = Draft::read(&top["draft"])?;
+    let draft = Drafted::read(&top["draft"])?;
     let identity = environment.identity.as_ref().ok_or(Refusal::new("key_unavailable"))?;
     let fixed = Fixed {
         kid: identity.kid.clone(),
@@ -48,11 +63,17 @@ pub fn render(input: &JValue, environment: &Environment) -> Checked<JValue> {
         performer: identity.performer.clone(),
         ts: forms::time(environment.now()),
     };
-    let payload = draft::build(&draft, &top["attachments"], &fixed)?;
+    // A person statement names the current production edition: the signer's own choice, never the caller's.
+    let (method, payload) = match &draft {
+        Drafted::Act(act) => (act.method.as_str(), draft::build(act, &top["attachments"], &fixed)?),
+        Drafted::Person(person_draft) => {
+            (person::METHOD, draft::build_person(person_draft, &top["attachments"], &fixed, environment.current_production())?)
+        }
+    };
     let rendered = render_attach::render(&RenderInput {
         attachments: top["attachments"].clone(),
         kid: identity.kid.clone(),
-        method: draft.method.clone(),
+        method: method.to_string(),
         payload,
     })?;
     Ok(JValue::Object(

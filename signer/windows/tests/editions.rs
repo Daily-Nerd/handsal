@@ -178,3 +178,43 @@ fn the_table_has_one_row_per_catalog_entry() {
     }
     assert_eq!(Profiles::standard().production_hashes(), want);
 }
+
+/// The person statement bounds are rules of an edition (GP-22): the live registry defines them, the
+/// first edition does not, and asking for a constant a registry lacks still stops the process.
+#[test]
+fn the_person_statement_bounds_belong_to_the_edition_that_defines_them() {
+    use handsal_core::registry::Registry;
+    assert_eq!(Registry::standard().person_statement(), Some((300, 2_592_000)));
+    let first = Registry::from_bytes(profiles::VERSIONS[0].registry).unwrap();
+    assert_eq!(first.person_statement(), None);
+}
+
+#[test]
+#[should_panic(expected = "registry has no constant person_statement.max_validity_s")]
+fn a_registry_without_the_person_bounds_still_panics_on_the_name() {
+    use handsal_core::registry::Registry;
+    let first = Registry::from_bytes(profiles::VERSIONS[0].registry).unwrap();
+    first.number("person_statement.max_validity_s");
+}
+
+/// One source of "the current edition": a person statement is rendered under the production profile of the
+/// table the environment holds, not under the build's own table.
+#[test]
+fn a_person_render_names_the_current_profile_of_the_environments_table() {
+    use handsal_core::cli::{Environment, Identity};
+    use handsal_core::commands;
+    let (table, _older, newer) = two();
+    let current = table.current().production.clone();
+    assert_ne!(current, profiles::Profiles::standard().current().production, "the injected table must differ from the build's");
+    assert_eq!(current, newer.production());
+    let table: &'static Profiles = Box::leak(Box::new(table));
+    let id = Identity { performer: "alice".into(), kid: "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI".into() };
+    let environment = Environment::fixed(Some(id), 1_794_139_140, handsal_core::encoding::hashstr(b"nonce")).with_profiles(table);
+    let input = json::parse(
+        br#"{"attachments":{"decision_b64":"aGk="},"draft":{"body":{"action":"ratify ruling","consumer":"notes","subject":"ruling-0001"},"expires_in_s":"3600","method":"local:handsal.person.decision"}}"#,
+    )
+    .unwrap();
+    let out = commands::render(&input, &environment).unwrap();
+    let text = out.get("text").and_then(JValue::str).unwrap();
+    assert!(text.contains(&format!("Profile: {}\n", current)), "{}", text);
+}

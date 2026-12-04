@@ -91,7 +91,7 @@ pub fn wrap(line: &str) -> Vec<String> {
 pub struct Frame<'a> {
     pub first: String,
     pub method: &'a str,
-    pub org: &'a str,
+    pub scope_line: &'a str,
     pub performer: &'a str,
     pub kid: &'a str,
     pub body: Vec<String>,
@@ -102,13 +102,19 @@ pub struct Frame<'a> {
     pub sender: bool,
 }
 
-/// The `Rendered` of RN-02: line 1, `Method`, `Org`, `Signer`, the method lines `body`, `Signed at`,
+/// The scope line of an act: `Org: <hash12(org)>`.
+pub fn org_line(org: &str) -> String {
+    format!("Org: {}", hash12(org))
+}
+
+/// The `Rendered` of RN-02: line 1, `Method`, the scope line, `Signer`, the method lines `body`, `Signed at`,
 /// `Expires`, `Parent`, `Head`, and `Sender: not proven` for verdicts. A render over 72 lines is
-/// `render_refused`. `org`, `parent` and `head` are hashstrs shown as `hash12`.
+/// `render_refused`. `parent` and `head` are hashstrs shown as `hash12`; the scope line names the trust
+/// scope and is built by the caller (an act's `org_line`, a person statement's fixed line).
 pub fn frame(f: Frame) -> Checked<Rendered> {
     let mut lines = vec![
         format!("Method: {}", f.method),
-        format!("Org: {}", hash12(f.org)),
+        f.scope_line.to_string(),
         format!("Signer: {} key {}", f.performer, kid12(f.kid)),
     ];
     lines.extend(f.body);

@@ -144,6 +144,13 @@ impl Registry {
         }
     }
 
+    /// `(clock_skew_s, max_validity_s)` of a person statement, or `None` when this registry's edition defines
+    /// none (editions before the person statement). `number` stays loud for a name a registry lacks; an
+    /// edition that has no such rule is a case the caller must decide, so it gets its own answer.
+    pub fn person_statement(&self) -> Option<(i64, i64)> {
+        Some((*self.constants.get("person_statement.clock_skew_s")?, *self.constants.get("person_statement.max_validity_s")?))
+    }
+
     /// The class `id` under the profile kind, or `None` (`class_unknown`).
     pub fn lookup_class(&self, id: &str, fixture: bool) -> Option<&ClassSpec> {
         self.classes.get(id).or(if fixture { self.fixture_only.get(id) } else { None })
