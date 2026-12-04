@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"Change example (COJ2 C4qT X1tZ): +1/-1 dev, 2 mem, policy same\",\"text\":\"Change example (COJ2 C4qT X1tZ): +1/-1 dev, 2 mem, policy same\\nMethod: local:handsal.genesis.sign\\nOrg: DFCG R0YX Ie8_\\nSigner: alice key E5ua 1p9O mQf5\\nOrg name: example\\nProfile: uEiA-wA7LEl52mzQOoVx7I_bDWx1Fff1-bZUp4V3baTHoPA\\nPrevious: DFCG R0YX Ie8_\\nHead: uEiDFCGR0YXIe8_KISrdiqa4bu8YSEaQq8BZnm49rxb731Q\\nMembers added:\\n  - frank maintainer\\nMembers removed:\\n  - carol maintainer\\nDevices added:\\n  - mtKGrRE1qPZnGdTaFLCaZEVPxUXvUIZle_dS5PWItaQ of frank\\n    Class: apple-se-bio\\n    Label: frank se-bio\\n    Agree: -7YqzxvcvS-1jq24ExavZYFdnL20ZnCmOurkVCMikTc\\nDevices removed:\\n  - NAjtfK8uPx9mTY3cWuF1yDIJ4DUhiXDyS8-_7hYNraY of carol\\nPolicy:\\n  Roles: maintainer,member\\n  Rule chain.resolve: 2 of maintainer\\n  Rule device.remove: 2 of maintainer\\n  Rule genesis.change: 2 of maintainer\\n  Rule member.add: 2 of maintainer\\n  Class apple-se-bio: biometric_only\\n  Clock skew: 300 s\\n  Max validity: 604800 s\\n  Max view age: 86400 s\\n  Relays: r.example\\n  Witness: none\\nUnchanged: 2 devices, 2 members\\nSigned at: 2026-11-08T10:00:00Z\\nHead: DFCG R0YX Ie8_\\n\"}",
+  "anchor": "{\"first_line\":\"Change example (Ad5n Jf8V A1yL): +1/-1 dev, 2 mem, policy same\",\"text\":\"Change example (Ad5n Jf8V A1yL): +1/-1 dev, 2 mem, policy same\\nMethod: local:handsal.genesis.sign\\nOrg: DFCG R0YX Ie8_\\nSigner: alice key E5ua 1p9O mQf5\\nOrg name: example\\nProfile: uEiDE-T1Vm3vnmOcE8W9ATkkzPmUuCxPMhu8T7sDugTdZ8Q\\nPrevious: DFCG R0YX Ie8_\\nHead: uEiDFCGR0YXIe8_KISrdiqa4bu8YSEaQq8BZnm49rxb731Q\\nMembers added:\\n  - frank maintainer\\nMembers removed:\\n  - carol maintainer\\nDevices added:\\n  - mtKGrRE1qPZnGdTaFLCaZEVPxUXvUIZle_dS5PWItaQ of frank\\n    Class: apple-se-bio\\n    Label: frank se-bio\\n    Agree: -7YqzxvcvS-1jq24ExavZYFdnL20ZnCmOurkVCMikTc\\nDevices removed:\\n  - NAjtfK8uPx9mTY3cWuF1yDIJ4DUhiXDyS8-_7hYNraY of carol\\nPolicy:\\n  Roles: maintainer,member\\n  Rule chain.resolve: 2 of maintainer\\n  Rule device.remove: 2 of maintainer\\n  Rule genesis.change: 2 of maintainer\\n  Rule member.add: 2 of maintainer\\n  Class apple-se-bio: biometric_only\\n  Clock skew: 300 s\\n  Max validity: 604800 s\\n  Max view age: 86400 s\\n  Relays: r.example\\n  Witness: none\\nUnchanged: 2 devices, 2 members\\nSigned at: 2026-11-08T10:00:00Z\\nHead: DFCG R0YX Ie8_\\n\"}",
   "command": "render",
   "input": {
     "attachments": {
@@ -116,7 +116,7 @@
           }
         },
         "prev": "uEiDFCGR0YXIe8_KISrdiqa4bu8YSEaQq8BZnm49rxb731Q",
-        "profile": "uEiA-wA7LEl52mzQOoVx7I_bDWx1Fff1-bZUp4V3baTHoPA",
+        "profile": "uEiDE-T1Vm3vnmOcE8W9ATkkzPmUuCxPMhu8T7sDugTdZ8Q",
         "v": "handsal-genesis/1"
       },
       "previous": {
@@ -257,10 +257,10 @@
           "org": "uEiDFCGR0YXIe8_KISrdiqa4bu8YSEaQq8BZnm49rxb731Q"
         }
       },
-      "inputs_hash": "uEiCOJ2C4qTX1tZZSC_W69aRUWUx59ZZBxpudlDe4kQlvCg",
+      "inputs_hash": "uEiAd5nJf8VA1yLw6daM2bjlaMLPTDg7Zh0f2mFIW8Os8fQ",
       "log_policy": "best_effort",
       "method": "local:handsal.genesis.sign",
-      "nonce": "uEiD9t8F4hywk_pI_Tpyz7H0m7ViIPzENJiccYTBoMMbFQw",
+      "nonce": "uEiBGE8JGTbmX4_NxjIhQPV6ngivTjYMCn5pl2Of9JhOkUQ",
       "outputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

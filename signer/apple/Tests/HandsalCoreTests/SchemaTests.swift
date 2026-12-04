@@ -76,7 +76,7 @@ struct RegistryGuardTests {
         func walk(_ prefix: String, _ value: JValue) {
             guard case .object(let o) = value else { return }
             for (key, child) in o {
-                if case .string(let text) = child, let n = Int(text), ["value", "min", "max"].contains(key) || key.hasSuffix("_max") || key.hasSuffix("_bytes") || key.hasSuffix("_lines") {
+                if case .string(let text) = child, let n = Int(text), ["value", "min", "max"].contains(key) || key.hasSuffix("_max") || key.hasSuffix("_bytes") || key.hasSuffix("_lines") || key.hasSuffix("_s") {
                     flat[prefix + "." + key] = n
                 } else { walk(prefix.isEmpty ? key : prefix + "." + key, child) }
             }
@@ -119,6 +119,33 @@ struct RegistryGuardTests {
     @Test func classTable() { #expect(Self.classProblems(Registry.standard, Self.doc) == []) }
 
     @Test func constantsAndExtraKeyTypes() { #expect(Self.constantProblems(Registry.standard, Self.doc) == []) }
+
+    /// ACT-15: the live registry defines the bounds of a person statement, and the guard reads them from the file.
+    @Test func theLiveTableHasThePersonStatementBounds() {
+        #expect(Registry.standard.personStatement == PersonBounds(clockSkewS: 300, maxValidityS: 2_592_000))
+        #expect(Registry.standard.number("person_statement.clock_skew_s") == 300)
+        #expect(Registry.standard.number("person_statement.max_validity_s") == 2_592_000)
+        #expect(Registry.standard.constantPaths.contains("person_statement.clock_skew_s"))
+        guard case .object(let constants)? = Self.doc["constants"], case .object(let rule)? = constants["person_statement"] else {
+            Issue.record("the registry file has no person_statement"); return
+        }
+        #expect(rule["clock_skew_s"] == .string("300") && rule["max_validity_s"] == .string("2592000"))
+    }
+
+    /// GP-22: editions 1 to 3 share one registry file, which has no person statement. Their one frozen table is the
+    /// live table without it, so a statement that names one of them is `profile_mismatch` and not read under rules
+    /// the edition never had.
+    @Test func theFirstThreeEditionsShareOneFrozenTableWithoutAPersonStatement() throws {
+        let hash = "uEiDXblUNp-OOInT2aWu5fHApEBhgCzdnOnZJDY-hkbwDeA"
+        let table = try #require(Registry.frozen[hash])
+        #expect(table.personStatement == nil)
+        #expect(!table.constantPaths.contains { $0.hasPrefix("person_statement") })
+        #expect(Set(table.constantPaths) == Set(Registry.standard.constantPaths).subtracting(["person_statement.clock_skew_s", "person_statement.max_validity_s"]))
+        #expect(Self.problems(table, Self.doc).contains("person_statement.clock_skew_s"))   // it is not the live registry's table
+        for block in Profiles.versions where block.coreManifest["spec/registry.json"] == hash {
+            #expect(Registry.table(for: block).personStatement == nil, "\(block.label)")
+        }
+    }
 
     /// One case per frozen edition block (none until the founding release freezes the first): its table is the one the
     /// block's own registry describes, and no table is kept for an edition that is not in the catalog.

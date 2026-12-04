@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"Add device q0Kv zQLX jrxs (apple-se-bio) to alice\",\"text\":\"Add device q0Kv zQLX jrxs (apple-se-bio) to alice\\nMethod: local:handsal.device.add\\nOrg: Ajx5 tCkM Cnk_\\nSigner: alice key E5ua 1p9O mQf5\\nPerson: alice\\nNew device: q0KvzQLXjrxsiKQsS2evdDgXk3VLeogpmGzTSXHYCd4\\nAgree key: 5_m5QEeL6rFOsOUkmDhp3RgMe2wOA3AL3sYgXk7NxCg\\nClass: apple-se-bio\\nLabel: alice2 se-bio\\nLink code: APZw rndv cZW9\\nSigned at: 2026-11-08T11:00:00Z\\nParent: Ajx5 tCkM Cnk_\\n\"}",
+  "anchor": "{\"first_line\":\"Add device q0Kv zQLX jrxs (apple-se-bio) to alice\",\"text\":\"Add device q0Kv zQLX jrxs (apple-se-bio) to alice\\nMethod: local:handsal.device.add\\nOrg: AaFe xV0x O-aS\\nSigner: alice key E5ua 1p9O mQf5\\nPerson: alice\\nNew device: q0KvzQLXjrxsiKQsS2evdDgXk3VLeogpmGzTSXHYCd4\\nAgree key: 5_m5QEeL6rFOsOUkmDhp3RgMe2wOA3AL3sYgXk7NxCg\\nClass: apple-se-bio\\nLabel: alice2 se-bio\\nLink code: APZw rndv cZW9\\nSigned at: 2026-11-08T11:00:00Z\\nParent: AaFe xV0x O-aS\\n\"}",
   "command": "render",
   "input": {
     "attachments": {},
@@ -32,16 +32,16 @@
             }
           },
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiAjx5tCkMCnk__WA6JW7JEzQYge4NKA2vpvFaknLNlUyQ"
+          "org": "uEiAaFexV0xO-aSAthRnAXLXDulIiDRqsrr_cuk9F37oVnA"
         }
       },
       "inputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "log_policy": "best_effort",
       "method": "local:handsal.device.add",
-      "nonce": "uEiD2ncPBOX6V6FELOKWnmJYm5tQzEyJCmWMLDrmGxrosdA",
+      "nonce": "uEiCW0OwlhQf4p_J-TrKVr3wR9S3UwYAa-hAOAcONxbMtQg",
       "outputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "parent_performer_id": null,
-      "parent_receipt_hash": "uEiAjx5tCkMCnk__WA6JW7JEzQYge4NKA2vpvFaknLNlUyQ",
+      "parent_receipt_hash": "uEiAaFexV0xO-aSAthRnAXLXDulIiDRqsrr_cuk9F37oVnA",
       "performer_id": "alice",
       "reason": null,
       "requester_id": null,

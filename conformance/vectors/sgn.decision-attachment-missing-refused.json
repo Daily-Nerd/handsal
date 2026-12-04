@@ -12,15 +12,15 @@
       },
       "expires_in_s": "3600",
       "head": {
-        "id": "uEiAjx5tCkMCnk__WA6JW7JEzQYge4NKA2vpvFaknLNlUyQ",
+        "id": "uEiAaFexV0xO-aSAthRnAXLXDulIiDRqsrr_cuk9F37oVnA",
         "kind": "chain"
       },
       "method": "local:handsal.decision",
-      "org": "uEiAjx5tCkMCnk__WA6JW7JEzQYge4NKA2vpvFaknLNlUyQ"
+      "org": "uEiAaFexV0xO-aSAthRnAXLXDulIiDRqsrr_cuk9F37oVnA"
     },
     "fixed": {
       "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-      "nonce": "uEiCucyFNcDjlBWzmrXa6KXsraEChX3Kdnh07ch_jfBKJ9Q",
+      "nonce": "uEiC1J2rZJd9Z718RAFNqJwHe6h4QVvDlooDAWa0RocO0tw",
       "performer": "alice",
       "ts": "2026-11-08T11:59:00Z"
     }

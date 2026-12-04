@@ -144,7 +144,7 @@ MUST_CARRY = (
     ("GP-07", "`genesis_pin_mismatch`"),
     ("VR-02", "(g) `lineage_broken` for an empty lineage"),
     # 11. ok for subset, kid shape, repeated pin member
-    ("11. Reason codes", "`genesis-check`, `subset` and the pin helper"),
+    ("11. Reason codes", "`genesis-check`, `subset`, `check-person` (`claim` not null) and the pin helper"),
     ("CF-03", "`kid` takes exactly `{x, y}`"),
     ("GP-05", "a member name that repeats, whatever its values"),
     # 12. untestable order under registry version 1

@@ -583,17 +583,29 @@ class Wire(unittest.TestCase):
         found = {}
         for node in tree.body:
             if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-                if node.targets[0].id in ("NOT_WIRE_KEYS", "EVALUATION_CONSTANTS"):
+                if node.targets[0].id in ("NOT_WIRE_KEYS", "EVALUATION_CONSTANTS", "EDITION_RULES"):
                     found[node.targets[0].id] = ast.literal_eval(node.value)
-        self.assertEqual(set(found), {"NOT_WIRE_KEYS", "EVALUATION_CONSTANTS"})
+        self.assertEqual(set(found), {"NOT_WIRE_KEYS", "EVALUATION_CONSTANTS", "EDITION_RULES"})
         self.assertEqual(found["NOT_WIRE_KEYS"], cc.NOT_WIRE_KEYS)
         self.assertEqual(found["EVALUATION_CONSTANTS"], cc.EVALUATION_CONSTANTS)
+        self.assertEqual(found["EDITION_RULES"], cc.EDITION_RULES)
 
     def test_the_real_registry_has_no_key_the_wire_rule_does_not_know(self):
         doc = json.loads((ROOT / "spec" / "registry.json").read_text(encoding="utf-8"))
         part = cc.wire_part(doc)
         self.assertEqual(sorted(part), sorted(set(doc) - set(cc.NOT_WIRE_KEYS)))
-        self.assertEqual(sorted(doc["constants"]), sorted(set(part["constants"]) | set(cc.EVALUATION_CONSTANTS)))
+        self.assertEqual(sorted(doc["constants"]),
+                         sorted(set(part["constants"]) | set(cc.EVALUATION_CONSTANTS) | set(cc.EDITION_RULES)))
+
+    def test_an_edition_rule_is_outside_the_wire_part(self):
+        """ACT-15: the registry of an edition that defines the person statement and the registry of one that does not
+        have one wire part, so the catalog check raises no `wire-differs` for it."""
+        doc = json.loads((ROOT / "spec" / "registry.json").read_text(encoding="utf-8"))
+        self.assertIn("person_statement", doc["constants"])
+        older = json.loads(json.dumps(doc))
+        del older["constants"]["person_statement"]
+        self.assertEqual(cc.wire_part(doc), cc.wire_part(older))
+        self.assertNotIn("person_statement", cc.wire_part(doc)["constants"])
 
 
 class RealTree(unittest.TestCase):

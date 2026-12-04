@@ -174,7 +174,9 @@ class Contents(unittest.TestCase):
             self.reg.number("no_such_constant")
 
 class NoNewCeiling(unittest.TestCase):
-    """CF-11 Capacity: the byte limit is the ceiling and this edition adds no constant for a count of anything."""
+    """CF-11 Capacity: the byte limit is the ceiling and this edition adds no constant for a count of anything. The one
+    constant it adds since the last release is the edition rule of the person statement (ACT-15): two durations in
+    seconds, which bound no count."""
 
     def test_no_constant_was_added_to_the_registry_since_the_last_release(self):
         import subprocess
@@ -182,7 +184,7 @@ class NoNewCeiling(unittest.TestCase):
         self.assertEqual(shown.returncode, 0, shown.stderr)   # a tag that is not fetched is an error, never a skip
         before = set(json.loads(shown.stdout)["constants"])
         now = set(json.loads((ROOT / "spec" / "registry.json").read_text(encoding="utf-8"))["constants"])
-        self.assertEqual(sorted(now - before), [])
+        self.assertEqual(sorted(now - before), ["person_statement"])
         self.assertGreater(len(before), 10)   # the comparison reads constants
 
 

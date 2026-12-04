@@ -11,11 +11,14 @@ Values of constants are decimal strings in the file (no JSON number appears in
 a profile value); `number` turns one into an int.
 
 The registry has two parts (GP-23, I3). The **wire** part is what a parser may read before any profile is known:
-the method table, `act_extra_key_types`, `binding`, `enums` and every constant that is not a policy bound. It is
-the same in every edition, and `Registry.wire` is a `Wire`, a value of its own with no class and no policy
-bound on it, so a parser handed one cannot read them. The **evaluation** part (the key classes, the
-fixture-only classes, the policy-bound constants) and the registry's own version label are listed once, here;
-everything else is wire by default, so a key nobody classified is frozen across editions and fails closed.
+the method table, `act_extra_key_types`, `binding`, `enums` and every constant that is neither a policy bound nor an
+edition rule. It is the same in every edition, and `Registry.wire` is a `Wire`, a value of its own with no class,
+no policy bound and no edition rule on it, so a parser handed one cannot read them. The **evaluation** part (the key
+classes, the fixture-only classes, the policy-bound constants), the **edition rules** (constants that only a form
+an edition adds reads: `person_statement`, ACT-15) and the registry's own version label are listed once, here;
+everything else is wire by default, so a key nobody classified is frozen across editions and fails closed. An
+edition rule is outside the wire so that an edition older than the form simply has none (`person_statement`
+returns None there), and outside `EVALUATION_CONSTANTS` because the policy bounds are read as `min` and `max`.
 """
 import json
 from collections import namedtuple
@@ -30,10 +33,12 @@ METHOD_KEYS = ("act_extra_keys", "body", "head", "inputs_hash", "method", "outpu
 HEADS = ("always", "conditional", "never")
 NOT_WIRE_KEYS = ("fixture_only", "key_classes", "registry_version")   # the evaluation part and the label
 EVALUATION_CONSTANTS = ("clock_skew_s", "max_tip_age_s", "max_validity_s", "max_view_age_s", "persons", "relays")
+EDITION_RULES = ("person_statement",)
 
 Class = namedtuple("Class", "id alg hardware_bound per_signature_user_verification "
                             "user_verification status")
 Method = namedtuple("Method", "method act_extra_keys head body inputs_hash outputs_hash")
+PersonBounds = namedtuple("PersonBounds", "clock_skew_s max_validity_s")
 
 
 class RegistryError(Exception):
@@ -77,8 +82,8 @@ def _number(constants, path):
 
 
 class Wire:
-    """What a parser may read of a registry (I3): the same value in every edition. It has no class and no policy
-    bound: a class, `persons` or any other evaluation name is an AttributeError, never a silent read."""
+    """What a parser may read of a registry (I3): the same value in every edition. It has no class, no policy bound
+    and no edition rule: a class, `persons` or any other evaluation name is an AttributeError, never a silent read."""
 
     def __init__(self, doc, methods):
         self.methods = methods
@@ -87,7 +92,7 @@ class Wire:
         self.enums = doc["enums"]
         part = {key: value for key, value in doc.items() if key not in NOT_WIRE_KEYS}
         part["constants"] = {name: value for name, value in doc["constants"].items()
-                             if name not in EVALUATION_CONSTANTS}
+                             if name not in EVALUATION_CONSTANTS + EDITION_RULES}
         self._part = part
 
     def method(self, name):
@@ -95,10 +100,10 @@ class Wire:
         return self.methods.get(name)
 
     def number(self, *path):
-        """The int at `path` in the wire constants. A policy bound is not here: AttributeError. A missing name
-        is a KeyError: a rule that reads a bound which does not exist is a bug, never a default."""
-        if path[0] in EVALUATION_CONSTANTS:
-            raise AttributeError("%s is a policy bound, not part of the wire" % path[0])
+        """The int at `path` in the wire constants. A policy bound or an edition rule is not here: AttributeError. A
+        missing name is a KeyError: a rule that reads a bound which does not exist is a bug, never a default."""
+        if path[0] in EVALUATION_CONSTANTS + EDITION_RULES:
+            raise AttributeError("%s is a policy bound or an edition rule, not part of the wire" % path[0])
         return _number(self._part["constants"], path)
 
     def canonical(self):
@@ -149,6 +154,14 @@ class Registry:
         exist is a bug, never a default.
         """
         return _number(self._constants, path)
+
+    def person_statement(self):
+        """The bounds of a person statement under this edition (ACT-15), as `PersonBounds(clock_skew_s,
+        max_validity_s)`, or None when the edition defines no person statement: its registry has no such rule."""
+        if "person_statement" not in self._constants:
+            return None
+        return PersonBounds(self.number("person_statement", "clock_skew_s"),
+                            self.number("person_statement", "max_validity_s"))
 
 
 def parse(raw):

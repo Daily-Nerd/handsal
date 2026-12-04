@@ -1404,7 +1404,7 @@ public struct Profiles: Sendable {
         "spec/profile-interfaces.md": "uEiDs7ofGXg69IKYwW-b9DdSdOssT4aICQWAkMFmZ-KMj_g",
         "spec/profile-part3.md": "uEiBUyVIe7pQbGCMN3-gQ9swvRNdRuGnX10fdFKXlrAqH6A",
         "spec/profile.md": "uEiDtVeMDuq3ZJpNif8WHeA7_8lB3tSLjt37evsjcW4B7wA",
-        "spec/registry.json": "uEiDXblUNp-OOInT2aWu5fHApEBhgCzdnOnZJDY-hkbwDeA",
+        "spec/registry.json": "uEiCvbWlsAopv5Na07xZpWPwNTUPVhvl6dv2Mj8gWq_JQoQ",
     ]
 
     private static let fixtureKidList: Set<String> = [

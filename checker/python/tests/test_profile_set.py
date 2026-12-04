@@ -409,6 +409,10 @@ def add_top_key(doc):
     doc["a_new_part"] = {}
 
 
+def drop_edition_rule(doc):
+    del doc["constants"]["person_statement"]
+
+
 class WireView(unittest.TestCase):
     """GP-23, I3: what a parser may read is one value for every edition, and a type of its own."""
 
@@ -445,6 +449,28 @@ class WireView(unittest.TestCase):
             with self.assertRaises(AttributeError, msg=name):
                 wire.number(name, "min")
         self.assertEqual(wire.number("MAX_DEPTH"), registry.load().number("MAX_DEPTH"))
+
+    def test_an_edition_rule_is_outside_the_wire(self):   # ACT-15, GP-23 I3
+        with_rule = registry.Registry(registry_doc("1"))
+        without = registry.Registry(registry_doc("1", drop_edition_rule))
+        self.assertEqual(with_rule.wire.canonical(), without.wire.canonical())
+        self.assertEqual(encoding.hashstr(with_rule.wire.canonical()), WIRE_DIGEST)
+        self.assertEqual(with_rule.person_statement(), (300, 2592000))
+        self.assertIsNone(without.person_statement())
+        for name in registry.EDITION_RULES:
+            with self.assertRaises(AttributeError, msg=name):
+                with_rule.wire.number(name, "clock_skew_s")
+
+    def test_editions_one_to_three_define_no_person_statement_and_the_current_core_does(self):   # ACT-15, GP-22
+        loaded = profiles.load()
+        frozen = {e.version.label: e.version.reg for e in loaded.editions()}
+        for label in ("edition-1", "edition-2", "edition-3"):
+            self.assertIsNone(frozen[label].person_statement(), label)
+        self.assertEqual(loaded.current.reg.person_statement(), (300, 2592000))
+
+    def test_an_edition_rule_does_not_narrow_a_policy_bound(self):
+        self.assertNotIn("person_statement", registry.EVALUATION_CONSTANTS)
+        self.assertEqual(narrowing(synthetic_set(2, edits={0: drop_edition_rule})), [])
 
     def test_an_unclassified_key_is_wire_and_two_editions_that_differ_in_it_are_refused(self):
         wired = registry.Registry(registry_doc('1', add_constant))

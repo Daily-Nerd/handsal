@@ -81,6 +81,13 @@ public struct ClassSpec: Sendable {
     public let userVerification: String?
 }
 
+/// The bounds of a person statement (ACT-15, section 2.3): the registry of an edition that defines one carries them as
+/// the edition rule `person_statement`.
+public struct PersonBounds: Equatable, Sendable {
+    public let clockSkewS: Int
+    public let maxValidityS: Int
+}
+
 public struct Registry: Sendable {
     public let methods: [String: MethodSpec]
     public let classes: [String: ClassSpec]
@@ -96,6 +103,13 @@ public struct Registry: Sendable {
     }
 
     public var constantPaths: [String] { Array(constants.keys) }
+
+    /// The bounds of a person statement under this edition (ACT-15), or nil when its registry defines none: an edition
+    /// older than the person statement. A name that is not in the table is the edition's answer, never a default.
+    public var personStatement: PersonBounds? {
+        guard let skew = constants["person_statement.clock_skew_s"], let validity = constants["person_statement.max_validity_s"] else { return nil }
+        return PersonBounds(clockSkewS: skew, maxValidityS: validity)
+    }
 
     /// A copy with one more class. Not public: only a test of a rule that reads a class the shipped
     /// registry has none of (a `pending-spike` class, KC-02: the first tag has none) builds one.
@@ -122,7 +136,17 @@ public struct Registry: Sendable {
         "agree": pointNode, "class": .leaf(.classId), "kid": .leaf(.kid), "label": .leaf(.label), "sign": pointNode,
     ]
 
-    public static let standard: Registry = {
+    /// The edition rules of the live registry (the constants only a form an edition adds reads, ACT-15): outside the wire
+    /// and outside the policy bounds, so the table of an edition that predates the form is the same without them.
+    private static let liveEditionRules: [String: Int] = [
+        "person_statement.clock_skew_s": 300, "person_statement.max_validity_s": 2_592_000,
+    ]
+
+    public static let standard: Registry = table(editionRules: liveEditionRules)
+
+    /// The table of a registry whose edition rules are `editionRules`; everything else is the wire and the evaluation
+    /// part every edition so far shares. `RegistryGuardTests` compares each table with the registry file it stands for.
+    private static func table(editionRules: [String: Int]) -> Registry {
         var device = deviceKeys
         device["link_code_hash"] = .leaf(.hashstr)
         device["person"] = .leaf(.memberId)
@@ -189,18 +213,21 @@ public struct Registry: Sendable {
                 "render_length.max": 72,
                 "content_block.max_source_bytes": 2048, "content_block.max_block_lines": 32,
                 "content_block.max_escaped_bytes_per_line": 96,
-            ])
-    }()
+            ].merging(editionRules) { _, rule in rule })
+    }
 }
 
 extension Registry {
     /// The evaluation tables of the frozen editions whose registry is not the live one, keyed by the hash of the
     /// registry file (`spec/registry.json` in the block's core manifest). A table is a function of the registry
     /// bytes alone, so editions that share a registry share one table and the label plays no part. One
-    /// hand-written table per hash, copied from `Registry.standard` when the registry changes, because the signer
-    /// has no JSON reader. `RegistryGuardTests` compares each with the registry its block carries, so a table
-    /// that is missing or differs never ships green.
-    static let frozen: [String: Registry] = [:]
+    /// table per hash, written out because the signer has no JSON reader: from `table(editionRules:)` while an edition
+    /// differs from the live one only in its edition rules, and by hand once it differs in more. `RegistryGuardTests`
+    /// compares each with the registry its block carries, so a table that is missing or differs never ships green.
+    static let frozen: [String: Registry] = [
+        // editions 1 to 3 share one registry file, which has no person statement (ACT-15)
+        "uEiDXblUNp-OOInT2aWu5fHApEBhgCzdnOnZJDY-hkbwDeA": table(editionRules: [:]),
+    ]
 
     /// The table of a frozen edition: `.standard` when its registry file is the live one, else the table kept
     /// under its registry hash, else nothing. This is the one rule; `Profiles.standard` and the guard tests use it.
