@@ -219,7 +219,7 @@ struct GenesisTests {
         try Genesis.checkAlone(doc)
         expect("policy_invalid", setting(doc, ["policy", "witness", "relay_kid"], str(x)))
         expect("policy_invalid", setting(doc, ["policy", "witness", "extra"], .null))
-        expect("policy_invalid", setting(doc, ["policy", "witness", "relay_pub_jwk", "crv"], str("P-384")))
+        expect("policy_invalid", setting(doc, ["policy", "witness", "relay_pub_jwk", "crv"], str("secp384r1")))
         expect("policy_invalid", setting(doc, ["policy", "witness", "max_tip_age_s"], str("x")))
         expect("policy_out_of_bounds", setting(doc, ["policy", "witness", "max_tip_age_s"], str("59")))
         expect("policy_out_of_bounds", setting(doc, ["policy", "witness", "max_tip_age_s"], str("86401")))
