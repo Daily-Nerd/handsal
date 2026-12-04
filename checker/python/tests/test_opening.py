@@ -2,26 +2,21 @@
 
 The store is opened the same way by every command that reads one, so the opening belongs to no command. It sat in
 `admit`, a module the fold commands imported only for it, which tied the files an answer of the fold depends on to the
-file of the command that is allowed to change. Moving it takes `admit` out of that set; the move must not change a
-statement, so the functions are compared with the tag's, as syntax trees.
+file of the command that is allowed to change. Moving it takes `admit` out of that set. The move is in the last
+release, which `test_fold_identity` compares every file of the closure with.
 """
 import ast
 import unittest
 
 from handsal_check import admit, opening
 
-from . import v042_tree
 from .fold_commands import ENTRY_POINTS
-from .identity_guards import MOVED, TAG, functions
 from .test_fold_identity import PACKAGE, closure, read_sources
+
+MOVED = ("open_store", "_lineage_order")
 
 
 class Moved(unittest.TestCase):
-    def test_the_functions_are_those_of_the_tag_syntax_tree_for_syntax_tree(self):
-        old = functions(v042_tree.sources(TAG)["admit"].decode("utf-8"), MOVED)
-        new = functions((PACKAGE / "opening.py").read_text(encoding="utf-8"), MOVED)
-        self.assertEqual(new, old)
-
     def test_the_module_holds_nothing_else_but_imports_and_its_note(self):
         body = ast.parse((PACKAGE / "opening.py").read_text(encoding="utf-8")).body
         rest = [node for node in body if not isinstance(node, (ast.Import, ast.ImportFrom))
