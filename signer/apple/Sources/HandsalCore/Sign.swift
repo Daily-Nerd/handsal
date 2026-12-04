@@ -7,7 +7,7 @@ import CryptoKit
 /// sign another. `sign` then adds the display, the prompt and the signature checks.
 ///
 /// The sequence of `sign`, each step before the next and every refusal before any prompt:
-///   1. read the closed `{attachments, draft}` object and the draft (`schema_refused`)
+///   1. read the closed `{attachments, draft}` object and the draft, an act's or a person's (`schema_refused`)
 ///   2. the bound key, of this build's class (`key_unavailable`)
 ///   3. build the payload from draft, attachments and the signer's own values; check the draft
 ///      against its attachments (`identity_mismatch`, `attachment_mismatch`, `attachment_missing`)
@@ -24,10 +24,10 @@ import CryptoKit
 ///   6. take the prompt guard (`prompt_refused`, SG-10); only then write the render and
 ///      `Signing as ...`, and open one prompt with line 1 as its text, over `b64url(header).b64url(payload)`
 ///   7. low-S, then verify the signature with the public key, then read the payload back through
-///      the recognizer and the schema checks. A failure of 7 is `internal` and nothing is output.
+///      the recognizer and the schema checks of its own kind (`Acts.parse`, `PersonStatement.parse`). A failure of 7 is `internal` and nothing is output.
 extension SignerCommands {
     struct Prepared {
-        let draft: Draft
+        let drafted: Drafted
         let key: KeyMaterial
         let payload: [UInt8]
         let rendered: Rendered
@@ -45,28 +45,34 @@ extension SignerCommands {
 
     /// Steps 1 to 4. `beforeRender` runs after step 3 and before step 4: `sign` puts step 3a there.
     static func prepare(_ input: JValue, environment: Environment, context: GenesisContext,
-                        beforeRender: (Draft, JValue) throws -> Void = { _, _ in }) throws -> Prepared {
+                        beforeRender: (Drafted, JValue) throws -> Void = { _, _ in }) throws -> Prepared {
         guard case .object(let top) = input, Set(top.keys) == ["attachments", "draft"],
               let attachments = top["attachments"], let draftValue = top["draft"] else { throw Refusal("schema_refused") }
-        let draft = try Draft.read(draftValue, registry: context.profiles.current.registry)
-        let key = try boundKey(environment)
         let registry = context.profiles.current.registry
-        let payload = try PayloadBuilder.build(draft: draft, attachments: attachments,
-                                               fixed: Fixed(kid: key.kid, nonce: environment.nonce(), performer: key.person,
-                                                            ts: Forms.time(epochSeconds: environment.now())), registry: registry)
-        try beforeRender(draft, attachments)
-        let rendered = try Render.render(RenderInput(attachments: attachments, kid: key.kid, method: draft.method, payload: payload),
+        let drafted = try Drafted.read(draftValue, registry: registry)
+        let key = try boundKey(environment)
+        let fixed = Fixed(kid: key.kid, nonce: environment.nonce(), performer: key.person, ts: Forms.time(epochSeconds: environment.now()))
+        let payload: JValue
+        switch drafted {
+        case .act(let draft):
+            payload = try PayloadBuilder.build(draft: draft, attachments: attachments, fixed: fixed, registry: registry)
+        case .person(let draft):
+            // the profile of a person statement is the signer's: the production profile of the current edition (SG-04, SG-17)
+            payload = try PayloadBuilder.buildPerson(draft: draft, attachments: attachments, fixed: fixed, profile: context.profiles.production)
+        }
+        try beforeRender(drafted, attachments)
+        let rendered = try Render.render(RenderInput(attachments: attachments, kid: key.kid, method: drafted.method, payload: payload),
                                          registry: registry, genesis: context)
-        return Prepared(draft: draft, key: key, payload: try Emit.subset(payload), rendered: rendered,
-                        scope: try ActScope.derive(method: draft.method, payload: payload, attachments: attachments,
+        return Prepared(drafted: drafted, key: key, payload: try Emit.subset(payload), rendered: rendered,
+                        scope: try ActScope.derive(method: drafted.method, payload: payload, attachments: attachments,
                                                    key: key, registry: registry, context: context))
     }
 
     /// Step 3a (SG-08, SG-17): the attached document of a `genesis.sign` is an original that names the current
     /// production edition. A document that is not valid alone is left to the render, which refuses it as
     /// `attachment_mismatch`: the attachments come first.
-    static func requireCurrentEdition(_ draft: Draft, _ attachments: JValue, _ context: GenesisContext) throws {
-        guard draft.method == Methods.genesisSign, let document = attachments["document"], document["prev"] == .null,
+    static func requireCurrentEdition(_ drafted: Drafted, _ attachments: JValue, _ context: GenesisContext) throws {
+        guard drafted.method == Methods.genesisSign, let document = attachments["document"], document["prev"] == .null,
               (try? Genesis.checkAlone(document, context)) != nil else { return }
         guard let profile = document["profile"]?.str, context.profiles.isCurrentProduction(profile) else {
             throw Refusal("profile_not_current")
@@ -90,8 +96,8 @@ extension SignerCommands {
 
     /// `sign` (SG-04 to SG-07): `{jws, receipt_id}`.
     public static func sign(_ input: JValue, environment: Environment, context: GenesisContext = GenesisContext()) throws -> JValue {
-        let prepared = try prepare(input, environment: environment, context: context) { draft, attachments in
-            try requireCurrentEdition(draft, attachments, context)
+        let prepared = try prepare(input, environment: environment, context: context) { drafted, attachments in
+            try requireCurrentEdition(drafted, attachments, context)
         }
         let key = prepared.key
 
@@ -113,10 +119,16 @@ extension SignerCommands {
         let signature = try Signature.lowS(platform)
         guard verifies(signature, over: message, key: key) else { throw Refusal("internal") }
         let jws = signingInput + "." + Encoding.base64url(signature)
-        // The emitted act must pass the recognizer and the schema checks a verifier will run.
+        // The emitted statement must pass the recognizer and the schema checks a verifier will run: an act through the act
+        // reader, a person statement through its own.
         let parsed: ParsedAct
         do {
-            parsed = try Acts.parse(jws, registry: context.profiles.current.registry, wanted: [prepared.draft.method], headPresent: prepared.draft.head != nil)
+            switch prepared.drafted {
+            case .act(let draft):
+                parsed = try Acts.parse(jws, registry: context.profiles.current.registry, wanted: [draft.method], headPresent: draft.head != nil)
+            case .person:
+                parsed = try PersonStatement.parse(jws)
+            }
         } catch {
             throw Refusal("internal")
         }

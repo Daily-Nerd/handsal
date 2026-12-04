@@ -80,6 +80,44 @@ struct SignTests {
         #expect(answer["class"] == jstr("apple-se-bio"))
     }
 
+    /// ACT-15, SG-04: a person statement is signed with the profile of the current edition, which the caller never
+    /// names, by a backend whose own rule is empty (the Secure Enclave's), and `check-person` of the reference checker
+    /// accepts it. The key is a fresh one: under a production profile a fixture key counts for nothing (GP-18).
+    @Test func aPersonStatementIsSignedWithTheCurrentProfileAndPassesCheckPerson() throws {
+        let checker = Vector.root.appendingPathComponent("checker/python/.venv/bin/handsal-check-conformance")
+        let python = Vector.root.appendingPathComponent("checker/python/.venv/bin/python")
+        let stand = Vector.root.appendingPathComponent("checker/python/tests/data/fake_vitni_cli.py")
+        for url in [checker, python] {
+            #expect(FileManager.default.isExecutableFile(atPath: url.path), "missing \(url.path): run `uv sync --project checker/python` first")
+        }
+        let rig = Rig(keyClass: "apple-se-bio")
+        let material = try #require(rig.material)
+        let out = rig.run(["sign"], personInput())
+        #expect(out.exit == 0, "\(lineText(out))")
+        let jws = try #require(resultObject(out)["jws"]?.str)
+        let parts = try #require(SplitJWS(jws))
+        let signature = try P256.Signing.ECDSASignature(rawRepresentation: Data(parts.signature))
+        #expect(try publicKey(material).isValidSignature(signature, for: Data(parts.signingInput)) && isLow(parts.signature))
+
+        // the signer read its own bytes back through the person form, and the profile is the current production one
+        let parsed = try PersonStatement.parse(jws)
+        #expect(parsed.id == resultObject(out)["receipt_id"]?.str && parsed.performer == "alice" && parsed.kid == material.kid)
+        #expect(parsed.body["profile"] == jstr(GenesisContext().profiles.production))
+        #expect(parsed.act["expires"] == jstr("2026-11-08T12:59:00Z") && parsed.payload["ts"] == jstr(Rig.ts))
+        #expect(parsed.body["action"] == jstr("ratify ruling") && parsed.body["consumer"] == jstr("notes"))
+        // the backend was asked, with the scope of no org, and it has no rule of its own about it
+        #expect(rig.backend.authorizations == [.person(method: PersonStatement.method)])
+        #expect(rig.display?.shown.isEmpty == false)
+
+        let set = JValue.object(["keys": .array([.object(["class": jstr("apple-se-bio"), "person": jstr("alice"),
+                                                           "sign": .object(["x": jstr(material.sign.x), "y": jstr(material.sign.y)])])])])
+        let input = JValue.object(["action": jstr("ratify ruling"), "consumer": jstr("notes"), "decision_b64": jstr(decisionB64),
+                                   "jws": jstr(jws), "now": jstr(Rig.ts), "set": set, "subject": jstr("ruling-0001")])
+        let answer = try Self.checkAct(input, checker: checker, python: python, verifier: stand, command: "check-person")
+        #expect(answer["reason"] == jstr("ok") && answer["claim"] == jstr("person_decision"), "check-person said \(answer)")
+        #expect(answer["receipt_id"] == resultObject(out)["receipt_id"] && answer["class"] == jstr("apple-se-bio"))
+    }
+
     /// A vector input holds nulls, which the profile's subset (and so `Emit.subset`) refuses: plain JSON for the checker.
     static func foundation(_ value: JValue) -> Any {
         switch value {
@@ -92,10 +130,10 @@ struct SignTests {
         }
     }
 
-    static func checkAct(_ input: JValue, checker: URL, python: URL, verifier: URL) throws -> [String: JValue] {
+    static func checkAct(_ input: JValue, checker: URL, python: URL, verifier: URL, command: String = "check-act") throws -> [String: JValue] {
         let process = Process()
         process.executableURL = checker
-        process.arguments = ["--vitni", python.path, "--vitni", verifier.path, "check-act"]
+        process.arguments = ["--vitni", python.path, "--vitni", verifier.path, command]
         process.environment = [:]
         let stdin = Pipe(), stdout = Pipe()
         process.standardInput = stdin
