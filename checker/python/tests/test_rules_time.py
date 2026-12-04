@@ -48,6 +48,49 @@ class Time(unittest.TestCase):
         self.assertEqual(reason(s, s.verdict(extra={"expires": TS})), "bad_expiry")
 
 
+class Bounds(unittest.TestCase):
+    """`check_time` holds the four checks once and takes its bounds as input (VR-11)."""
+    BOUNDS = rules_time.TimeBounds(clock_skew_s=300, max_validity_s=3600)
+    NOW = "2026-01-01T00:10:00Z"
+
+    def code(self, ts, expires, now=NOW):
+        try:
+            rules_time.check_time(now, ts, expires, self.BOUNDS)
+        except errors.Refused as err:
+            return err.code
+        return None
+
+    def test_bounds_of_a_policys_freshness_read_the_two_strings_as_numbers(self):
+        got = rules_time.TimeBounds.of_freshness({"clock_skew_s": "300", "max_validity_s": "604800",
+                                                   "max_view_age_s": "86400"})
+        self.assertEqual(got, rules_time.TimeBounds(clock_skew_s=300, max_validity_s=604800))
+
+    def test_a_ts_exactly_the_skew_ahead_is_valid_and_one_second_more_is_in_the_future(self):
+        self.assertIsNone(self.code("2026-01-01T00:15:00Z", "2026-01-01T00:30:00Z"))
+        self.assertEqual(self.code("2026-01-01T00:15:01Z", "2026-01-01T00:30:00Z"), "ts_in_future")
+
+    def test_an_expiry_equal_to_ts_is_bad_and_one_second_after_is_not(self):
+        self.assertEqual(self.code("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"), "bad_expiry")
+        self.assertIsNone(self.code("2026-01-01T00:09:59Z", "2026-01-01T00:10:01Z"))
+
+    def test_a_validity_of_exactly_the_maximum_is_valid_and_one_second_more_is_too_long(self):
+        self.assertIsNone(self.code("2026-01-01T00:10:00Z", "2026-01-01T01:10:00Z"))
+        self.assertEqual(self.code("2026-01-01T00:10:00Z", "2026-01-01T01:10:01Z"), "validity_too_long")
+
+    def test_now_equal_to_expires_is_expired_and_one_second_before_is_valid(self):
+        self.assertEqual(self.code("2026-01-01T00:00:00Z", "2026-01-01T00:10:00Z"), "expired")
+        self.assertIsNone(self.code("2026-01-01T00:00:00Z", "2026-01-01T00:10:01Z"))
+
+    def test_the_checks_run_in_the_order_future_then_bad_expiry_then_too_long_then_expired(self):
+        self.assertEqual(self.code("2026-01-01T00:15:01Z", "2026-01-01T00:15:01Z"), "ts_in_future")
+        self.assertEqual(self.code("2026-01-01T00:10:00Z", "2026-01-01T00:10:00Z"), "bad_expiry")
+        self.assertEqual(self.code("2026-01-01T00:00:00Z", "2026-01-01T05:00:00Z"), "validity_too_long")
+
+    def test_other_bounds_move_the_edges(self):
+        wide = rules_time.TimeBounds(clock_skew_s=1000, max_validity_s=10 ** 6)
+        rules_time.check_time(self.NOW, "2026-01-01T00:26:40Z", "2026-01-02T00:00:00Z", wide)
+
+
 class View(unittest.TestCase):
     def test_synced_at_ahead_of_now_by_more_than_the_skew_is_view_in_the_future(self):
         s = Scenario()

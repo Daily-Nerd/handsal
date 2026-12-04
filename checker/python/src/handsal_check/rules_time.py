@@ -12,31 +12,45 @@ view:  `epoch_superseded` first (`next` is "yes": the store holds a valid succes
 witness: `witness.check` after the view rules, in every mode: in mode `relay` the view rules still
        run (WT-07).
 """
+from collections import namedtuple
+
 from . import errors, schema, tree
 from .witness import Context, check as check_statement
-
-
-def _freshness(ctx):
-    return ctx.epoch.policy["freshness"]
 
 
 def _refuse(code):
     return errors.Refused(code)
 
 
+class TimeBounds(namedtuple("TimeBounds", "clock_skew_s max_validity_s")):
+    """The two numbers the time rule reads, in seconds. The caller says where they come from: an epoch's policy
+    for `check-act` (`of_freshness`)."""
+
+    @classmethod
+    def of_freshness(cls, freshness):
+        """The bounds of a policy's `freshness` (its values are decimal strings)."""
+        return cls(int(freshness["clock_skew_s"]), int(freshness["max_validity_s"]))
+
+
+def check_time(now, ts, expires, bounds):
+    """The four checks of VR-11 over the times `now`, `ts` and `expires` and the `bounds`, in order: `ts_in_future`
+    (ts later than now + clock_skew_s), `bad_expiry` (expires not after ts), `validity_too_long` (expires - ts above
+    max_validity_s), `expired` (now >= expires). Exactly on a bound is valid."""
+    now, ts, expires = schema.seconds(now), schema.seconds(ts), schema.seconds(expires)
+    if ts > now + bounds.clock_skew_s:
+        raise _refuse("ts_in_future")
+    if expires <= ts:
+        raise _refuse("bad_expiry")
+    if expires - ts > bounds.max_validity_s:
+        raise _refuse("validity_too_long")
+    if now >= expires:
+        raise _refuse("expired")
+
+
 def time(ctx):
     """Step 13."""
-    freshness = _freshness(ctx)
-    now, ts = schema.seconds(ctx.inp.now), schema.seconds(ctx.payload["ts"])
-    if ts > now + int(freshness["clock_skew_s"]):
-        raise _refuse("ts_in_future")
-    expires = ctx.act["expires"]
-    if schema.seconds(expires) <= ts:
-        raise _refuse("bad_expiry")
-    if schema.seconds(expires) - ts > int(freshness["max_validity_s"]):
-        raise _refuse("validity_too_long")
-    if now >= schema.seconds(expires):
-        raise _refuse("expired")
+    check_time(ctx.inp.now, ctx.payload["ts"], ctx.act["expires"],
+               TimeBounds.of_freshness(ctx.epoch.policy["freshness"]))
 
 
 def fresh_view(epoch, now, synced_at, next_):
