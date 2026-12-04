@@ -149,7 +149,7 @@ struct DraftReadTests {
 
     @Test func theThreeFollowTheirForms() throws {
         for (key, bad) in [("recipient", "Alice"), ("recipient", "a"), ("relay", "Bad Host"), ("relay", ""),
-                           ("request_id", "short"), ("request_id", "REQ-00000001")] {
+                           ("request_id", "short"), ("request_id", "Req-00000001")] {
             var draft = approveDraft(); draft[key] = str(bad)
             refused { _ = try Draft.read(.object(draft)) }
         }
@@ -334,10 +334,26 @@ struct PayloadBuildTests {
     @Test("builder reproduces vector payloads", arguments: try Vector.load(commands: ["render"]).filter { $0.anchor.hasPrefix(#"{"first_line""#) })
     func reproducesVectorPayloads(row: Vector) throws {
         guard case .json(.object(let input)) = row.input, case .object(let payload)? = input["payload"],
-              case .object(let ext)? = payload["ext"], case .object(let act)? = ext["dev.handsal/act"],
-              case .string(let method)? = payload["method"], case .string(let ts)? = payload["ts"] else {
+              case .object(let ext)? = payload["ext"],
+              case .string(let method)? = payload["method"], case .string(let ts)? = payload["ts"],
+              case .string(let performer)? = payload["performer_id"], case .string(let nonce)? = payload["nonce"] else {
             Issue.record("unexpected vector shape"); return
         }
+        let attachments = input["attachments"] ?? .object([:])
+        if case .object(let statement)? = ext[PersonStatement.extKey] {
+            // a person statement: the draft is the three words and the lifetime, the profile comes from `fixed`
+            guard case .object(let body)? = statement["body"], case .string(let profile)? = body["profile"],
+                  case .string(let expires)? = statement["expires"], case .string(let statementKid)? = statement["kid"],
+                  let e = Forms.epochSeconds(expires), let t = Forms.epochSeconds(ts) else { Issue.record("unexpected person vector"); return }
+            let words = body.filter { $0.key != "profile" }
+            let draft = try Drafted.read(.object(["body": .object(words), "expires_in_s": .string(String(e - t)), "method": .string(method)]))
+            guard case .person(let person) = draft else { Issue.record("not a person draft"); return }
+            let built = try PayloadBuilder.buildPerson(draft: person, attachments: attachments,
+                                                       fixed: Fixed(kid: statementKid, nonce: nonce, performer: performer, ts: ts), profile: profile)
+            #expect(try Emit.subset(built) == Emit.subset(.object(payload)))
+            return
+        }
+        guard case .object(let act)? = ext["dev.handsal/act"] else { Issue.record("unexpected vector shape"); return }
         var draft: [String: JValue] = ["body": act["body"] ?? .null, "method": .string(method), "org": act["org"] ?? .null]
         if let head = act["head"] { draft["head"] = head }
         for key in ["recipient", "relay", "request_id"] { if let value = act[key] { draft[key] = value } }
@@ -347,9 +363,8 @@ struct PayloadBuildTests {
         if case .string(let expires)? = act["expires"], let e = Forms.epochSeconds(expires), let t = Forms.epochSeconds(ts) {
             draft["expires_in_s"] = .string(String(e - t))
         }
-        guard case .string(let performer)? = payload["performer_id"], case .string(let nonce)? = payload["nonce"],
-              case .string(let actKid)? = act["kid"] else { return }
-        let built = try PayloadBuilder.build(draft: Draft.read(.object(draft)), attachments: input["attachments"] ?? .object([:]),
+        guard case .string(let actKid)? = act["kid"] else { return }
+        let built = try PayloadBuilder.build(draft: Draft.read(.object(draft)), attachments: attachments,
                                              fixed: Fixed(kid: actKid, nonce: nonce, performer: performer, ts: ts))
         #expect(try Emit.subset(built) == Emit.subset(.object(payload)))
     }

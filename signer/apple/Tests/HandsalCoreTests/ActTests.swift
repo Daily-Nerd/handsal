@@ -48,10 +48,10 @@ private func expect(_ code: String, _ body: () throws -> Void) {
 struct EnvelopeTests {
     @Test func aBuiltPayloadPasses() throws {
         let p = try removePayload()
-        try Envelope.checkEnvelope(.object(p))
+        try Envelope.checkEnvelope(.object(p), extKey: Envelope.extKey)
         try Envelope.checkActObject(p, headerKid: kid, registry: .standard, headPresent: nil)
         let q = try decisionPayload()
-        try Envelope.checkEnvelope(.object(q))
+        try Envelope.checkEnvelope(.object(q), extKey: Envelope.extKey)
         try Envelope.checkActObject(q, headerKid: kid, registry: .standard, headPresent: nil)
     }
 
@@ -66,15 +66,15 @@ struct EnvelopeTests {
     ])
     func envelopeDefectsAreSchema(pair: (String, JValue)) throws {
         var p = try removePayload(); p[pair.0] = pair.1
-        expect("schema") { try Envelope.checkEnvelope(.object(p)) }
+        expect("schema") { try Envelope.checkEnvelope(.object(p), extKey: Envelope.extKey) }
     }
 
     @Test func keySetIsClosed() throws {
         var extra = try removePayload(); extra["x"] = .null
-        expect("schema") { try Envelope.checkEnvelope(.object(extra)) }
+        expect("schema") { try Envelope.checkEnvelope(.object(extra), extKey: Envelope.extKey) }
         var missing = try removePayload(); missing["ts"] = nil
-        expect("schema") { try Envelope.checkEnvelope(.object(missing)) }
-        expect("schema") { try Envelope.checkEnvelope(.array([])) }
+        expect("schema") { try Envelope.checkEnvelope(.object(missing), extKey: Envelope.extKey) }
+        expect("schema") { try Envelope.checkEnvelope(.array([]), extKey: Envelope.extKey) }
     }
 
     @Test func parentFieldsFollowTheMethod() throws {

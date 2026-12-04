@@ -63,6 +63,18 @@ func verdictDraft(recipient: String = "alice", request: String = "req-00000001")
 
 let requestB64 = "ZGVwbG95IHYy"  // "deploy v2"
 
+/// "Ruling 0001: keep the retry limit at three.\n", the content a person statement decides.
+let decisionB64 = "UnVsaW5nIDAwMDE6IGtlZXAgdGhlIHJldHJ5IGxpbWl0IGF0IHRocmVlLgo="
+
+/// A person draft (SG-04): the three words of a decision and how long the statement lasts. No org, no profile.
+func personDraft(action: String = "ratify ruling", consumer: String = "notes", subject: String = "ruling-0001",
+                 expiresInS: String = "3600") -> JValue {
+    .object(["body": .object(["action": jstr(action), "consumer": jstr(consumer), "subject": jstr(subject)]),
+             "expires_in_s": jstr(expiresInS), "method": jstr(PersonStatement.method)])
+}
+
+func personInput() -> JValue { signInput(personDraft(), .object(["decision_b64": jstr(decisionB64)])) }
+
 func chainDraft(parent: String = hsh("p")) -> JValue {
     .object(["body": .object(["kid": jstr("NAjtfK8uPx9mTY3cWuF1yDIJ4DUhiXDyS8-_7hYNraY"), "person": jstr("carol")]),
              "method": jstr(Methods.deviceRemove), "org": jstr(hsh("org")), "parent": .object(["id": jstr(parent), "performer": jstr("bob")])])

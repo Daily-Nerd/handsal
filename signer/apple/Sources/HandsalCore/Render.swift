@@ -68,12 +68,14 @@ public enum Render {
         return out
     }
 
-    /// The `Rendered` of RN-02: line 1, `Method`, `Org`, `Signer`, the method lines `body`, `Signed at`,
+    /// The `Rendered` of RN-02: line 1, `Method`, the scope line, `Signer`, the method lines `body`, `Signed at`,
     /// `Expires`, `Parent`, `Head`, and `Sender: not proven` for verdicts. A render over 72 lines is
-    /// `render_refused`. `org`, `parent` and `head` are hashstrs shown as `hash12`.
-    public static func frame(first: String, method: String, org: String, performer: String, kid: String, body: [String],
+    /// `render_refused`. The scope line is `Org: <hash12>` for an act and `PersonStatement.scopeLine` for a person
+    /// statement: the caller says which scope it renders and the frame has one slot for it, always present. `parent` and
+    /// `head` are hashstrs shown as `hash12`.
+    public static func frame(first: String, method: String, scopeLine: String, performer: String, kid: String, body: [String],
                              ts: String, expires: String?, parent: String?, head: String?, sender: Bool) throws -> Rendered {
-        var lines = ["Method: " + method, "Org: " + hash12(org), "Signer: \(performer) key \(kid12(kid))"]
+        var lines = ["Method: " + method, scopeLine, "Signer: \(performer) key \(kid12(kid))"]
         lines.append(contentsOf: body)
         lines.append("Signed at: " + ts)
         if let expires { lines.append("Expires: " + expires) }
