@@ -477,6 +477,14 @@
         "part4-30"
       ]
     },
+    "agp/added-on-branch-a-nested-resolve-discarded": {
+      "covers": "CF-16, FO-25",
+      "expected": "`ok`; the device of the nested branch that a current resolve discarded is in `pool` and not in `active`",
+      "input": "`agree-points` with an unresolved fork whose first candidate has below it a fork resolved by a current resolve, with one device added on each nested branch",
+      "layers": [
+        "agree-points-frontier"
+      ]
+    },
     "agp/added-on-losing-branch-only": {
       "covers": "CF-16, FO-25",
       "expected": "`ok`; the device of the discarded branch is in `pool` and not in `active`",

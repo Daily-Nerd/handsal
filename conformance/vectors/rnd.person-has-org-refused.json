@@ -21,18 +21,18 @@
           "body": {
             "action": "ratify ruling",
             "consumer": "notes",
-            "profile": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
+            "profile": "uEiAkDbtSv8UFANtt_rIZ_iCKQyQQSYMg0wTnmyhVrQ9s9A",
             "subject": "ruling-0001"
           },
           "expires": "2026-11-08T12:59:00Z",
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g"
+          "org": "uEiAwHvUdl8RZIKEmTg9xruta1BS1kbqJbPjKDu0IC8vL8g"
         }
       },
       "inputs_hash": "uEiDb8Hb-EFxgR4rnl-xpnhxuw2qFZ75B3Wz8zQbgw3l3dA",
       "log_policy": "best_effort",
       "method": "local:handsal.person.decision",
-      "nonce": "uEiBrxdPPrt4g8SrsLRxXMaVOD0gj_TIO8tFfqnp9cFRsrg",
+      "nonce": "uEiDOkO5CnAdhuzZAxW8nXq-hUiBLNtkgdm5D0cn-nRYkVA",
       "outputs_hash": "uEiCvt7Y7Wv72t2Yn9gANqIOqILLgr35s_LlwILr4pLIKHQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

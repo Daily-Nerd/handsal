@@ -8,6 +8,7 @@ import ast
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from .fold_commands import COMMAND_MODULES
 
@@ -157,8 +158,20 @@ class AnswerChangeProblems(unittest.TestCase):
         self.assertGreater(len(ids), 100)
 
     def test_no_list_admits_the_plain_release(self):
-        self.assertIsNone(release_base.ANSWER_CHANGES)
-        self.assertIs(release_base.admitted(), release_tree.load(release_base.LAST_RELEASE))
+        with mock.patch.object(release_base, "ANSWER_CHANGES", None):
+            self.assertIs(release_base.admitted(), release_tree.load(release_base.LAST_RELEASE))
+
+    def test_the_live_list_is_the_one_entry_of_the_pending_edition_that_reads_the_frontier(self):
+        """The edition counts the nodes the walk reaches from each candidate (CF-16 S7): one entry, of `agree-points`,
+        rewriting the one function of the release that listed the leaves."""
+        (change,) = release_base.ANSWER_CHANGES
+        self.assertEqual((change.edition, change.command, change.spec_id),
+                         (release_base.PENDING_EDITION, "agree-points", "CF-16"))
+        self.assertEqual([edit[0] for edit in change.edits], ["agreepoints"])
+        self.assertNotIn("fork.frontier", change.edits[0][2])   # the restatement shares no code with the new tree
+        self.assertEqual(release_base.answer_change_problems(
+            release_base.ANSWER_CHANGES, json.loads(release_base.CATALOG.read_text(encoding="utf-8")),
+            release_base.spec_ids()), [])
 
 
 class Rewriting(unittest.TestCase):

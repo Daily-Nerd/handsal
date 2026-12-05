@@ -175,6 +175,26 @@ class Cases(unittest.TestCase):
         every = ALL + ("alice2", "alice3", "bob2", "bob3")
         self.assertEqual(go(w, a.acts + b.acts + c.acts + below.acts), ok(every, every))
 
+    def test_a_device_added_only_on_a_branch_a_resolve_discarded_inside_an_unresolved_fork_is_not_active(self):
+        """CF-16: a branch that a current resolve discarded contributes nothing to `active`. The root forks between
+        `a` and `b` and no resolve chose; below `a` a second fork, `kept` against `lost`, is settled for `kept`."""
+        w = self.w
+        a, b = w.device_add("alice2", AB), w.device_add("alice3", ("alice", "carol"))
+        kept, lost = w.device_add("bob2", AB, a, person="bob"), w.device_add("bob3", AB, a, person="bob")
+        resolve = w.resolve(AB, [kept, lost], kept, [lost], a)
+        got = go(w, a.acts + b.acts + kept.acts + lost.acts + resolve.acts)
+        self.assertEqual(got["pool"], pts(*(ALL + ("alice2", "alice3", "bob2", "bob3"))))
+        self.assertNotIn(pts("bob3")[0], got["active"])   # only on the discarded nested branch
+        self.assertEqual(got["active"], pts(*(ALL + ("alice2", "alice3", "bob2"))))
+
+    def test_a_device_added_on_each_branch_of_a_nested_unresolved_fork_is_active(self):
+        """The same shape with no resolve: neither nested branch was discarded, so both count."""
+        w = self.w
+        a, b = w.device_add("alice2", AB), w.device_add("alice3", ("alice", "carol"))
+        kept, lost = w.device_add("bob2", AB, a, person="bob"), w.device_add("bob3", AB, a, person="bob")
+        every = ALL + ("alice2", "alice3", "bob2", "bob3")
+        self.assertEqual(go(w, a.acts + b.acts + kept.acts + lost.acts), ok(every, every))
+
     def test_a_pending_add_is_in_neither(self):
         pending = self.w.device_add("alice2", ("alice",))
         self.assertEqual(go(self.w, pending.acts), ok(ALL, ALL))

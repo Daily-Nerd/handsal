@@ -2,9 +2,9 @@
 
 The input is the snapshot of CF-13, `{acts, docs, org}`, and nothing else. The anchor is `{active, pool, reason}`:
 `pool` lists the `agree` point of every device any document lists or any valid act introduced, on any branch, removed
-or not; `active` lists those of a device that counts now (active and accepted), where an open epoch ends at a tip or
-at an unresolved fork (every leaf below its candidates counts), and a branch a current resolve discarded counts for
-`pool` only. A `sign` point is in neither list. A refusal is `{"active":null,"pool":null,"reason":R}`.
+or not; `active` lists those of a device that counts now (active and accepted) in the state of every node the same walk
+reaches from each candidate of an unresolved fork (its tip, or at a fork below it, the same rule again), and a branch a
+current resolve discarded, at any depth, counts for `pool` only. A `sign` point is in neither list. A refusal is `{"active":null,"pool":null,"reason":R}`.
 
 The devices of each row are the author's statement from the spec (CF-06), written by name next to the scene that
 shows them; the points are read from the fixture keys, unique and sorted by `x` then `y`. No checker is asked.
@@ -79,6 +79,17 @@ def generate(ctx):
     resolve = c.resolve(AB, candidates=[keep.id, lose.id], choose=keep.id, heads=[lose.id], parent=None)
     row("agp/added-on-losing-branch-only", GEN + ("alice2",), GEN + ("alice2", "alice3"),
         acts=keep.acts + lose.acts + resolve.acts)
+
+    # the same, below an unresolved fork: the root forks between `alice2` and `bob2`, and below `alice2` a current
+    # resolve keeps `bob3` and discards `alice3`; the walk from the first candidate ends at `bob3`, so `alice3` is `pool` only
+    c = fresh()
+    first = child(c, "alice2", AB, None)
+    child(c, "bob2", AB, None)
+    kept = child(c, "bob3", AB, first)
+    lost = child(c, "alice3", AB, first)
+    c.resolve(AB, candidates=[kept.id, lost.id], choose=kept.id, heads=[lost.id], parent=first)
+    row("agp/added-on-branch-a-nested-resolve-discarded", GEN + ("alice2", "bob2", "bob3"),
+        GEN + ("alice2", "alice3", "bob2", "bob3"), acts=c.acts)
 
     # ---- S8: a device add without quorum, sign points, a class the policy does not accept
     one = fresh().device_add("alice2", ("alice",), ok=False, short=True)

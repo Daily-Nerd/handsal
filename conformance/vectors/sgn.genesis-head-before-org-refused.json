@@ -116,14 +116,14 @@
           }
         },
         "prev": null,
-        "profile": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
+        "profile": "uEiAkDbtSv8UFANtt_rIZ_iCKQyQQSYMg0wTnmyhVrQ9s9A",
         "v": "handsal-genesis/1"
       }
     },
     "draft": {
       "body": {},
       "head": {
-        "id": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g",
+        "id": "uEiAwHvUdl8RZIKEmTg9xruta1BS1kbqJbPjKDu0IC8vL8g",
         "kind": "chain"
       },
       "method": "local:handsal.genesis.sign",
@@ -131,7 +131,7 @@
     },
     "fixed": {
       "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-      "nonce": "uEiAvndU1befz0ywiEM2ywUoSQFaY4X5m5Wxg8krd2RODfg",
+      "nonce": "uEiD7X3W2K4A2LT_cwS7ctOgF_i5twJzktW_cLR9OX3Epyg",
       "performer": "alice",
       "ts": "2026-11-08T10:00:00Z"
     }

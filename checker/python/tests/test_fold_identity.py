@@ -21,15 +21,16 @@ from pathlib import Path
 
 from . import release_tree
 from .fold_commands import ENTRY_POINTS, NOT_FOLD_COMMANDS, NOT_IN_THE_CLOSURE
-from .identity_guards import check_exception
+from .identity_guards import check_exception, frontier_in_agreepoints, frontier_in_fork
 from .release_base import EVALUATION_CHANGE, LAST_RELEASE
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "handsal_check"
 
 # module name -> the tuple of maskers that name every change the file may have (see `identity_guards`). A file with two
 # changes carries two maskers; no file is exempt without one, and each masker says in its docstring what it admits.
-# Empty: every change the earlier editions made is inside the last release.
-EXCEPTIONS = {}
+# `fork.frontier`: agree-points counts the nodes of a fork by the walk's own rule (CF-16 S7); the answers it changes are
+# the ones `ANSWER_CHANGES` names.
+EXCEPTIONS = {"fork": (frontier_in_fork,), "agreepoints": (frontier_in_agreepoints,)}
 
 # modules that are new: module name -> guard(new_text), comparing with the tag itself
 NEW_FILES = {}

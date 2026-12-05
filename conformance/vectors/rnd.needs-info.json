@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"NEEDS-INFO on request req-00000001 (CwmA doEB agBd, 9 bytes)\",\"text\":\"NEEDS-INFO on request req-00000001 (CwmA doEB agBd, 9 bytes)\\nMethod: local:handsal.request.needs-info\\nOrg: D9xK Y07_ lI5T\\nSigner: alice key E5ua 1p9O mQf5\\nRequest: req-00000001\\nRecipient: alice\\nRelay: r.example\\nRequest hash: CwmA doEB agBd\\n----- request (9 bytes, sha256 CwmA doEB agBd) -----\\n| deploy v2\\n----- end -----\\nSigned at: 2026-11-08T11:59:00Z\\nExpires: 2026-11-08T12:59:00Z\\nHead: D9xK Y07_ lI5T\\nSender: not proven\\n\"}",
+  "anchor": "{\"first_line\":\"NEEDS-INFO on request req-00000001 (CwmA doEB agBd, 9 bytes)\",\"text\":\"NEEDS-INFO on request req-00000001 (CwmA doEB agBd, 9 bytes)\\nMethod: local:handsal.request.needs-info\\nOrg: AwHv Udl8 RZIK\\nSigner: alice key E5ua 1p9O mQf5\\nRequest: req-00000001\\nRecipient: alice\\nRelay: r.example\\nRequest hash: CwmA doEB agBd\\n----- request (9 bytes, sha256 CwmA doEB agBd) -----\\n| deploy v2\\n----- end -----\\nSigned at: 2026-11-08T11:59:00Z\\nExpires: 2026-11-08T12:59:00Z\\nHead: AwHv Udl8 RZIK\\nSender: not proven\\n\"}",
   "command": "render",
   "input": {
     "attachments": {
@@ -21,11 +21,11 @@
           "body": {},
           "expires": "2026-11-08T12:59:00Z",
           "head": {
-            "id": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g",
+            "id": "uEiAwHvUdl8RZIKEmTg9xruta1BS1kbqJbPjKDu0IC8vL8g",
             "kind": "chain"
           },
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g",
+          "org": "uEiAwHvUdl8RZIKEmTg9xruta1BS1kbqJbPjKDu0IC8vL8g",
           "recipient": "alice",
           "relay": "r.example",
           "request_id": "req-00000001"
@@ -34,7 +34,7 @@
       "inputs_hash": "uEiCwmAdoEBagBdcJhxJqKaPD78wSAoyQmX3fj-_8GlSwRQ",
       "log_policy": "best_effort",
       "method": "local:handsal.request.needs-info",
-      "nonce": "uEiCz8d11TuxQ357nj3BKq54Mw4SUbO4rKsDCuy3u2ckYBA",
+      "nonce": "uEiDhmjM2nfYQb-JXRPfi199y7On9D9cSPe4TirljxD40Zw",
       "outputs_hash": "uEiCEgsGqZqQNg6B6tQYXmDXPmH_Z1tm9PM5uhQMHEkQMqA",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

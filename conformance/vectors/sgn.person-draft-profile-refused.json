@@ -10,7 +10,7 @@
       "body": {
         "action": "ratify ruling",
         "consumer": "notes",
-        "profile": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
+        "profile": "uEiAkDbtSv8UFANtt_rIZ_iCKQyQQSYMg0wTnmyhVrQ9s9A",
         "subject": "ruling-0001"
       },
       "expires_in_s": "3600",
@@ -18,9 +18,9 @@
     },
     "fixed": {
       "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-      "nonce": "uEiAOpI4xHxZ49qfjGWRxBqJ4AXBYAlJKW1rWfl-g5cAQBw",
+      "nonce": "uEiCI34H4AFbRmktx-qefozKGP1uZtEp3LMGTZMC886x3DA",
       "performer": "alice",
-      "profile": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
+      "profile": "uEiAkDbtSv8UFANtt_rIZ_iCKQyQQSYMg0wTnmyhVrQ9s9A",
       "ts": "2026-11-08T11:59:00Z"
     }
   },

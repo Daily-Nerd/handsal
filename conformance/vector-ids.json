@@ -1,5 +1,5 @@
 {
-  "active_count": 1122,
+  "active_count": 1123,
   "ids": [
     "add/agree-reused",
     "add/cross-person",
@@ -60,6 +60,7 @@
     "adm/store-doc-invalid",
     "adm/verdict-not-chain",
     "agp/active-genesis-device",
+    "agp/added-on-branch-a-nested-resolve-discarded",
     "agp/added-on-losing-branch-only",
     "agp/change-drops-device",
     "agp/empty-acts-genesis-devices",

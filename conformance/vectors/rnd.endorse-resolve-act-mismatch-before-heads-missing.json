@@ -3,7 +3,7 @@
   "command": "render",
   "input": {
     "attachments": {
-      "act": "eyJhbGciOiJFUzI1NiIsImtpZCI6IkU1dWExcDlPbVFmNXNsS3hnRFNHUVQxZEotVXVKNDliX1Qyb3VFcXlyckkifQ.eyJhY3Rpb25fcmVmIjpudWxsLCJiaW5kaW5nIjoibG9jYWwiLCJjb3N0Ijp7InJhaWxfcmVmIjpudWxsLCJ0b2tlbnMiOiIwIiwidXNkX21pY3JvcyI6IjAiLCJ3YWxsX21zIjoiMCJ9LCJleHQiOnsiZGV2LmhhbmRzYWwvYWN0Ijp7ImJvZHkiOnsiY2FuZGlkYXRlcyI6WyJ1RWlDbXZvb2l3WlN1QTFYbGFReXRYRWdBVU1GaENYbmNIWDYwWi1PblgxZFVNZyIsInVFaURWVHI4endZQWdaa3ZGOHl6M0NyQUNGU0d0c3J4NjBkSXJaeXRUUnVWZVR3Il0sImNob29zZSI6InVFaUNtdm9vaXdaU3VBMVhsYVF5dFhFZ0FVTUZoQ1huY0hYNjBaLU9uWDFkVU1nIiwiaGVhZHMiOlsidUVpRFZUcjh6d1lBZ1prdkY4eXozQ3JBQ0ZTR3Rzcng2MGRJclp5dFRSdVZlVHciXSwib3ZlcnJpZGVzIjpbXX0sImtpZCI6IkU1dWExcDlPbVFmNXNsS3hnRFNHUVQxZEotVXVKNDliX1Qyb3VFcXlyckkiLCJvcmciOiJ1RWlEOXhLWTA3X2xJNVRJYUVSRmpVc0gtU3ZsWXRnWThUR2NsRWZKOWxITjMwZyJ9fSwiaW5wdXRzX2hhc2giOiJ1RWlEanNNUkNtUHdjRkpyNzlNaVpiN2trSjY1QjVHU2JrMHlrbFprYmVGSzRWUSIsImxvZ19wb2xpY3kiOiJiZXN0X2VmZm9ydCIsIm1ldGhvZCI6ImxvY2FsOmhhbmRzYWwuY2hhaW4ucmVzb2x2ZSIsIm5vbmNlIjoidUVpRGs5VUNNNXMzQ0tzQzNHVUQtbGQzckxvMEtCNWF4OGh5bVh3VHFjOU1FOHciLCJvdXRwdXRzX2hhc2giOiJ1RWlEanNNUkNtUHdjRkpyNzlNaVpiN2trSjY1QjVHU2JrMHlrbFprYmVGSzRWUSIsInBhcmVudF9wZXJmb3JtZXJfaWQiOm51bGwsInBhcmVudF9yZWNlaXB0X2hhc2giOiJ1RWlEOXhLWTA3X2xJNVRJYUVSRmpVc0gtU3ZsWXRnWThUR2NsRWZKOWxITjMwZyIsInBlcmZvcm1lcl9pZCI6ImFsaWNlIiwicmVhc29uIjpudWxsLCJyZXF1ZXN0ZXJfaWQiOm51bGwsInN0YXR1cyI6Ik9LIiwidHMiOiIyMDI2LTExLTA4VDExOjAwOjAwWiIsInYiOiJ2aXRuaS8wLjIifQ.9HYrVdMxeDijD74S1Bcbo5d12eSpZyUHRbbujLgRtmBf-s96xlhZ0vk-RzOXXG8TgpkpLh3h6iQ3B0kQ9FmeNg"
+      "act": "eyJhbGciOiJFUzI1NiIsImtpZCI6IkU1dWExcDlPbVFmNXNsS3hnRFNHUVQxZEotVXVKNDliX1Qyb3VFcXlyckkifQ.eyJhY3Rpb25fcmVmIjpudWxsLCJiaW5kaW5nIjoibG9jYWwiLCJjb3N0Ijp7InJhaWxfcmVmIjpudWxsLCJ0b2tlbnMiOiIwIiwidXNkX21pY3JvcyI6IjAiLCJ3YWxsX21zIjoiMCJ9LCJleHQiOnsiZGV2LmhhbmRzYWwvYWN0Ijp7ImJvZHkiOnsiY2FuZGlkYXRlcyI6WyJ1RWlBU1FoQ1ZIY016V3BYMDNrSnBHWkI4d0NYcG1hR01YQjY2TDcxczNRRlNyQSIsInVFaUQxX015UDhndk9DVVY2cFVMZ3N1X0VlaXpGQm9pUzRSRVY3ZWhpelNHZDJBIl0sImNob29zZSI6InVFaUFTUWhDVkhjTXpXcFgwM2tKcEdaQjh3Q1hwbWFHTVhCNjZMNzFzM1FGU3JBIiwiaGVhZHMiOlsidUVpRDFfTXlQOGd2T0NVVjZwVUxnc3VfRWVpekZCb2lTNFJFVjdlaGl6U0dkMkEiXSwib3ZlcnJpZGVzIjpbXX0sImtpZCI6IkU1dWExcDlPbVFmNXNsS3hnRFNHUVQxZEotVXVKNDliX1Qyb3VFcXlyckkiLCJvcmciOiJ1RWlBd0h2VWRsOFJaSUtFbVRnOXhydXRhMUJTMWticUpiUGpLRHUwSUM4dkw4ZyJ9fSwiaW5wdXRzX2hhc2giOiJ1RWlEanNNUkNtUHdjRkpyNzlNaVpiN2trSjY1QjVHU2JrMHlrbFprYmVGSzRWUSIsImxvZ19wb2xpY3kiOiJiZXN0X2VmZm9ydCIsIm1ldGhvZCI6ImxvY2FsOmhhbmRzYWwuY2hhaW4ucmVzb2x2ZSIsIm5vbmNlIjoidUVpQjBWNEtiX3dfaXNHTkJVQ1J0aEJzNC1tYmZKUFp5eDYta0s3bzFSSW9ROEEiLCJvdXRwdXRzX2hhc2giOiJ1RWlEanNNUkNtUHdjRkpyNzlNaVpiN2trSjY1QjVHU2JrMHlrbFprYmVGSzRWUSIsInBhcmVudF9wZXJmb3JtZXJfaWQiOm51bGwsInBhcmVudF9yZWNlaXB0X2hhc2giOiJ1RWlBd0h2VWRsOFJaSUtFbVRnOXhydXRhMUJTMWticUpiUGpLRHUwSUM4dkw4ZyIsInBlcmZvcm1lcl9pZCI6ImFsaWNlIiwicmVhc29uIjpudWxsLCJyZXF1ZXN0ZXJfaWQiOm51bGwsInN0YXR1cyI6Ik9LIiwidHMiOiIyMDI2LTExLTA4VDExOjAwOjAwWiIsInYiOiJ2aXRuaS8wLjIifQ.uRYaBWowTHGei5dAAEiJqYZmWQlWcFIDiG7hr0ZrR2kvsXF6KJZ2TXyqUQ2HGx23LPk6e7AN9ngISX898eM9Bg"
     },
     "kid": "of1nfC9_5wXxtcfDSmTgYFT49CAxpCmIXc3kq68AXuM",
     "method": "local:handsal.act.endorse",
@@ -19,23 +19,23 @@
       "ext": {
         "dev.handsal/act": {
           "body": {
-            "act": "uEiCeEQ0YIM0pWdBzXXKUb30KD5m-fvhEMtr-UKTwsAkcxA"
+            "act": "uEiB1ORh400YlgpinQfhFbJTPeEh1mXiGN1e7bOX9D8qpwA"
           },
           "head": {
-            "id": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g",
+            "id": "uEiAwHvUdl8RZIKEmTg9xruta1BS1kbqJbPjKDu0IC8vL8g",
             "kind": "chain"
           },
           "kid": "of1nfC9_5wXxtcfDSmTgYFT49CAxpCmIXc3kq68AXuM",
-          "org": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g"
+          "org": "uEiAwHvUdl8RZIKEmTg9xruta1BS1kbqJbPjKDu0IC8vL8g"
         }
       },
       "inputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "log_policy": "best_effort",
       "method": "local:handsal.act.endorse",
-      "nonce": "uEiBYdO4P0vmaL6gFZ6EoevqmPxGQ9v9Phq5MFhVFA8Gp8A",
+      "nonce": "uEiCHT2bwnD4ZmHFvtwXnalN6ist-RUvfcBkst3Shz-02VA",
       "outputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "parent_performer_id": "alice",
-      "parent_receipt_hash": "uEiCeEQ0YIM0pWdBzXXKUb30KD5m-fvhEMtr-UKTwsAkcxA",
+      "parent_receipt_hash": "uEiB1ORh400YlgpinQfhFbJTPeEh1mXiGN1e7bOX9D8qpwA",
       "performer_id": "bob",
       "reason": null,
       "requester_id": null,
