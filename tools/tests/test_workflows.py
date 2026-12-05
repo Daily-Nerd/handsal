@@ -22,9 +22,9 @@ def proof_command(name):
     """The command of a final-proof.sh step, with its `$pl_uv` wrapper read as plain `uv`: the one source of
     the runner, so a CI step and the local proof cannot drift."""
     proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
-    lines = [l for l in proof.splitlines() if l.startswith("step %s " % name)]
+    lines = [l for l in proof.splitlines() if re.match(r"step (indep|vec) %s " % re.escape(name), l)]
     assert len(lines) == 1, "final-proof.sh has %d steps named %s" % (len(lines), name)
-    return lines[0][len("step %s " % name):].replace("$pl_uv", "uv", 1)
+    return lines[0].split(" ", 3)[3].replace("$pl_uv", "uv", 1)
 
 
 def proof_setup():
@@ -44,7 +44,7 @@ def proof_step_commands():
     any one of them carries the setup first, scripts of the repo included: nothing here promises that a script
     leaves the checker environment alone."""
     proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
-    return [l.split(" ", 2)[2].replace("$pl_uv", "uv", 1) for l in proof.splitlines() if l.startswith("step ")]
+    return [l.split(" ", 3)[3].replace("$pl_uv", "uv", 1) for l in proof.splitlines() if re.match(r"step (indep|vec) ", l)]
 
 
 def jobs_of(text):
@@ -209,7 +209,7 @@ class MacosWorkflow(unittest.TestCase):
 
     def test_final_proof_builds_swift_before_throwaway_tests(self):
         proof = (ROOT / "tools" / "release" / "final-proof.sh").read_text(encoding="utf-8")
-        self.assertLess(proof.index("\nstep swift-tests "), proof.index("\nstep throwaway-tests "))
+        self.assertLess(proof.index("\nstep indep swift-tests "), proof.index("\nstep indep throwaway-tests "))
 
     def test_software_signer_is_never_installed_or_released(self):
         shipped = sorted((ROOT / "tools" / "install").glob("*")) + sorted((ROOT / "tools" / "release").glob("*"))

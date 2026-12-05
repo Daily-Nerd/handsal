@@ -42,6 +42,13 @@ nonempty_step_log() { # PROOFDIR NAME: the one log of that step exists and has o
     step_log "$1" "$2" || return 1
     for f in "$1"/[0-9][0-9]-"$2".log; do [ -s "$f" ]; done
 }
+step_names() { # PROOFDIR: the step names a final-proof.sh run printed, one per line, in order
+    grep -E '^[a-z0-9-]+ +(rc=|MISSING)' "$1/summary.txt" | cut -d' ' -f1
+}
+script_steps() { # PHASES: the step names the script defines for those phases (an alternation: indep|vec), in order
+    grep -E "^ *(step|step_last|step_harness|missing) ($1) " "$here/final-proof.sh" | sed -E 's/^ *[a-z_]+ [a-z]+ ([a-z0-9-]+) .*/\1/' | awk '!seen[$0]++'
+}
+last_line_of() { grep -n -F -- "$1" "$2" | tail -n 1 | cut -d: -f1; } # last line number of a fixed string in a log
 before() { # A B LOG: the first A is logged before the first B, and both are there
     a=$(line_of "$1" "$3")
     b=$(line_of "$2" "$3")
@@ -251,8 +258,24 @@ check "the note holds the final proof line of the run" has "RESULT: final proof 
 check "the note names the commit of the tree" has_fixed "$("$real_git" -C "$repo" rev-parse HEAD)" "$out1/evidence/prodk-evidence.md"
 check "the note holds no earlier task" lacks_fixed "T7.2" "$out1/evidence/prodk-evidence.md"
 check "the last line says the keys are destroyed" has "DONE. The production signing keys have been destroyed" "$tmp/out"
-check "the order is: Go verifier, TypeScript verifier, sign, install, proof, final proof" same_text \
-    "$(before 'go version' 'npm ci' "$log" && before 'npm run build' 'make_prodk.py' "$log" && before 'make_prodk.py' 'conformance/run.py' "$log" && before 'conformance/run.py' 'manifest.py --write' "$log" && before 'manifest.py --write' 'check_catalog.py --final' "$log" && before 'check_catalog.py --final' 'unittest' "$log" && echo yes)" yes
+check "the order is: Go verifier, TypeScript verifier, proof before the draw, sign, harness over the stage, install" same_text \
+    "$(before 'go version' 'npm ci' "$log" && before 'npm run build' 'unittest discover -s tools/tests' "$log" && before 'unittest discover -s tools/tests' 'make_prodk.py' "$log" && before 'make_prodk.py' 'conformance/run.py --vectors' "$log" && before 'conformance/run.py --vectors' 'manifest.py --write' "$log" && echo yes)" yes
+check "the last catalog --final runs after the install" same_text \
+    "$([ "$(last_line_of 'check_catalog.py --final' "$log")" -gt "$(line_of 'manifest.py --write' "$log")" ] && echo yes)" yes
+check "the proof before the draw is in its own directory" test -s "$out1/proof-before/summary.txt"
+check "the proof before the draw ran the whole list" has "^RESULT: final proof passed (before the PRODK run)" "$out1/proof-before/summary.txt"
+check "the proof before the draw ran the tools suite" has "^tools-tests " "$out1/proof-before/summary.txt"
+check "the proof after the draw is in OUT/proof" test -s "$out1/proof/summary.txt"
+check "the proof after the draw ran the steps that read the drawn vectors only" same_text "$(step_names "$out1/proof")" "$(script_steps vec)"
+check "the proof after the draw did not rerun the independent steps" lacks_fixed "tools-tests" "$out1/proof/summary.txt"
+check "prodk.sh holds no copy of a final-proof step over the installed files" lacks_fixed "check_catalog.py --final" "$here/prodk.sh"
+check "prodk.sh holds no second harness run over the installed files" lacks_fixed "harness-installed" "$here/prodk.sh"
+check "prodk.sh runs the proof before the draw" has_fixed "final-proof.sh\" --before-prodk" "$here/prodk.sh"
+check "prodk.sh runs the proof after the draw" has_fixed "final-proof.sh\" --after-draw" "$here/prodk.sh"
+check "the proof before the draw is asked for before the confirmation" same_text \
+    "$(before 'final-proof.sh" --before-prodk' 'sign production vectors' "$here/prodk.sh" && echo yes)" yes
+check "the proof after the draw is asked for after the install" same_text \
+    "$(before 'manifest.py --write' 'final-proof.sh" --after-draw' "$here/prodk.sh" && echo yes)" yes
 check "the final proof ran with both verifiers" has_fixed "conformance/run.py --role checker" "$log"
 check "it only read git of the repository (the one checkout is the vitni clone)" same_text \
     "$(sort -u "$gitlog" | grep -Ev '^git (rev-parse|status|ls-files|clone|checkout)$' | tr '\n' ' ')" ""
@@ -334,11 +357,23 @@ check "no vector was installed" absent "$repo/conformance/vectors/prod"
 
 run "not the phrase" "$tmp/pre2"
 check "a wrong phrase stops the run with status 1" is_status 1
+check "the whole proof ran before the confirmation" has_fixed "unittest discover -s tools/tests -t tools" "$log"
+check "its summary is kept" has "^RESULT: final proof passed (before the PRODK run)" "$tmp/pre2/proof-before/summary.txt"
 check "it says nothing was done" has_fixed "not confirmed; nothing was done" "$tmp/err"
 check "a wrong phrase signs nothing" lacks_fixed "make_prodk.py" "$log"
 run "" "$tmp/pre3"
 check "an empty answer stops the run" is_status 1
 check "an empty answer signs nothing" lacks_fixed "make_prodk.py" "$log"
+
+STUB_FAIL_SCRIPT=tools/install/test-install.sh; export STUB_FAIL_SCRIPT
+run "$PHRASE" "$tmp/pre5"
+unset STUB_FAIL_SCRIPT
+check "a step that fails before the draw stops the run with status 1" is_status 1
+check "the failure is in the proof before the draw" has "^installer-tests .*not ok" "$tmp/pre5/proof-before/summary.txt"
+check "a failing proof before the draw signs nothing" lacks_fixed "make_prodk.py" "$log"
+check "a failing proof before the draw installs nothing" absent "$repo/conformance/vectors/prod"
+check "it says nothing was signed" has_fixed "Nothing was signed" "$tmp/err"
+reset_repo
 
 STUB_NPM_FAIL=1; export STUB_NPM_FAIL
 run "$PHRASE" "$tmp/pre4"
@@ -376,16 +411,17 @@ check "the six vectors are still in the tree" same_text "$(ls "$repo/conformance
 check "it says not to commit" has_fixed "Do not commit" "$tmp/err"
 check "it names the undo script" has_fixed "prodk-undo.sh" "$tmp/err"
 check "no note was written" absent "$tmp/post1/evidence/prodk-evidence.md"
-check "the final proof did not run" lacks_fixed "unittest" "$log"
+check "the failure is on the catalog line of the proof after the draw" has "^catalog-final .*not ok" "$tmp/post1/proof/summary.txt"
+check "the proof after the draw did not rerun the independent steps" lacks_fixed "tools-tests" "$tmp/post1/proof/summary.txt"
 reset_repo
 
+# an independent step that would fail is not run after the draw: it ran before it, on the same tree
 STUB_FAIL_SCRIPT=tools/install/test-install.sh; export STUB_FAIL_SCRIPT
 run "$PHRASE" "$tmp/post2"
 unset STUB_FAIL_SCRIPT
-check "a failing final proof exits 1" is_status 1
-check "the six vectors are still in the tree after a failing final proof" same_text "$(ls "$repo/conformance/vectors/prod" | wc -l | tr -d ' ')" 6
-check "a failing final proof writes no note" absent "$tmp/post2/evidence/prodk-evidence.md"
-check "a failing final proof says do not commit" has_fixed "Do not commit" "$tmp/err"
+check "an independent failure is caught before the draw (exit 1)" is_status 1
+check "an independent failure leaves no vector in the tree" absent "$repo/conformance/vectors/prod"
+check "an independent failure writes no note" absent "$tmp/post2/evidence/prodk-evidence.md"
 reset_repo
 
 # --- the undo script ----------------------------------------------------------------------------------------
@@ -450,6 +486,54 @@ check "the tag run of the checker is logged after the checker harness" same_text
     "$(before 'run.py --role checker --impl' 'run.py --role checker --tags --impl' "$log" && echo yes)" yes
 check "the harness runs with the TypeScript verifier" has_fixed "$tmp/fp1/vitni/src/ts/dist/cli.js" "$log"
 check "the final proof changes nothing in the tree" same_text "$("$real_git" -C "$repo" status --porcelain --untracked-files=no | wc -l | tr -d ' ')" 0
+
+# --- every step names its phase; the phase decides what runs when -------------------------------------------
+check "every step names its phase (indep or vec)" same_text \
+    "$(grep -Ec '^ *(step|step_last|step_harness|missing) ' "$here/final-proof.sh")" \
+    "$(grep -Ec '^ *(step|step_last|step_harness|missing) (indep|vec) ' "$here/final-proof.sh")"
+check "the full run ran every step the script defines, in order" same_text "$(step_names "$tmp/fp1/proof")" "$(script_steps 'indep|vec')"
+check "no step of phase indep names the production vectors or the bundle manifest" same_text \
+    "$(grep -E '^ *(step|step_last|step_harness) indep ' "$here/final-proof.sh" | grep -Ec 'vectors/prod|manifest\.py|check_catalog|repin\.py')" 0
+check "the harness over the default vector directory (it walks the prod files) is of phase vec" same_text \
+    "$(grep -E 'run\.py --role (checker|signer) --impl' "$here/final-proof.sh" | grep -Ec '^ *(step|step_last|step_harness) indep ')" 0
+check "every summary line ends with the seconds of the step" same_text \
+    "$(step_names "$tmp/fp1/proof" | wc -l | tr -d ' ')" "$(grep -Ec '(^| )[0-9]+s$' "$tmp/fp1/proof/summary.txt")"
+
+rm -rf "$repo/conformance/vectors/prod"
+mkproof "$tmp/fpb"
+proof_run --before-prodk "$tmp/fpb"
+check "before the draw the proof is of the whole list" same_text "$(step_names "$tmp/fpb/proof-before")" "$(script_steps 'indep|vec')"
+check "before the draw the proof is in OUT/proof-before" test -s "$tmp/fpb/proof-before/summary.txt"
+check "before the draw nothing is made in OUT/proof" absent "$tmp/fpb/proof"
+mkdir -p "$repo/conformance/vectors/prod" && printf '{}\n' >"$repo/conformance/vectors/prod/x.json"
+proof_run --after-draw "$tmp/fpb"
+check "one output directory takes the proof before the draw and the proof after it (out: $(tail -n 3 "$tmp/out" 2>/dev/null))" is_status 0
+check "after the draw the proof is the steps of phase vec, in order" same_text "$(step_names "$tmp/fpb/proof")" "$(script_steps vec)"
+check "after the draw the last line says what it covered" has "^RESULT: final proof passed (after the PRODK run, the steps that read the drawn vectors" "$tmp/out"
+check "after the draw no independent command ran" same_text \
+    "$(grep -Ec 'unittest discover -s (tools/tests -t tools|checker|conformance/tests|conformance/vectors/_gen/tests -t conformance/vectors/_gen)$|generate.py|--tags|^cargo' "$log")" 0
+check "after the draw the harness ran over the drawn vectors" has "run.py --role checker --impl" "$log"
+check "after the draw the files that read the drawn vectors are tested again" has "unittest discover -s tools/tests -t tools -p test_catalog.py" "$log"
+proof_run --after-draw "$tmp/fpb"
+check "a second proof after the draw in the same directory is refused" is_status 2
+proof_run --before-prodk "$tmp/fpb"
+check "a second proof before the draw in the same directory is refused" is_status 2
+mkproof "$tmp/fpa"
+STUB_FAIL_SCRIPT=tools/install/test-install.sh; export STUB_FAIL_SCRIPT
+proof_run --after-draw "$tmp/fpa"
+unset STUB_FAIL_SCRIPT
+check "after the draw a script that only an independent step runs is not run" is_status 0
+mkproof "$tmp/fpc"
+STUB_FINAL="0 holes, 2 pending"; export STUB_FINAL
+proof_run --after-draw "$tmp/fpc"
+unset STUB_FINAL
+check "after the draw a step of phase vec still fails the proof" is_status 1
+check "and the line says which" has "^catalog-final .*not ok" "$tmp/out"
+proof_run --after-draw
+check "--after-draw alone is refused" is_status 2
+proof_run --before-prodk --after-draw "$tmp/fpd"
+check "both flags are refused" is_status 2
+rm -rf "$repo/conformance/vectors/prod"
 
 mkproof "$tmp/fp2"
 STUB_HARNESS_ALL_FAIL=1; export STUB_HARNESS_ALL_FAIL

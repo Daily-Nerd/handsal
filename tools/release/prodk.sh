@@ -6,26 +6,31 @@
 #
 # OUT must not exist or be empty, and must be outside the repository. It receives, and keeps for the vault, everything the run makes outside the
 # repository: the two vitni verifiers (OUT/vitni), the staged vectors (OUT/stage, until they are installed), the logs
-# (OUT/logs), the proof (OUT/proof) and the public report and evidence note (OUT/evidence). ID is the task row the note
+# (OUT/logs), the two proofs (OUT/proof-before, OUT/proof) and the public report and evidence note (OUT/evidence). ID is the task row the note
 # names (for example a ticket number); without it the note names none. This script never commits, tags or pushes: the signed files
 # and the rewritten spec/MANIFEST.json are left in the working tree for the owner to review and commit.
 #
 # What it does, in order. Nothing here needs elevated rights, a password or Touch ID.
-#   1 refusals            no argument but OUT, an OUT inside the repository, a tree with tracked changes or untracked build inputs, an OUT that holds
-#                         anything (the output of an earlier run is never overwritten), production vectors already there
-#   2 verifiers           pl_build_verifiers of proof-lib.sh (the same build as proof-verifiers.sh): the Go verifier through
+#   0 refusals            before anything runs: no argument but OUT, an OUT inside the repository, a tree with tracked changes or
+#                         untracked build inputs, an OUT that holds anything, production vectors already there
+#   1 verifiers           pl_build_verifiers of proof-lib.sh (the same build as proof-verifiers.sh): the Go verifier through
 #                         tools/release/build-vitni.sh for this machine, the TypeScript verifier from the same pinned
 #                         source, installed from its lock file: both judge every signed act
-#   3 preflight           the catalog shows no hole and every owner-signed id pending, the manifest and the pins hold
+#   2 preflight           the catalog shows no hole and every owner-signed id pending, the manifest and the pins hold
+#   3 proof before        final-proof.sh --before-prodk OUT: the whole list of checks (15 to 25 minutes), on the clean tree,
+#                         BEFORE any key exists. Every check that does not read the drawn vectors can fail only here.
 #   4 confirmation        you type one phrase
 #   5 sign                ONE python process draws the production signing keys from the operating system's random
 #                         source, in memory only, has both verifiers judge every act, signs the vectors into OUT/stage,
 #                         scans for the scalars, and ends. THE KEYS EXIST ONLY INSIDE THAT PROCESS.
 #   6 harness             the staged vectors, the checker, both verifiers: all must pass or the stage is removed
 #   7 install             the files into conformance/vectors/prod, then spec/MANIFEST.json
-#   8 proof               check_catalog --final, the manifest and the pins, the harness over the installed files
-#   9 final proof         tools/release/final-proof.sh OUT (15 to 25 minutes)
-#  10 evidence            OUT/evidence/prodk-evidence.md (public values only), for the vault
+#   8 proof after         final-proof.sh --after-draw OUT: only the steps that read the drawn vectors (the catalog, the
+#                         manifest, the pins, the harness of the checker and both signers over the installed files, the
+#                         tests that read them): a few minutes, not the whole list again
+#   9 evidence            OUT/evidence/prodk-evidence.md (public values only), to file with the release records
+# Step 3 is the long wait, and it is spent before the irreversible step. A failure of the proof before the draw costs
+# no key. OUT/proof-before and OUT/proof hold the two proofs.
 #
 # After a failure past step 7 the files are in the tree: do not commit, run tools/release/prodk-undo.sh, then run this
 # script again with a new OUT (new keys). Allowed until the files are committed.
@@ -93,7 +98,12 @@ pl_expect "pins match the core files" "pins ok" "$($pl_uv run python -I tools/re
 pl_say "production profile the vectors will name: $($pl_uv run python -I tools/manifest.py | sed -n 's/^production  *//p')"
 pl_finish || pl_die "preflight failed; nothing was signed"
 
-pl_hdr "3 confirmation"
+pl_hdr "3 proof before the draw (the whole list; 15 to 25 minutes; no key exists yet)"
+before_rc=0
+sh "$here/final-proof.sh" --before-prodk "$out" || before_rc=$?
+[ "$before_rc" -eq 0 ] || pl_die "The proof before the draw failed (read $out/proof-before). Nothing was signed and no key exists. Fix the cause, then run this script again with a new output directory."
+
+pl_hdr "4 confirmation"
 cat <<MSG
 You are about to draw the production keys and sign the $count vectors.
 
@@ -111,23 +121,24 @@ answer=
 read -r answer || :
 [ "$answer" = "sign production vectors" ] || pl_die "not confirmed; nothing was done"
 
-pl_hdr "4 sign (one process, keys in memory only)"
+pl_hdr "5 sign (one process, keys in memory only)"
 (cd "$repo" && $pl_uv run --project conformance/vectors/_gen python -I conformance/vectors/_gen/make_prodk.py \
     --out "$stage" --evidence "$evid/prodk-evidence.json" \
     --scan-root "$repo/conformance" --scan-root "$repo/spec" --scan-root "$logs" \
     --vitni-go "$pl_go" --vitni-ts "$pl_node $pl_cli") || pl_die "signing failed; no vector was written and no key exists"
 pl_say "the signing process has ended: the production signing keys no longer exist anywhere"
 
-pl_hdr "5 harness over the staged vectors"
+pl_hdr "6 harness over the staged vectors"
 pl_expect "files staged" "$count" "$(ls "$stage" | wc -l | tr -d ' ')"
 pl_harness "$repo" "$stage" "$logs/harness-stage.log"
 pl_expect "checker, both vitni verifiers, staged vectors" "$count vectors, 0 not passing" "$pl_harness_line"
+staged_line=$pl_harness_line
 if [ "$pl_fails" -ne 0 ]; then
     rm -rf "$stage" "$evid/prodk-evidence.json"
     pl_die "the staged vectors did not pass. They were removed. No key exists; run prodk.sh again (new keys, a new output directory)."
 fi
 
-pl_hdr "6 install into the working tree"
+pl_hdr "7 install into the working tree"
 mkdir -p "$prod"
 chmod 755 "$prod"
 cp "$stage"/*.json "$prod"/
@@ -135,23 +146,14 @@ chmod 644 "$prod"/*.json
 $pl_uv run python -I tools/manifest.py --write
 pl_say "installed: $(ls "$prod" | wc -l | tr -d ' ') files in $prod; spec/MANIFEST.json rewritten"
 
-pl_hdr "7 proof"
-pl_expect "catalog at the tag: no hole, nothing pending" "0 holes, 0 pending" "$($pl_uv run python -I tools/check_catalog.py --final | tail -n 1)"
-pl_expect "bundle manifest covers the new files" "bundle manifest: ok" "$($pl_uv run python -I tools/manifest.py --check | tail -n 1)"
-pl_expect "pins unchanged" "pins ok" "$($pl_uv run python -I tools/repin.py --check | tail -n 1)"
-pl_harness "$repo" "$prod" "$logs/harness-installed.log"
-pl_expect "the installed files, from their place in the tree, both verifiers" "$count vectors, 0 not passing" "$pl_harness_line"
-installed_line=$pl_harness_line
-pl_finish || pl_die "The vectors are in the tree but a proof failed. Do not commit. Show the output above, then run sh tools/release/prodk-undo.sh and run this script again with a new output directory."
-
-pl_hdr "8 final proof (15 to 25 minutes)"
+pl_hdr "8 proof after the draw (the steps that read the drawn vectors)"
 proof_rc=0
-sh "$here/final-proof.sh" "$out" || proof_rc=$?
+sh "$here/final-proof.sh" --after-draw "$out" || proof_rc=$?
 proof_line=$(tail -n 1 "$out/proof/summary.txt" 2>/dev/null || :)
-[ "$proof_rc" -eq 0 ] || pl_die "The final proof failed (read $out/proof). The vectors are in the tree. Do not commit. If the cause is the signed vectors, run sh tools/release/prodk-undo.sh and run this script again with a new output directory; if it is not, fix that first."
+[ "$proof_rc" -eq 0 ] || pl_die "The proof after the draw failed (read $out/proof). The vectors are in the tree. Do not commit. If the cause is the signed vectors, run sh tools/release/prodk-undo.sh and run this script again with a new output directory; if it is not, fix that first."
 
 pl_hdr "9 evidence"
-set -- "$evid/prodk-evidence.json" "$evid/prodk-evidence.md" --commit "$head" --branch "$branch" --harness "$installed_line" --proof "$proof_line"
+set -- "$evid/prodk-evidence.json" "$evid/prodk-evidence.md" --commit "$head" --branch "$branch" --harness "$staged_line" --proof "$proof_line"
 [ -z "$task" ] || set -- "$@" --task "$task"
 $pl_uv run --no-project python -I "$repo/conformance/vectors/_gen/prodk_evidence.py" "$@"
 pl_say "public report   $evid/prodk-evidence.json"
