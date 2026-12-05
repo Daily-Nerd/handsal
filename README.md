@@ -61,14 +61,14 @@ Read the values on a second device, not on the machine you install on. If you do
 **macOS, Apple silicon.** From a clone of this repository at the release tag:
 
 ```sh
-gh release download v0.6.1 --repo Daily-Nerd/handsal --dir artifacts
+gh release download v0.7.0 --repo Daily-Nerd/handsal --dir artifacts
 # put the macOS hash block of the release notes in a file, then:
 sh tools/install/install-macos.sh artifacts published-hashes.txt
 ```
 
 Everything lands in `/Library/Application Support/handsal/bin`. The binaries carry an ad-hoc signature.
 
-**Linux, amd64 server build.** Extract `handsal-v0.6.1-linux-amd64.tar` into an empty directory, then run as root:
+**Linux, amd64 server build.** Extract `handsal-v0.7.0-linux-amd64.tar` into an empty directory, then run as root:
 
 ```sh
 sh tools/install/install-linux-server.sh ARTIFACT_DIR SHA256SUMS
@@ -107,6 +107,7 @@ The production checker has these commands (CF-08, with inputs and outputs in CF-
 | `genesis-aids` | What the ceremony shows about the previous epoch of a genesis change. |
 | `enrolled` | Whether a device is enrolled under this machine's pin. |
 | `head` | Which head a new act should name. |
+| `person-points` | Which key-agreement points of one person a host may seal to on this machine now, and under which view of the chain (CF-17). |
 | `sync` | Loads the per-machine store that the other commands read. |
 | `version` | The build and the editions it implements. |
 
@@ -122,7 +123,7 @@ The conformance build and the server build have their own tables (CF-08, CF-10).
 
 ## Editions
 
-The profile is versioned in editions. This repository implements `edition-1` to `edition-4`, and `edition-4` is the current one. [profiles/catalog.json](profiles/catalog.json) lists each edition with its profile hashes and the tag that froze it. The wire format is the same in every edition (GP-23). An organization moves to a newer edition by a genesis change and a re-pin on each machine (GP-24).
+The profile is versioned in editions. This repository implements `edition-1` to `edition-5`, and `edition-5` is the current one. [profiles/catalog.json](profiles/catalog.json) lists each edition with its profile hashes and the tag that froze it. The wire format is the same in every edition (GP-23). An organization moves to a newer edition by a genesis change and a re-pin on each machine (GP-24).
 
 ## Repository map
 
