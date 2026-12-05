@@ -6,9 +6,11 @@ WT-10); 7 the pin's `spec` is not the fixture profile. Each defect is the only o
 of adjacent steps has an ordering test, and `enrolled:true` is only reachable under the production
 profile, so the positive path builds a production world with an empty fixture kid list.
 """
+import random
+import types
 import unittest
 
-from handsal_check import enrolled, errors, genesis, profiles, registry
+from handsal_check import enrolled, errors, genesis, profiles, registry, state
 
 from .act_builder import BAD, FakeVitni, Unavailable, kid_of, memo
 from .checkact_world import NOW, Scenario, at, dave_world, probe_for
@@ -175,6 +177,55 @@ class Device(unittest.TestCase):
         s = Scenario(production_world())
         data = value(s, device_kid="A" * 43, synced_at=at(10 ** 7))
         self.assertEqual(reason(data, production=True), (False, "local_key_unknown"))
+
+
+class DeviceCounts(unittest.TestCase):
+    """GP-13 step 5 and `agree-points` read the same fact, whether a device counts: `enrolled` keeps three reason codes
+    for it, and none of them is a second rule."""
+
+    def test_step_5_passes_exactly_when_the_device_counts(self):
+        kid = kid_of("alice")
+        for status in ("active", "removed"):
+            for accepted in (True, False):
+                found = types.SimpleNamespace(devices={kid: state.Device("alice", "apple-se-bio", "phone", (1, 2), (3, 4),
+                                                                         status, accepted)})
+                with self.subTest(status=status, accepted=accepted):
+                    try:
+                        enrolled._device(found, kid)
+                        passed = True
+                    except errors.Refused:
+                        passed = False
+                    self.assertEqual(passed, bool(state.counts(found.devices[kid])))
+        with self.assertRaises(errors.Refused) as caught:
+            enrolled._device(types.SimpleNamespace(devices={}), kid)   # absent: no device, nothing counts
+        self.assertEqual(caught.exception.code, "local_key_unknown")
+
+    def test_step_5_passes_exactly_when_the_device_counts_in_a_generated_state(self):
+        rng = random.Random(5)
+        for seed in range(60):
+            devices = {}
+            for number, name in enumerate(rng.sample(("alice", "alice2", "bob2", "alice3", "frank"), rng.randint(1, 5))):
+                devices[kid_of(name)] = state.Device("p%d" % rng.randint(0, 2), "apple-se-bio", "phone",
+                                                               (seed, number), (number, seed),
+                                                               rng.choice(("active", "removed")), rng.random() < 0.5)
+            found = types.SimpleNamespace(devices=devices)
+            for kid, device in devices.items():
+                try:
+                    enrolled._device(found, kid)
+                    passed = True
+                except errors.Refused:
+                    passed = False
+                self.assertEqual(passed, bool(state.counts(device)), (seed, kid))
+
+    def test_the_three_reasons_stay_in_order(self):
+        kid = kid_of("alice")
+        for status, accepted, code in (("removed", True, "local_key_not_active"), ("removed", False, "local_key_not_active"),
+                                       ("active", False, "local_class_not_accepted")):
+            found = types.SimpleNamespace(devices={kid: state.Device("alice", "apple-se-bio", "phone", (1, 2), (3, 4),
+                                                                     status, accepted)})
+            with self.subTest(status=status, accepted=accepted), self.assertRaises(errors.Refused) as caught:
+                enrolled._device(found, kid)
+            self.assertEqual(caught.exception.code, code)
 
 
 class View(unittest.TestCase):

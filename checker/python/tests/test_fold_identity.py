@@ -1,7 +1,7 @@
 """The files an answer of the fold depends on are the files of the last release.
 
 An edition that changes no evaluation rule has no reason to touch the code that evaluates. An edition that adds one
-does, and says so in one place: `EVALUATION_CHANGE` names, for that edition alone, the files it rewrites and the modules
+does, and says so in one place: `EVALUATION_CHANGE` (kept in `release_base`) names, for that edition alone, the files it rewrites and the modules
 it adds, with the authority that vouches for them. Every other file stays byte-identical to the tag. The set of modules those
 answers depend on is computed here from the imports of the commands that read a fold (`fold_commands`) (never listed by hand, so a
 new import is followed on its own), and each file of it must be byte-identical to the same path at the tag. A file may
@@ -22,7 +22,7 @@ from pathlib import Path
 from . import release_tree
 from .fold_commands import ENTRY_POINTS, NOT_FOLD_COMMANDS, NOT_IN_THE_CLOSURE
 from .identity_guards import check_exception
-from .release_base import LAST_RELEASE
+from .release_base import EVALUATION_CHANGE, LAST_RELEASE
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "handsal_check"
 
@@ -33,14 +33,6 @@ EXCEPTIONS = {}
 
 # modules that are new: module name -> guard(new_text), comparing with the tag itself
 NEW_FILES = {}
-
-# The one edition that changes what check-act evaluates, while its tag does not exist yet: `files` are modules of the
-# tag it rewrites (each must differ from the tag), `new_files` the modules it adds (none may be at the tag). Every
-# other file of the closure is byte-identical to the tag. The list vouches for no behavior itself: its authority is
-# `test_fold_differential` (the answers of the package equal the answers of the release over generated stores) and
-# the conformance logs of the checker role, byte-identical before and after the change. It is None when no edition
-# is waiting for its tag, and at the tag of `edition` it must be emptied (`test_the_evaluation_change`).
-EVALUATION_CHANGE = None
 
 
 def read_sources(directory):

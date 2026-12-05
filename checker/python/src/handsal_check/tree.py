@@ -5,6 +5,8 @@ holds the `State` after it; resolves and endorsements are never nodes. A node's 
 are the only links, so a path, an ancestor test and the nodes of a subtree are walks over them.
 Cleanliness is read from the state of a node and from the removals on a path, nowhere else.
 """
+from .state import counts
+
 DEVICE_REMOVE = "local:handsal.device.remove"
 
 
@@ -70,7 +72,7 @@ def removed_kids(nodes):
 
 
 def clean(node, kid):
-    """clean(k, H) (GP-19, FO-26): `kid` is active and accepted in the state at `node`. Nothing after
-    or beside `node` is read."""
+    """clean(k, H) (GP-19, FO-26): `kid` counts in the state at `node` (`state.counts`: active and accepted). Nothing
+    after or beside `node` is read."""
     device = node.state.devices.get(kid)
-    return device is not None and device.status == "active" and device.accepted
+    return device is not None and counts(device)

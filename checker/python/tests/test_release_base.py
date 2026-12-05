@@ -74,6 +74,23 @@ class OneName(unittest.TestCase):
         self.assertFalse(hasattr(sync_worlds, "TAG"))
 
 
+class EvaluationChange(unittest.TestCase):
+    """The one list of the files an edition rewrites while its tag does not exist is kept with the base release."""
+
+    def test_the_identity_guard_reads_the_list_of_release_base(self):
+        self.assertIs(test_fold_identity.EVALUATION_CHANGE, release_base.EVALUATION_CHANGE)
+
+    def test_the_list_is_the_pending_edition_or_none(self):
+        change = release_base.EVALUATION_CHANGE
+        self.assertTrue(change is None or change["edition"] == release_base.PENDING_EDITION)
+
+    def test_the_list_names_the_modules_that_decide_which_devices_count(self):
+        change = release_base.EVALUATION_CHANGE
+        self.assertEqual(change["edition"], "edition-5")
+        self.assertLessEqual({"state", "tree"}, set(change["files"]))
+        self.assertIn("test_fold_differential", change["authority"])
+
+
 class Loading(unittest.TestCase):
     def test_the_tree_loader_names_the_package_by_its_tag(self):
         old = release_tree.load(release_base.LAST_RELEASE)

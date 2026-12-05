@@ -86,3 +86,19 @@ def admitted():
     if edits:
         return release_tree.load_rewritten(LAST_RELEASE, edits)
     return release_tree.load(LAST_RELEASE)
+
+
+# The one edition that changes code of the fold closure while its tag does not exist yet: `files` are modules of the
+# last release it rewrites (each must differ from it), `new_files` the modules it adds (none may be at it). Every other
+# file of the closure is byte-identical to the last release (`test_fold_identity`). The list vouches for no behavior
+# itself: its authority is `test_fold_differential` (every answer of the package equals the answer of the last release
+# with `ANSWER_CHANGES` applied, over generated stores) and the checker's conformance logs, byte-identical on every
+# vector of an earlier edition. It is None when no edition is waiting for its tag, and at the tag of `edition` it must
+# be None again (`test_the_evaluation_change_lasts_only_until_the_tag_of_its_edition`).
+EVALUATION_CHANGE = {
+    "edition": PENDING_EDITION,
+    "files": ("state", "tree"),
+    "new_files": (),
+    "authority": "test_fold_differential (every answer equals the last release with ANSWER_CHANGES applied) and the "
+                 "checker conformance logs, byte-identical on every vector of an earlier edition",
+}

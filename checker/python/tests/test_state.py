@@ -3,6 +3,7 @@
 `keys_map` is the one owner of the projection. `keys_for` is the same projection read at one
 `(person, kid)` or one kid, in one lookup, so a question to the verifier carries the entry it reads and nothing else.
 """
+import ast
 import pathlib
 import random
 import re
@@ -294,6 +295,67 @@ class EntryChanges(unittest.TestCase):
             with self.subTest(field), self.assertRaises(ValueError):
                 base.with_device(kid_of("alice"), current._replace(**{field: value}))
         self.assertEqual(base.devices[kid_of("alice")], current)
+
+
+def _names_status_active(node):
+    return any(isinstance(item, ast.Compare) and isinstance(item.left, ast.Attribute) and item.left.attr == "status"
+               and any(isinstance(c, ast.Constant) and c.value == "active" for c in item.comparators)
+               for item in ast.walk(node))
+
+
+def _names_accepted(node):
+    return any((isinstance(item, ast.Attribute) and item.attr == "accepted") or
+               (isinstance(item, ast.Name) and item.id == "accepted") for item in ast.walk(node))
+
+
+def tests_pair_inline(source):
+    """The lines at which `source` ANDs a test of `status == "active"` with `accepted`, outside the function `counts`
+    that owns the pair."""
+    tree = ast.parse(source)
+    owner = {id(item) for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef) and fn.name == "counts"
+             for item in ast.walk(fn)}
+    return [node.lineno for node in ast.walk(tree) if isinstance(node, ast.BoolOp) and id(node) not in owner
+            and isinstance(node.op, ast.And) and any(_names_status_active(v) for v in node.values)
+            and any(_names_accepted(v) for v in node.values)]
+
+
+class Counts(unittest.TestCase):
+    """Which devices count (an active, accepted device) is decided in one place, `state.counts`."""
+
+    def test_a_device_counts_exactly_when_it_is_active_and_accepted(self):
+        for status in ("active", "removed"):
+            for accepted in (True, False):
+                with self.subTest(status=status, accepted=accepted):
+                    self.assertIs(bool(state.counts(device("alice", "alice", status, accepted))),
+                                  status == "active" and accepted)
+
+    def test_the_usable_count_of_a_person_is_the_number_of_devices_that_count(self):
+        devs = devices()
+        self.assertEqual(state.State({"alice": "m", "bob": "m", "carol": "m"}, devs).usable["alice"], 1)
+        self.assertEqual(sum(1 for item in devs.values() if state.counts(item)), 3)
+
+    def test_no_other_module_decides_the_pair_by_itself(self):
+        source = pathlib.Path(state.__file__).parent
+        wrong = []
+        for path in sorted(source.glob("*.py")):
+            wrong.extend("%s:%d" % (path.name, line) for line in tests_pair_inline(path.read_text(encoding="utf-8")))
+        self.assertEqual(wrong, [])
+
+    def test_the_scan_leaves_the_function_that_owns_the_pair_alone(self):
+        text = "def counts(d):\n    return d.status == 'active' and d.accepted\n"
+        self.assertEqual(tests_pair_inline(text), [])
+
+    def test_the_scan_finds_the_pair_where_it_is_written_out(self):
+        for text in ("def f(d):\n    return d.status == 'active' and d.accepted\n",
+                     "def f(d):\n    return d is not None and d.status == 'active' and d.accepted\n",
+                     "def f(d):\n    return int(d.status == 'active' and accepted)\n"):
+            with self.subTest(text=text):
+                self.assertEqual(len(tests_pair_inline(text)), 1)
+        for text in ("def f(d):\n    return counts(d)\n",
+                     "def f(d):\n    return 'active' if d.status == 'active' else 'revoked'\n",
+                     "def f(d):\n    return d.status == 'removed' and d.accepted\n"):
+            with self.subTest(text=text):
+                self.assertEqual(tests_pair_inline(text), [])
 
 
 if __name__ == "__main__":

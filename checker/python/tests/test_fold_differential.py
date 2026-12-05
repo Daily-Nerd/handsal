@@ -23,7 +23,7 @@ from unittest import mock
 import handsal_check as current
 from handsal_check import errors, snapshot
 
-from . import release_base, release_tree, test_fold_identity
+from . import release_base, release_tree
 from .release_base import LAST_RELEASE
 from .act_builder import FakeVitni, head_of, kid_of
 from .checkact_world import NOW, Scenario, probe_for
@@ -194,7 +194,7 @@ def commands_of(modules):
 
 def new_commands():
     """The commands the edition waiting for its tag adds: the base release has no module for them."""
-    return commands_of((test_fold_identity.EVALUATION_CHANGE or {"new_files": ()})["new_files"])
+    return commands_of((release_base.EVALUATION_CHANGE or {"new_files": ()})["new_files"])
 
 
 class Differential(unittest.TestCase):
