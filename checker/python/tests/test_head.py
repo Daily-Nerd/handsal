@@ -6,9 +6,10 @@ Output `{"head": {"id": T, "kind": "chain"}, "reason": "ok"}` or `{"head": null,
 test, each pair of adjacent steps an ordering test, and the SH6 property at the end holds the equality with
 `check-act` (I12) over every world this file builds.
 """
+import json
 import unittest
 
-from handsal_check import checkact, encoding, errors, head, registry
+from handsal_check import checkact, encoding, errors, head, pinned, registry, render_genesis, rules_time, verifier
 
 from .act_builder import Unavailable, head_of, memo
 from .checkact_world import NOW, Scenario, at, probe_for
@@ -394,6 +395,39 @@ class Equality(unittest.TestCase):
         self.assertEqual(run(data)["head"]["id"], steps[-1].id)
         older = s.decision_value(s.decision(head=at_head(steps[0].id)), acts=acts_of(steps))
         self.assertEqual(checkact.run(checkact.parse_input(older), FIXTURE, True, memo())["reason"], "ok")
+
+
+def the_three_steps(inp, profs, allow_fixture, vitni):
+    """`head.run` written out as the steps of VR-19 in order, the fold, then `pinned.tip`, then the act-free view: the
+    answer the command had before the view state became one function. Kept as the independent statement of the order."""
+    try:
+        pin, epochs = pinned.folded(inp.pin, inp.org, inp.lineage, inp.acts, profs, allow_fixture, vitni,
+                                    render_genesis.render_size, inp.store_reason)
+        epoch, node = pinned.tip(epochs, inp.next)
+        rules_time.act_free_view(epoch, pin, node, inp, vitni)
+    except errors.Refused as err:
+        return {"head": None, "reason": err.code}
+    except verifier.VerifierUnavailable:
+        return {"head": None, "reason": "verifier_unavailable"}
+    return {"head": {"id": node.id, "kind": "chain"}, "reason": "ok"}
+
+
+class OrderOfTheSteps(unittest.TestCase):
+    """The answer of `head` is byte for byte the answer of its steps in order, over every world of this file."""
+
+    def test_every_world_answers_what_the_three_steps_in_order_answer(self):
+        cases = [(name, s, over, vitni, production) for name, s, over, vitni, production in worlds()]
+        for name, extra in (("two epochs", {}), ("two epochs superseded", dict(next_="yes")),
+                            ("two epochs stale", dict(synced_at=at(VIEW_AGE + 1)))):
+            s, _, over = two_epoch_world(**extra)
+            cases.append((name, s, over, None, False))
+        for name, s, over, vitni, production in cases:
+            with self.subTest(world=name):
+                inp = head.parse_input(value(s, **over), conformance_build=True)
+                profs, fixture = (PRODUCTION_ONLY, False) if production else (FIXTURE, True)
+                got = head.run(inp, profs, fixture, memo(vitni))
+                want = the_three_steps(inp, profs, fixture, memo(vitni))
+                self.assertEqual(json.dumps(got, sort_keys=True), json.dumps(want, sort_keys=True))
 
 
 if __name__ == "__main__":

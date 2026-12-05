@@ -215,11 +215,17 @@ class ActFreeView(unittest.TestCase):
         self.assertEqual(self.reason(tip_statement="garbage", next="yes"), "epoch_superseded")
 
     def test_the_two_act_free_callers_own_neither_the_view_rules_nor_the_witness(self):   # SH5: one owner
+        """`enrolled` asks `act_free_view`; `head` asks `pinned.view_state` for the view and `rules_time.tip_witness` for
+        the witness, in that order (`test_view_state` holds the two to the same answers). Neither calls a rule itself."""
         src = Path(__file__).resolve().parents[1] / "src" / "handsal_check"
-        for name in ("enrolled.py", "head.py"):
+        for name, owners in (("enrolled.py", ("rules_time.act_free_view(",)),
+                             ("head.py", ("pinned.view_state(", "rules_time.tip_witness("))):
             text = (src / name).read_text()
-            self.assertIn("rules_time.act_free_view(", text, name)
-            for call in ("witness.check(", "fresh_view("):
+            for owner in owners:
+                self.assertIn(owner, text, name)
+            for call in ("witness.check(", "fresh_view(", "act_free_view("):
+                if call == "act_free_view(" and name == "enrolled.py":
+                    continue
                 self.assertNotIn(call, text, (name, call))
 
 

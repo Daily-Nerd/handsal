@@ -7,9 +7,15 @@ the pin checks (a) to (h) (`pinfile.check`), folds the lineage (`epoch.fold_line
 tip (`fold_out.view`). It returns `(pin, epochs, tip node)`, or raises Refused with the first failing code, a
 fold error and `fork` included. A verifier that cannot answer raises
 `VerifierUnavailable`, never a pass. It reads no input object: the caller hands it the probe, the org, the
-lineage and the acts, so both commands decide the same thing from the same code.
+lineage and the acts, so both commands decide the same thing from the same code. `view_state` is `tip` and the view
+rules together, for a command that answers under the view as `head` does.
 """
-from . import epoch, errors, fold_out, pinfile, tree
+from collections import namedtuple
+
+from . import epoch, errors, fold_out, pinfile, rules_time, tree
+
+VIEW_CODES = ("epoch_superseded", "fork", "view_in_future", "stale_view")   # in the order they take precedence
+ViewState = namedtuple("ViewState", "epoch node code")
 
 
 def folded(probe, org, lineage, acts, profiles, allow_fixture, vitni, render_size, store_reason=None):
@@ -33,6 +39,23 @@ def tip(epochs, next_):
     if found.error is not None:
         raise errors.Refused(found.error)
     return epochs[-1], found.node
+
+
+def view_state(epochs, next_, now, synced_at):
+    """The `ViewState(epoch, node, code)` of a folded pinned lineage: the last epoch, the tip node of its accepted
+    chain, and the first of `VIEW_CODES` that holds (None when the view is fresh). `tip` first, then the view rules
+    of VR-12 (`rules_time.fresh_view`): `epoch_superseded` (`next_` is "yes", a fork included), `fork`, then
+    `view_in_future` and `stale_view`. A fork has no tip, so `node` is None for `fork` and for `epoch_superseded` of
+    a fork. Any other refusal is no view condition and is raised as it is, as is a verifier that cannot answer."""
+    epoch_, node = epochs[-1], None
+    try:
+        epoch_, node = tip(epochs, next_)
+        rules_time.fresh_view(epoch_, now, synced_at, next_)
+    except errors.Refused as err:
+        if err.code not in VIEW_CODES:
+            raise
+        return ViewState(epoch_, node, err.code)
+    return ViewState(epoch_, node, None)
 
 
 def head(epochs, node_id):

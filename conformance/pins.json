@@ -1,7 +1,7 @@
 {
-  "fixture_profile": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
-  "org_id": "uEiD9xKY07_lI5TIaERFjUsH-SvlYtgY8TGclEfJ9lHN30g",
-  "production_profile": "uEiAQ_7uebFU-nGP_65kZ8lB7FJDu5UDxQRcbHn0VepMArw",
+  "fixture_profile": "uEiCBKvaBtYKfLTBy5LkApB3hRFUoUOn8EopmwoYA8X_ywQ",
+  "org_id": "uEiA61n-G4fQLo9dWOoIX942lmZ4QZJmORyMSfkNXh0JD5Q",
+  "production_profile": "uEiC3RTDBz7NTa244sFgY8gvbzHbFHwh5gGdtppurtGUGiA",
   "profiles": [
     {
       "fixture": "uEiBRo_o8HamPzPI5_lhAo6TTqU72k3qSFcxevj-aIbU8cw",
@@ -22,7 +22,12 @@
       "fixture": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
       "label": "edition-4",
       "production": "uEiAQ_7uebFU-nGP_65kZ8lB7FJDu5UDxQRcbHn0VepMArw"
+    },
+    {
+      "fixture": "uEiCBKvaBtYKfLTBy5LkApB3hRFUoUOn8EopmwoYA8X_ywQ",
+      "label": "edition-5",
+      "production": "uEiC3RTDBz7NTa244sFgY8gvbzHbFHwh5gGdtppurtGUGiA"
     }
   ],
-  "wit_org_id": "uEiCCPHN-CwGC84P5VKm_vY0K6GICDGtYg7hk-iu_-oQB7Q"
+  "wit_org_id": "uEiCfPuyRaEkZwj6yijz_ZdGAxctMAUr-W0t4DnfF4c9LBg"
 }

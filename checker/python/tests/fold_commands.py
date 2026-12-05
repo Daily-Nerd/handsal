@@ -9,9 +9,9 @@ module they run that is neither here nor named in `NOT_FOLD_COMMANDS`, so a new 
 """
 
 # command name -> the module of the package that implements it
-COMMAND_MODULES = {"fold": "foldcmd", "head": "head", "check-act": "checkact", "recheck-act": "recheck",
-                   "enrolled": "enrolled", "pool": "pool", "agree-points": "agreepoints", "compact": "compact",
-                   "genesis-check": "genesis_check", "genesis-aids": "genesis_aids"}
+COMMAND_MODULES = {"fold": "foldcmd", "head": "head", "person-points": "personpoints", "check-act": "checkact",
+                   "recheck-act": "recheck", "enrolled": "enrolled", "pool": "pool", "agree-points": "agreepoints",
+                   "compact": "compact", "genesis-check": "genesis_check", "genesis-aids": "genesis_aids"}
 
 ENTRY_POINTS = tuple(sorted(COMMAND_MODULES.values()))
 

@@ -11,9 +11,9 @@ a code never comes with a list. An input that is no snapshot is `malformed_input
 command's.
 
 Nothing here is a rule of its own. `pool` is the membership of CF-12 (`pool.agree_points`) taken as a set. `active`
-reads the walk of each open epoch (an epoch with no stored successor, sibling successors included): where `fork.walk`
-ends at a tip, the devices of its state; where it ends at a fork, the devices of the state of every leaf below the
-candidates the walk names (every child: a fork is where no current resolve chose). A device
+reads the frontier of each open epoch (an epoch with no stored successor, sibling successors included): the devices
+of the state of every node `fork.frontier` names, the tip where the walk meets no fork and, at a fork no current resolve
+chose, the frontier of every candidate, so a branch a current resolve discarded counts for nothing. A device
 counts only where `tree.clean` says it is active and accepted, the test `enrolled` applies to a tip. A point counts if
 any holder in any branch or epoch does, so an `active` point is always a `pool` point. The answer is a function of the
 canonical snapshot and is not monotone under admission (a removal takes a point out of `active`).
@@ -28,21 +28,10 @@ def parse_input(value):
     return snapshot.parse(value)[0]
 
 
-def _leaves(found, walked):
-    """The nodes whose states count for the epoch `found`: the tip of the walk, or the leaves below the candidates
-    of the fork it ends at."""
-    if walked.fork is None:
-        return [walked.chain[-1]]
-    below = []
-    for top in (found.nodes[child] for child in walked.fork.candidates):
-        below.extend(node for node in [top] + tree.subtree(top) if not node.children)
-    return below
-
-
 def _active(found):
     """The agree points of the devices that count in the open epoch `found`."""
     found.build()
-    return {device.agree for leaf in _leaves(found, fork.walk(found))
+    return {device.agree for leaf in fork.frontier(found)
             for kid, device in leaf.state.devices.items() if tree.clean(leaf, kid)}
 
 

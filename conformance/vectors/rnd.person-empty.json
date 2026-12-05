@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"SOLO notes: ratify ruling ruling-0001 (DjsM RCmP wcFJ, 0B)\",\"text\":\"SOLO notes: ratify ruling ruling-0001 (DjsM RCmP wcFJ, 0B)\\nMethod: local:handsal.person.decision\\nScope: one person, no organization\\nSigner: alice key E5ua 1p9O mQf5\\nConsumer: notes\\nAction: ratify ruling\\nSubject: ruling-0001\\nProfile: uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA\\nDecision hash: DjsM RCmP wcFJ\\n----- decision (0 bytes, sha256 DjsM RCmP wcFJ) -----\\n----- end -----\\nSigned at: 2026-11-08T11:59:00Z\\nExpires: 2026-11-08T12:59:00Z\\n\"}",
+  "anchor": "{\"first_line\":\"SOLO notes: ratify ruling ruling-0001 (DjsM RCmP wcFJ, 0B)\",\"text\":\"SOLO notes: ratify ruling ruling-0001 (DjsM RCmP wcFJ, 0B)\\nMethod: local:handsal.person.decision\\nScope: one person, no organization\\nSigner: alice key E5ua 1p9O mQf5\\nConsumer: notes\\nAction: ratify ruling\\nSubject: ruling-0001\\nProfile: uEiCBKvaBtYKfLTBy5LkApB3hRFUoUOn8EopmwoYA8X_ywQ\\nDecision hash: DjsM RCmP wcFJ\\n----- decision (0 bytes, sha256 DjsM RCmP wcFJ) -----\\n----- end -----\\nSigned at: 2026-11-08T11:59:00Z\\nExpires: 2026-11-08T12:59:00Z\\n\"}",
   "command": "render",
   "input": {
     "attachments": {
@@ -21,7 +21,7 @@
           "body": {
             "action": "ratify ruling",
             "consumer": "notes",
-            "profile": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
+            "profile": "uEiCBKvaBtYKfLTBy5LkApB3hRFUoUOn8EopmwoYA8X_ywQ",
             "subject": "ruling-0001"
           },
           "expires": "2026-11-08T12:59:00Z",
@@ -31,7 +31,7 @@
       "inputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "log_policy": "best_effort",
       "method": "local:handsal.person.decision",
-      "nonce": "uEiCh7T_72VOA03eZ5-5TZiUqN7agIWT_1e93N1s7XY9v9Q",
+      "nonce": "uEiBvF9RnYvJXF_V-nPqtLY089_bkI_xypywZ9NW-zZYqpw",
       "outputs_hash": "uEiCvt7Y7Wv72t2Yn9gANqIOqILLgr35s_LlwILr4pLIKHQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

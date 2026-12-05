@@ -7,7 +7,7 @@ import itertools
 
 from handsal_check import admit, fork, profiles, render_genesis
 
-from . import v042_tree
+from . import release_tree
 from .act_builder import FakeVitni, memo
 from .fold_world import World
 
@@ -122,10 +122,10 @@ class Adm:
 def released_admit(tag):
     """`admit(adm, acts, item)` as the release `tag` answers it: the `admit` module of that tag, loaded next to the
     current package, over the same strings. The stores it builds are the stores that release wrote."""
-    package = v042_tree.load(tag)
+    package = release_tree.load(tag)
 
     def module(name):
-        return v042_tree.module(package, name)
+        return release_tree.module(package, name)
 
     def answer(adm, acts, item):
         inp = module("admit").parse_input(dict(adm.snap(acts), item=item))

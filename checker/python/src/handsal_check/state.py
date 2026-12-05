@@ -102,9 +102,15 @@ class Shared:
 _EMPTY = tuple({} for _ in range(WIDTH))
 
 
+def counts(device):
+    """Whether `device` counts: it is active and its class is accepted (KC-04). The one place that decides it: the
+    usable count of a person, the cleanliness of a device at a node and the points `agree-points` lists all read it."""
+    return device.status == "active" and device.accepted
+
+
 def _usable(device):
-    """1 for a device that is active and accepted, else 0."""
-    return int(device.status == "active" and device.accepted)
+    """1 for a device that counts, else 0."""
+    return int(counts(device))
 
 
 class State:

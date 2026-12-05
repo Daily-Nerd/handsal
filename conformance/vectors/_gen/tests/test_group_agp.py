@@ -22,6 +22,9 @@ LISTS = {
     "agp/removed-on-one-fork-branch": (GEN + ("alice2", "bob2"), GEN + ("alice2", "bob2")),   # S6: in `active`
     "agp/removed-on-all-branches": (GEN, GEN + ("alice2",)),   # S6: not in `active`
     "agp/added-on-losing-branch-only": (GEN + ("alice2",), GEN + ("alice2", "alice3")),   # S7
+    # S7 below an unresolved fork: alice3 sits only on the nested branch a current resolve discarded
+    "agp/added-on-branch-a-nested-resolve-discarded": (GEN + ("alice2", "bob2", "bob3"),
+                                                       GEN + ("alice2", "alice3", "bob2", "bob3")),
     "agp/pending-add-in-neither": (GEN, GEN),   # S8
     "agp/sign-point-in-neither": (GEN + ("alice2", "bob2"), GEN + ("alice2", "bob2")),   # S8
     "agp/sibling-epochs-both-active": (("alice", "bob", "grace", "frank"), GEN + ("grace", "frank")),   # S9
@@ -53,10 +56,10 @@ class AgpRows(unittest.TestCase):
     def answer(self, name):
         return json.loads(self.v[name]["anchor"])
 
-    def test_rows_are_the_fourteen_catalog_ids(self):
+    def test_rows_are_the_fifteen_catalog_ids(self):
         self.assertEqual(set(self.v), {k for k in catalog.ROWS if k.startswith("agp/")})
         self.assertEqual(set(self.v), set(LISTS) | set(REFUSED))
-        self.assertEqual(len(self.v), 14)
+        self.assertEqual(len(self.v), 15)
 
     def test_every_row_is_an_agree_points_of_the_closed_snapshot_with_the_catalog_code(self):
         for name, v in self.v.items():
@@ -113,6 +116,18 @@ class AgpRows(unittest.TestCase):
         self.assertIn("chain.resolve", methods(acts))
         adds = [a for a in acts if payload(a)["method"] == "local:handsal.device.add"]
         self.assertEqual(len(adds), 2)
+
+    def test_the_nested_row_has_an_unresolved_fork_at_the_root_and_a_resolved_one_below_a_candidate(self):   # S7
+        v = self.v["agp/added-on-branch-a-nested-resolve-discarded"]
+        acts = v["input"]["acts"]
+        adds = {a: payload(a) for a in acts if payload(a)["method"] == "local:handsal.device.add"}
+        parents = [p["parent_receipt_hash"] for p in adds.values()]
+        self.assertEqual(len(adds), 4)
+        self.assertEqual(max(parents.count(p) for p in parents), 2)   # two children of the root and two of one add
+        self.assertEqual(len(set(parents)), 2)
+        resolves = [payload(a) for a in acts if payload(a)["method"] == "local:handsal.chain.resolve"]
+        self.assertEqual(len(resolves), 1)   # the root fork is unresolved, only the nested one is settled
+        self.assertIn(resolves[0]["parent_receipt_hash"], {inputs.receipt_id(a) for a in adds})   # below a candidate
 
     def test_the_pending_row_has_one_primary_signer_and_the_new_key_endorsement_only(self):   # S8
         acts = self.v["agp/pending-add-in-neither"]["input"]["acts"]

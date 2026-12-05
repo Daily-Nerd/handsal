@@ -92,9 +92,58 @@ class Walk(unittest.TestCase):
         self.assertIsNone(fork.walk(w.epoch(a, stale.primary, stale.pop)).fork)
 
 
+class Frontier(unittest.TestCase):
+    """The nodes whose states count for an epoch: the one rule that applies the current resolves everywhere."""
+
+    def nested(self):
+        """The root forks between `a` and `b`; below `a` a second fork, `kept` against `lost`."""
+        w = World()
+        a, b = w.device_add("alice2", ("alice", "bob")), w.device_add("alice3", ("alice", "carol"))
+        kept = w.device_add("bob2", ("alice", "bob"), a, person="bob")
+        lost = w.device_add("bob3", ("alice", "bob"), a, person="bob")
+        return w, a, b, kept, lost
+
+    def test_without_a_fork_it_is_the_tip(self):
+        w = World()
+        a = w.device_add("alice2", ("alice", "bob"))
+        b = w.device_add("bob2", ("bob", "alice"), a)
+        self.assertEqual([n.id for n in fork.frontier(w.epoch(a, b))], [b.id])
+        self.assertEqual([n.id for n in fork.frontier(w.epoch())], [w.id])
+
+    def test_an_unresolved_fork_without_nested_forks_is_the_leaf_below_each_candidate(self):
+        w = World()
+        c1, c2 = two_children(w)
+        below = w.device_add("bob2", ("alice", "bob"), c1, person="bob")
+        self.assertEqual({n.id for n in fork.frontier(w.epoch(c1, c2, below))}, {below.id, c2.id})
+
+    def test_a_nested_unresolved_fork_counts_every_branch_of_it(self):
+        w, a, b, kept, lost = self.nested()
+        self.assertEqual({n.id for n in fork.frontier(w.epoch(a, b, kept, lost))}, {kept.id, lost.id, b.id})
+
+    def test_a_nested_fork_a_current_resolve_settled_follows_only_the_kept_branch(self):
+        w, a, b, kept, lost = self.nested()
+        resolve = w.resolve(("alice", "bob"), [kept, lost], kept, [lost], a)
+        self.assertEqual({n.id for n in fork.frontier(w.epoch(a, b, kept, lost, resolve))}, {kept.id, b.id})
+
+    def test_a_resolved_fork_above_an_unresolved_one_follows_the_chosen_branch_down(self):
+        w, a, b, kept, lost = self.nested()
+        resolve = w.resolve(("alice", "bob"), [a, b], a, [b])
+        self.assertEqual({n.id for n in fork.frontier(w.epoch(a, b, kept, lost, resolve))}, {kept.id, lost.id})
+
+    def test_it_does_not_depend_on_the_order_of_acts(self):
+        w, a, b, kept, lost = self.nested()
+        resolve = w.resolve(("alice", "bob"), [kept, lost], kept, [lost], a)
+        acts = a.acts + b.acts + kept.acts + lost.acts + resolve.acts
+        results = set()
+        for seed in range(6):
+            random.Random(seed).shuffle(acts)
+            results.add(frozenset(n.id for n in fork.frontier(w.epoch(*acts))))
+        self.assertEqual(results, {frozenset({kept.id, b.id})})
+
+
 class ChosenDisagree(unittest.TestCase):
     def test_two_chosen_children_raise(self):
-        """TXT-1.1. Two current resolves that choose different children cannot be built from signed bytes (each must
+        """Two current resolves that choose different children cannot be built from signed bytes (each must
         name the other with evidence that does not exist until the other is signed), and the property test below holds
         it over generated stores. So the walk has no
         branch for it and says so when it meets it. This is the one place a mock stays: it states the impossible
@@ -110,7 +159,7 @@ class ChosenDisagree(unittest.TestCase):
 
 class ChosenChildren(unittest.TestCase):
     def test_the_current_resolves_at_a_node_choose_at_most_one_child_in_every_generated_store(self):
-        """TXT-1.2. Over generated stores (with contested resolves) the set `Resolves.chosen` returns at a node is
+        """Over generated stores (with contested resolves) the set `Resolves.chosen` returns at a node is
         never larger than one, so `walk` has no state in which two chosen children disagree. Three floors keep the
         property from passing on stores that do not exercise it. `contested` counts nodes where two applicable
         resolves choose different children: there the rule is under test, and only the currency of a resolve keeps

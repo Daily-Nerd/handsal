@@ -7,8 +7,9 @@ without `device_kid`, so `production.fill` serves it unchanged. `run` evaluates 
   1 to 3  the pin checks of VR-02 step 6, (a) to (h), with their codes, the store reason at (f) in production
                                                                           (`pinned.folded`)
   4       the fold succeeds, else its error code, `fork` included (`epoch_superseded` where `next` is "yes",
-          a fork being a verdict about an open tip)                        (`pinned.tip`)
-  5       the act-free view of VR-12 then the witness of the policy's mode (`rules_time.act_free_view`)
+          a fork being a verdict about an open tip)                        (`pinned.view_state`)
+  5       the view of VR-12, in the same call, then the witness of the policy's mode
+                                                                           (`pinned.view_state`, `rules_time.tip_witness`)
 
 `ok` names the tip of the pinned epoch's accepted chain: the receipt id of its last primary, or the current
 genesis document hash where the chain is empty (ACT-08, position 0). These are `check-act`'s steps 6 and 14 with
@@ -62,8 +63,11 @@ def run(inp, profiles, allow_fixture, vitni, render_size=render_genesis.render_s
     try:
         pin, epochs = pinned.folded(inp.pin, inp.org, inp.lineage, inp.acts, profiles, allow_fixture,
                                     vitni, render_size, inp.store_reason)
-        epoch, node = pinned.tip(epochs, inp.next)
-        rules_time.act_free_view(epoch, pin, node, inp, vitni)
+        view = pinned.view_state(epochs, inp.next, inp.now, inp.synced_at)
+        if view.code is not None:
+            raise errors.Refused(view.code)
+        node = view.node
+        rules_time.tip_witness(view.epoch, pin, node, inp, vitni)
     except errors.Refused as err:
         return _result(None, err.code)
     except verifier.VerifierUnavailable:

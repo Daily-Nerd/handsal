@@ -27,7 +27,7 @@ from .test_enrolled import PRODUCTION_ONLY, production_world
 SRC = Path(__file__).resolve().parents[1] / "src"
 SPEC = Path(__file__).resolve().parents[3] / "spec" / "profile-interfaces.md"
 ALL = ("alice", "bob", "carol")
-OTHERS = ("check-act", "recheck-act", "check-person", "enrolled", "fold", "sync", "head", "render", "kid", "subset", "genesis-check",
+OTHERS = ("check-act", "recheck-act", "check-person", "enrolled", "fold", "sync", "head", "person-points", "render", "kid", "subset", "genesis-check",
           "genesis-aids", "serve", "", "ADMIT")
 FORBIDDEN = {"valid", "rechecked", "enrolled"}
 UNSUPPORTED = {"error": "unsupported_command"}
@@ -107,6 +107,14 @@ class Table(unittest.TestCase):
         self.assertEqual(run(table, "pool", {**snap, "agree": point("alice.agree")}),
                          {"in_pool": False, "reason": "fixture_profile"})
         self.assertEqual(run(table, "compact", snap), {"drop": None, "reason": "fixture_profile"})
+
+    def test_the_server_has_no_person_points(self):   # CF-17 S9, CF-10: a command is wired where its text says
+        value = {"org": World().id, "person": "alice"}
+        for built in (server.build_commands(FakeVitni()), server.COMMANDS):
+            self.assertNotIn("person-points", built)
+            self.assertEqual(run(built, "person-points", value), UNSUPPORTED)
+        self.assertNotIn("person-points", commands.admission_handlers(server.BUILD))
+        self.assertNotIn("person-points", NAMED)
 
 
 class SpecSurface(unittest.TestCase):

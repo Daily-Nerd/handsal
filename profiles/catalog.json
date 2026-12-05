@@ -26,5 +26,12 @@
     "fixture": "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA",
     "bundle": "uEiBhBUXIuQ0u3VH8maMnV0FZBYbqbSKbvHjsP8TdZ6gNTg",
     "tag": "v0.6.0"
+  },
+  {
+    "label": "edition-5",
+    "production": "uEiC3RTDBz7NTa244sFgY8gvbzHbFHwh5gGdtppurtGUGiA",
+    "fixture": "uEiCBKvaBtYKfLTBy5LkApB3hRFUoUOn8EopmwoYA8X_ywQ",
+    "bundle": "uEiBZ4nnf5ljzIzP6sqfCiI0Cu6SpoFzxEMkynYt2O5UWJA",
+    "tag": "v0.7.0"
   }
 ]

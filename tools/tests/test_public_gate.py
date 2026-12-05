@@ -20,6 +20,8 @@ EM_DASH = chr(0x2014)
 # stored reversed: written forward, this file would trip the gate it implements
 _BANNED_REVERSED = ("idnere", "nomiad", "sisenmana", "ovyk", "rengiscexe", "edualc", "ciporhtna", "htiw detareneg", "derohtua-oc", "_noisses")
 BANNED = tuple(w[::-1] for w in _BANNED_REVERSED)
+# the names that count only at the start of a word: the start of the path of a chat url, which a noun may end in
+AT_WORD_START = tuple(w[::-1] for w in ("_noisses",))
 # shapes that look like a rule id and are not one (a hash, a curve, a charset)
 RULE_ID = re.compile(r"\b[A-Z][0-9A-Z]{0,5}-[0-9]+")
 NOT_RULE_IDS = re.compile(r"^(SHA-[0-9]+|P-256|ES-256|UTF-8|ISO-[0-9]+|RFC-[0-9]+)$")
@@ -30,6 +32,11 @@ LABEL = re.compile(r"\b(?:SD|M)[0-9]+\b")
 # or an ES256 signature (86). They are cut out before the ids are looked for, so a word is still a word whatever follows it.
 ENCODED = re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*"
                      r"|(?<![A-Za-z0-9_-])(?:uEi[A-Za-z0-9_-]{44}|[A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{86})(?![A-Za-z0-9_-])")
+# A vector shows a kid or a hash in its short form, three groups of four characters joined by one space (a rendered line
+# of `render`): data derived from the hash, so it can spell an id too. It is cut out of the files a generator writes
+# (`is_generated`), where the shape is exact, and never out of prose, where three short words could hide an id.
+SHORT_FORM = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{4}(?: [A-Za-z0-9_-]{4}){2}(?![A-Za-z0-9_-])")
+VECTORS_DIR = "conformance/vectors/"
 MIN_SPEC_IDS = 50
 
 
@@ -46,14 +53,28 @@ def spec_ids():
     return found
 
 
-def violations(text, allowed):
-    """The reasons `text` may not be published, as a list of strings (empty means clean)."""
+def spells(name, low):
+    """Whether the lower-cased text `low` holds the banned `name`: anywhere, or at the start of a word for the names of
+    `AT_WORD_START`."""
+    return re.search((r"\b" if name in AT_WORD_START else "") + re.escape(name.lower()), low) is not None
+
+
+def is_generated(name):
+    """Whether the repository path `name` is a vector file: written by the generator, not by a person."""
+    return name.startswith(VECTORS_DIR) and name.endswith(".json") and "/" not in name[len(VECTORS_DIR):]
+
+
+def violations(text, allowed, generated=False):
+    """The reasons `text` may not be published, as a list of strings (empty means clean). `generated` is true for the
+    text of a vector file, whose short forms of a hash are data (`SHORT_FORM`)."""
     found = []
     if EM_DASH in text:
         found.append("em-dash")
+    text = ENCODED.sub(" ", text)   # encoded data can spell any four letters: it is cut out before names and ids are read
+    if generated:
+        text = SHORT_FORM.sub(" ", text)
     low = text.lower()
-    found.extend("banned name: " + w for w in BANNED if w.lower() in low)
-    text = ENCODED.sub(" ", text)
+    found.extend("banned name: " + w for w in BANNED if spells(w, low))
     for token in sorted(set(RULE_ID.findall(text)) | set(LABEL.findall(text))):
         if token not in allowed and not NOT_RULE_IDS.match(token):
             found.append("id not in spec: " + token)
@@ -90,6 +111,27 @@ class Checker(unittest.TestCase):
             with self.subTest(word=word):
                 self.assertTrue(violations("x " + word.upper() + " y", self.ALLOWED))
 
+    def test_the_start_of_a_chat_url_is_found_and_a_word_that_ends_in_it_is_not(self):
+        """The name is the start of the path of a chat url: it counts at the start of a word, so a word that merely
+        ends in it (a noun made of `pos` and the name) is no violation. Built from parts for this file's gate."""
+        name = "s" + "ession_"
+        for text in (name + "01Abc", "see https://example.org/code/" + name + "01Abc", "(" + name + "x)", "a " + name.upper()):
+            with self.subTest(text=text):
+                self.assertEqual(violations(text, self.ALLOWED), ["banned name: " + name])
+        for text in ("pos" + name + "x", "the pos" + name + "of a key", "x" + name):
+            with self.subTest(text=text):
+                self.assertEqual(violations(text, self.ALLOWED), [])
+
+    def test_a_banned_name_that_encoded_data_happens_to_spell_is_not_a_name(self):
+        """A signature is base64url, so it can spell any four letters. The shapes of `ENCODED` are cut out before the
+        names are looked for, as before the ids; a name next to such data is still a name."""
+        spelled = BANNED[0]
+        signature = "c" * 40 + spelled + "d" * (86 - 40 - len(spelled))
+        jws = "eyJhbGciOiJFUzI1NiJ9.eyJ4Ijoic" + "Gx1cyJ9." + signature
+        self.assertEqual(len(signature), 86)
+        self.assertEqual(violations('"%s"' % jws, self.ALLOWED), [])
+        self.assertEqual(violations('"%s" and %s' % (jws, spelled), self.ALLOWED), ["banned name: " + spelled])
+
     def test_an_em_dash_is_found(self):
         self.assertEqual(violations("a " + EM_DASH + " b", self.ALLOWED), ["em-dash"])
 
@@ -109,6 +151,24 @@ class Checker(unittest.TestCase):
         for text in (jws, '{"y":"%s"}' % coordinate, "org %s," % hashstr, '"sig":"%s"' % signature):
             with self.subTest(text=text):
                 self.assertEqual(violations(text, self.ALLOWED), [])
+
+    def test_the_short_form_of_a_hash_in_a_vector_that_spells_an_id_is_not_an_id(self):
+        """A vector renders a kid or a hash as three groups of four characters joined by one space: data derived from the
+        hash, which can spell an id as any encoded text can. The shape is cut out of generated data only; prose is read
+        whole, so the same words in a spec line are still an id."""
+        shown = "Org: " + "CuT0 E2f0 " + "W" + "-1O" + " Add device"
+        escaped = '"text":"%s\\nSigner: abcd"' % shown
+        self.assertEqual(violations(escaped, self.ALLOWED, generated=True), [])
+        self.assertEqual(violations(shown, self.ALLOWED), ["id not in spec: W" + "-1"])
+        token = "TXT" + "-1"
+        self.assertEqual(violations("see %s and more" % token, self.ALLOWED, generated=True), ["id not in spec: " + token])
+
+    def test_only_the_files_a_generator_writes_are_generated_data(self):
+        self.assertTrue(is_generated("conformance/vectors/rnd.resolve-max-caps-fits.json"))
+        for name in ("conformance/vectors/_gen/groups/ppt.py", "spec/profile.md", "conformance/CONTRACT.md",
+                     "conformance/vector-ids.json"):
+            with self.subTest(name=name):
+                self.assertFalse(is_generated(name))
 
     def test_an_id_in_prose_is_found_whatever_follows_or_surrounds_it(self):
         token = "TXT" + "-1"
@@ -175,7 +235,8 @@ class ChangeFiles(unittest.TestCase):
             path = ROOT / name
             if path.is_file():
                 checked += 1
-                for reason in violations(path.read_text(encoding="utf-8", errors="replace"), allowed):
+                text = path.read_text(encoding="utf-8", errors="replace")
+                for reason in violations(text, allowed, generated=is_generated(name)):
                     problems.append("%s: %s" % (name, reason))
         self.assertEqual(problems, [])
         print("GATE-OK %d files" % checked)

@@ -67,13 +67,21 @@ def fresh_view(epoch, now, synced_at, next_):
         raise _refuse("stale_view")
 
 
-def act_free_view(epoch, pin, node, inp, vitni):
-    """The view of the state at `node` when no act is judged: `fresh_view`, then the witness of the epoch's mode
-    (WT-04, WT-05, WT-10). The one owner of that order (WT-07) for the two callers that hold no act, `enrolled`
-    step 6 and `head` step 5. `inp` holds `now`, `synced_at`, `next` and `tip_statement`. `check-act` step 14 keeps
-    its own steps (`view`, `witness`), because the act's head sits between the age and the witness there."""
-    fresh_view(epoch, inp.now, inp.synced_at, inp.next)
+def tip_witness(epoch, pin, node, inp, vitni):
+    """The witness of the epoch's mode (WT-04, WT-05, WT-10) for the statement `inp.tip_statement` against the position
+    `node` of the accepted chain, with no view rule before it. `inp` holds `now` and `tip_statement`. The commands
+    that answer the view as a label (`person-points`) run it only where the view is fresh; `act_free_view` runs it
+    after `fresh_view`."""
     check_statement(inp.tip_statement, Context(epoch, pin.org, pin.genesis, inp.now, tree.positions(node)), vitni)
+
+
+def act_free_view(epoch, pin, node, inp, vitni):
+    """The view of the state at `node` when no act is judged: `fresh_view`, then `tip_witness` (WT-04, WT-05,
+    WT-10). The one owner of that order (WT-07) for the callers that hold no act, `enrolled` step 6 and `head`
+    step 5. `inp` holds `now`, `synced_at`, `next` and `tip_statement`. `check-act` step 14 keeps its own steps
+    (`view`, `witness`), because the act's head sits between the age and the witness there."""
+    fresh_view(epoch, inp.now, inp.synced_at, inp.next)
+    tip_witness(epoch, pin, node, inp, vitni)
 
 
 def view(ctx):

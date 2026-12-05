@@ -20,7 +20,8 @@ from functools import cached_property
 from handsal_check import chain, encoding, errors, genesis, retain
 
 from . import store_world as SW
-from . import v042_tree
+from . import release_tree
+from .release_base import LAST_RELEASE
 from .act_builder import head_of
 from .checkact_world import probe_for
 from .genesis_fixtures import change, policy
@@ -253,17 +254,15 @@ def sibling_store(seed, profile=None):
 
 # ---- what a reader reads, by the last release
 
-TAG = "v0.4.2"
+
+def _release(name, tag=LAST_RELEASE):
+    """The module `name` of the package at the release `tag`, the last release unless a test names an older one."""
+    return release_tree.module(release_tree.load(tag), name)
 
 
-def _release(name):
-    """The module `name` of the package at the last release."""
-    return v042_tree.module(v042_tree.load(TAG), name)
-
-
-def release_profiles():
-    """The editions of the last release with no fixture kid, as the production table builds them."""
-    profiles = _release("profiles")
+def release_profiles(tag=LAST_RELEASE):
+    """The editions of the release `tag` with no fixture kid, as the production table builds them."""
+    profiles = _release("profiles", tag)
     return profiles.ProfileSet([profiles.Edition(profiles.Version(v.position, v.label, v.reg, frozenset()), production, fixture)
                                 for v, production, fixture in profiles.load().editions()])
 
@@ -286,7 +285,9 @@ def read_oracle(acts, docs, pin_doc, org):
     except errors_.Refused:
         return None
     epochs = tip.epochs()
-    below, _ = sync_._descendants(index, genesis.doc_hash(path[-1]["doc"]), tip)
+    pin = genesis.doc_hash(path[-1]["doc"])
+    found = sync_._documents(index, path, tip)
+    below = {key: item for key, item in found.valid.items() if key in found.cone and key != pin}   # the pin's valid descendants
     anchors = {genesis.doc_hash(entry["doc"]): found for entry, found in zip(path, epochs)}
     entries = {genesis.doc_hash(entry["doc"]): entry for entry in path}
     for key, (entry, found) in below.items():

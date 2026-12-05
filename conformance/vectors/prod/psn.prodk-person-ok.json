@@ -1,11 +1,11 @@
 {
-  "anchor": "{\"claim\":\"person_decision\",\"class\":\"apple-se-bio\",\"not_proven\":[\"class\",\"enrollment\",\"replay\",\"revocation\"],\"reason\":\"ok\",\"receipt_id\":\"uEiDBRqN6z35rZ5LKo0cYPlwJZYePG4kldKVT4AMo1feKLg\"}",
+  "anchor": "{\"claim\":\"person_decision\",\"class\":\"apple-se-bio\",\"not_proven\":[\"class\",\"enrollment\",\"replay\",\"revocation\"],\"reason\":\"ok\",\"receipt_id\":\"uEiCLwElyEhYvGQRprKPskpm08Wgn-QtSGWmUcTZoESWgAg\"}",
   "command": "check-person",
   "input": {
     "action": "ratify ruling",
     "consumer": "notes",
     "decision_b64": "UnVsaW5nIDAwMDE6IGtlZXAgdGhlIHJldHJ5IGxpbWl0IGF0IHRocmVlLgo=",
-    "jws": "eyJhbGciOiJFUzI1NiIsImtpZCI6Ik05SEg5ejZrX1ZKS2FfLU96MHoydUxsa2R0VkNRSWxOWWVHOXNQUGxaazQifQ.eyJhY3Rpb25fcmVmIjpudWxsLCJiaW5kaW5nIjoibG9jYWwiLCJjb3N0Ijp7InJhaWxfcmVmIjpudWxsLCJ0b2tlbnMiOiIwIiwidXNkX21pY3JvcyI6IjAiLCJ3YWxsX21zIjoiMCJ9LCJleHQiOnsiZGV2LmhhbmRzYWwvcGVyc29uIjp7ImJvZHkiOnsiYWN0aW9uIjoicmF0aWZ5IHJ1bGluZyIsImNvbnN1bWVyIjoibm90ZXMiLCJwcm9maWxlIjoidUVpQVFfN3VlYkZVLW5HUF82NWtaOGxCN0ZKRHU1VUR4UVJjYkhuMFZlcE1BcnciLCJzdWJqZWN0IjoicnVsaW5nLTAwMDEifSwiZXhwaXJlcyI6IjIwMjYtMTEtMDhUMTI6NTk6MDBaIiwia2lkIjoiTTlISDl6NmtfVkpLYV8tT3owejJ1TGxrZHRWQ1FJbE5ZZUc5c1BQbFprNCJ9fSwiaW5wdXRzX2hhc2giOiJ1RWlEYjhIYi1FRnhnUjRybmwteHBuaHh1dzJxRlo3NUIzV3o4elFiZ3czbDNkQSIsImxvZ19wb2xpY3kiOiJiZXN0X2VmZm9ydCIsIm1ldGhvZCI6ImxvY2FsOmhhbmRzYWwucGVyc29uLmRlY2lzaW9uIiwibm9uY2UiOiJ1RWlCYUN4Z2t0eHV4VTJhVEtYNGtpV3A1cEJGMVhzeHh0SHZnYmw2c2ZFRXpEQSIsIm91dHB1dHNfaGFzaCI6InVFaUN2dDdZN1d2NzJ0MlluOWdBTnFJT3FJTExncjM1c19MbHdJTHI0cExJS0hRIiwicGFyZW50X3BlcmZvcm1lcl9pZCI6bnVsbCwicGFyZW50X3JlY2VpcHRfaGFzaCI6bnVsbCwicGVyZm9ybWVyX2lkIjoiYWxpY2UiLCJyZWFzb24iOm51bGwsInJlcXVlc3Rlcl9pZCI6bnVsbCwic3RhdHVzIjoiT0siLCJ0cyI6IjIwMjYtMTEtMDhUMTE6NTk6MDBaIiwidiI6InZpdG5pLzAuMiJ9.HBb0jOXh0_919YOecvqMzkqcrI27GSZMDOTDygGywhhPSIKbkUJN00bwP9F9MdrQGREwHYEsJUr-1cHe6NyH9Q",
+    "jws": "eyJhbGciOiJFUzI1NiIsImtpZCI6IllYdUxMN04zaWxVZ0tHdkJzcG9ZX0JkZjNCZDM0b3hMTE1hMmRqbnlZUEkifQ.eyJhY3Rpb25fcmVmIjpudWxsLCJiaW5kaW5nIjoibG9jYWwiLCJjb3N0Ijp7InJhaWxfcmVmIjpudWxsLCJ0b2tlbnMiOiIwIiwidXNkX21pY3JvcyI6IjAiLCJ3YWxsX21zIjoiMCJ9LCJleHQiOnsiZGV2LmhhbmRzYWwvcGVyc29uIjp7ImJvZHkiOnsiYWN0aW9uIjoicmF0aWZ5IHJ1bGluZyIsImNvbnN1bWVyIjoibm90ZXMiLCJwcm9maWxlIjoidUVpQzNSVERCejdOVGEyNDRzRmdZOGd2YnpIYkZId2g1Z0dkdHBwdXJ0R1VHaUEiLCJzdWJqZWN0IjoicnVsaW5nLTAwMDEifSwiZXhwaXJlcyI6IjIwMjYtMTEtMDhUMTI6NTk6MDBaIiwia2lkIjoiWVh1TEw3TjNpbFVnS0d2QnNwb1lfQmRmM0JkMzRveExMTWEyZGpueVlQSSJ9fSwiaW5wdXRzX2hhc2giOiJ1RWlEYjhIYi1FRnhnUjRybmwteHBuaHh1dzJxRlo3NUIzV3o4elFiZ3czbDNkQSIsImxvZ19wb2xpY3kiOiJiZXN0X2VmZm9ydCIsIm1ldGhvZCI6ImxvY2FsOmhhbmRzYWwucGVyc29uLmRlY2lzaW9uIiwibm9uY2UiOiJ1RWlDOHV5QzM3Q1Uxem16bms5ekZJc2dpVDhlQTBHYjM2MDhwNllvQ1FZZDB5USIsIm91dHB1dHNfaGFzaCI6InVFaUN2dDdZN1d2NzJ0MlluOWdBTnFJT3FJTExncjM1c19MbHdJTHI0cExJS0hRIiwicGFyZW50X3BlcmZvcm1lcl9pZCI6bnVsbCwicGFyZW50X3JlY2VpcHRfaGFzaCI6bnVsbCwicGVyZm9ybWVyX2lkIjoiYWxpY2UiLCJyZWFzb24iOm51bGwsInJlcXVlc3Rlcl9pZCI6bnVsbCwic3RhdHVzIjoiT0siLCJ0cyI6IjIwMjYtMTEtMDhUMTE6NTk6MDBaIiwidiI6InZpdG5pLzAuMiJ9.vGswRGJsewa-s_NoagumxB6Qu0OIsrohKCd_mgSmi3woVubeE2GajKJTbN2eM_0rVpkRZXrjO44llNPhZ1GVlw",
     "now": "2026-11-08T12:00:00Z",
     "set": {
       "keys": [
@@ -13,8 +13,8 @@
           "class": "apple-se-bio",
           "person": "alice",
           "sign": {
-            "x": "huNPjQxph9oefNwm_ISOMIaazDjYL859jkpK84PWQgw",
-            "y": "8C0ZcVpUB1RmSsKIdDz1wIl6-mV8pk6iEpBhx00jxvo"
+            "x": "-rXq0wqJZLei_3sPRY86fzLpLNddPECUiLHTnu94OkA",
+            "y": "dc6X132nfltsaJUTq0wS8z494VPSVQU9bTrpbYbeIcc"
           }
         }
       ]
