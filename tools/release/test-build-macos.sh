@@ -89,7 +89,7 @@ repo=$tmp/repo
 mkdir -p "$repo/tools/release" "$repo/checker/python" "$repo/signer/apple"
 printf '// fixture package\n' >"$repo/signer/apple/Package.swift"
 cp "$root/tools/artifact_hashes.py" "$root/tools/pack_licenses.py" "$repo/tools/"
-for f in build-macos.sh build-vitni.sh release-lib.sh go-version; do cp "$root/tools/release/$f" "$repo/tools/release/" 2>/dev/null; done
+for f in build-macos.sh build-swift.sh build-vitni.sh release-lib.sh go-version; do cp "$root/tools/release/$f" "$repo/tools/release/" 2>/dev/null; done
 cp -R "$root/checker/python/packaging" "$root/checker/python/src" "$repo/checker/python/"
 printf '__pycache__/\n*.pyc\n' >"$repo/.gitignore"
 printf '%s\n' "$vitni_commit" >"$repo/tools/release/vitni-commit"
