@@ -4,7 +4,8 @@ import Testing
 
 private let kid = "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI"
 private let ts = "2026-11-08T11:59:00Z"
-private let profile = "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA"
+// the current edition's production hash, read from the profile table, never copied
+private let profile = Profiles.standard.production
 
 /// ACT-15: the form of a person statement and the one reader of it. The signature is not read here, so a JWS of a
 /// payload with a zero signature is enough to test the form.

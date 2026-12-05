@@ -4,7 +4,8 @@ import Testing
 
 private let kid = "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI"
 private let ts = "2026-11-08T11:59:00Z"
-private let profile = "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA"
+// the current edition's production hash, read from the profile table, never copied
+private let profile = Profiles.standard.production
 
 private func members(_ draft: JValue = personDraft()) -> [String: JValue] {
     guard case .object(let m) = draft else { return [:] }
