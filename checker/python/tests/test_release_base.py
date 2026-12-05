@@ -9,6 +9,8 @@ import json
 import unittest
 from pathlib import Path
 
+from .fold_commands import COMMAND_MODULES
+
 from . import (identity_guards, release_base, release_tree, sync_worlds, test_fold_differential,
                test_fold_identity)
 
@@ -77,6 +79,102 @@ class Loading(unittest.TestCase):
         old = release_tree.load(release_base.LAST_RELEASE)
         self.assertEqual(old.__name__, release_tree.name_of(release_base.LAST_RELEASE))
         self.assertEqual(release_tree.name_of("v0.4.2"), "handsal_check_v042")
+
+
+CATALOG_ROWS = [{"label": "edition-1", "tag": "v0.1.0"}, {"label": "edition-2", "tag": "v0.2.0"}]
+EDIT = (("resolve", "x", "y"),)
+UNKNOWN_ID = "CF-%d" % 99   # a requirement id no heading of the spec defines
+
+
+def planted(**kw):
+    """An `AnswerChange` that is well formed for `CATALOG_ROWS` (its edition is edition-3), with fields replaced."""
+    fields = dict(edition="edition-3", command="agree-points", spec_id="CF-16", reason="a reason", edits=EDIT)
+    fields.update(kw)
+    return release_base.AnswerChange(**fields)
+
+
+class AnswerChangeProblems(unittest.TestCase):
+    """The list of answer changes lasts only until the tag of its edition (the fourth check of the differential)."""
+
+    def problems(self, changes, rows=CATALOG_ROWS, ids=("CF-16", "CF-08")):
+        return release_base.answer_change_problems(changes, rows, ids)
+
+    def test_none_is_no_list_and_a_well_formed_entry_has_no_problem(self):
+        self.assertEqual(self.problems(None), [])
+        self.assertEqual(self.problems((planted(),)), [])
+
+    def test_the_live_list_is_none_or_well_formed(self):
+        catalog = json.loads(release_base.CATALOG.read_text(encoding="utf-8"))
+        self.assertEqual(release_base.answer_change_problems(release_base.ANSWER_CHANGES, catalog,
+                                                             release_base.spec_ids()), [])
+
+    def test_an_empty_tuple_must_be_none(self):
+        self.assertEqual(self.problems(()), ["the list is empty: it is None"])
+
+    def test_an_entry_of_an_edition_that_has_a_tag_is_stale(self):
+        self.assertEqual(self.problems((planted(edition="edition-2"),)),
+                         ["edition-2 has a tag: set ANSWER_CHANGES to None"])
+
+    def test_an_entry_of_an_edition_that_is_not_the_pending_one_is_wrong(self):
+        self.assertEqual(self.problems((planted(edition="edition-9"),)),
+                         ["edition-9 is not the pending edition edition-3"])
+
+    def test_a_command_outside_the_fold_commands_is_wrong(self):
+        self.assertEqual(self.problems((planted(command="sync"),)), ["sync is no fold command of COMMAND_MODULES"])
+        self.assertIn("agree-points", COMMAND_MODULES)
+
+    def test_a_spec_id_the_spec_does_not_define_is_wrong(self):
+        self.assertEqual(self.problems((planted(spec_id=UNKNOWN_ID),)), ["%s is no requirement of the spec" % UNKNOWN_ID])
+
+    def test_an_entry_without_a_reason_or_without_edits_is_wrong(self):
+        self.assertEqual(self.problems((planted(reason=" "),)), ["agree-points: no reason"])
+        self.assertEqual(self.problems((planted(edits=()),)), ["agree-points: no edit"])
+
+    def test_every_problem_of_every_entry_is_reported(self):
+        wrong = self.problems((planted(spec_id=UNKNOWN_ID), planted(command="sync", reason="")))
+        self.assertEqual(len(wrong), 3)
+
+    def test_the_spec_ids_are_the_headings_of_the_spec(self):
+        ids = release_base.spec_ids()
+        self.assertIn("CF-16", ids)
+        self.assertGreater(len(ids), 100)
+
+    def test_no_list_admits_the_plain_release(self):
+        self.assertIsNone(release_base.ANSWER_CHANGES)
+        self.assertIs(release_base.admitted(), release_tree.load(release_base.LAST_RELEASE))
+
+
+class Rewriting(unittest.TestCase):
+    """`release_tree.load_rewritten`: edits of the release's source, each text found exactly once."""
+    CHOSEN = "        return {x.choose for x in self.at(node) if self.current(x)}"
+
+    def test_a_text_that_is_absent_or_repeated_is_an_error(self):
+        for old in ("no such text in the module", "self.epoch"):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                release_tree.load_rewritten(release_base.LAST_RELEASE, [("resolve", old, "x")])
+
+    def test_a_module_that_is_not_in_the_release_is_an_error(self):
+        with self.assertRaises(ValueError):
+            release_tree.load_rewritten(release_base.LAST_RELEASE, [("no_such_module", "x", "y")])
+
+    def test_edits_apply_in_order_each_to_the_text_the_one_before_left(self):
+        package = release_tree.load_rewritten(release_base.LAST_RELEASE, [
+            ("resolve", self.CHOSEN, "        return set()   # planted"),
+            ("resolve", "# planted", "# planted twice")])
+        text = Path(release_tree.module(package, "resolve").__file__).read_text(encoding="utf-8")
+        self.assertIn("return set()   # planted twice", text)
+        self.assertNotIn(self.CHOSEN, text)
+
+    def test_an_edit_of_the_release_leaves_the_release_itself_alone(self):
+        release_tree.load_rewritten(release_base.LAST_RELEASE, [("resolve", self.CHOSEN, "        return set()")])
+        text = Path(release_tree.module(release_tree.load(release_base.LAST_RELEASE), "resolve").__file__).read_text(
+            encoding="utf-8")
+        self.assertIn(self.CHOSEN, text)
+
+    def test_load_edited_is_a_rewrite_of_one_edit(self):
+        package = release_tree.load_edited(release_base.LAST_RELEASE, "resolve", self.CHOSEN, "        return set()")
+        text = Path(release_tree.module(package, "resolve").__file__).read_text(encoding="utf-8")
+        self.assertNotIn(self.CHOSEN, text)
 
 
 if __name__ == "__main__":

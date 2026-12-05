@@ -12,16 +12,18 @@ A store holds the documents of one profile the release implements: seed `s` draw
 store each, and both packages accept every one of them. The default run covers `DEFAULT_SEEDS` stores; `HANDSAL_DIFF_SEEDS` names a larger count for the evidence run, and it
 is the only place a count is set.
 """
+import importlib.util
 import json
 import os
 import random
 import unittest
 from collections import namedtuple
+from unittest import mock
 
 import handsal_check as current
 from handsal_check import errors, snapshot
 
-from . import release_tree
+from . import release_base, release_tree, test_fold_identity
 from .release_base import LAST_RELEASE
 from .act_builder import FakeVitni, head_of, kid_of
 from .checkact_world import NOW, Scenario, probe_for
@@ -47,7 +49,8 @@ class Side:
 
     def __init__(self, package):
         self.name = package.__name__
-        self.modules = {command: release_tree.module(package, name) for command, name in MODULES.items()}
+        self.modules = {command: release_tree.module(package, name) for command, name in MODULES.items()
+                        if importlib.util.find_spec("%s.%s" % (package.__name__, name)) is not None}
         self.verifier = release_tree.module(package, "verifier")
         self.errors = release_tree.module(package, "errors")
         self.render_size = release_tree.module(package, "render_genesis").render_size
@@ -133,13 +136,16 @@ def answered(line):
     return not line.startswith(("Refused", "Malformed")) and json.loads(line).get("active") is not None
 
 
-Compared = namedtuple("Compared", "answers differences forms opened")
+Compared = namedtuple("Compared", "answers differences forms opened skipped")
 
 
 def compare(old, new, seeds, shapes=(False, True)):
     """The `Compared` of the packages `old` and `new` over the stores of the `seeds`: how many answers, the
-    differences, how many store forms and how many of them `old` opened (its `agree-points` gave an answer, not a `reason`)."""
+    differences, how many store forms and how many of them `old` opened (its `agree-points` gave an answer, not a `reason`),
+    and the `skipped` commands: those of `MODULES` that `old` has no module for, which are the edition's new commands and
+    are not asked."""
     sides = Side(old), Side(new)
+    skipped = frozenset(command for command in MODULES if command not in sides[0].modules)
     scenarios = {}
     compared, differences, forms, opened = 0, [], 0, 0
     for seed, form, snap, heads in stores(seeds, old, shapes):
@@ -147,13 +153,15 @@ def compare(old, new, seeds, shapes=(False, True)):
         scenario = scenarios.setdefault(profile, Scenario(World(profile=profile)))
         forms += 1
         for command, value in inputs(snap, heads, scenario):
+            if command in skipped:
+                continue
             then, now = (side.answer(command, value) for side in sides)
             compared += 1
             if command == "agree-points" and answered(then):
                 opened += 1
             if then != now:
                 differences.append({"seed": seed, "form": form, "command": command, "old": then[:160], "new": now[:160]})
-    return Compared(compared, differences, forms, opened)
+    return Compared(compared, differences, forms, opened, skipped)
 
 
 class Loading(unittest.TestCase):
@@ -179,10 +187,21 @@ class Loading(unittest.TestCase):
                 release_tree.load_edited(LAST_RELEASE, "resolve", old, "x")
 
 
+def commands_of(modules):
+    """The commands of `COMMAND_MODULES` that the modules `modules` implement."""
+    return frozenset(command for command, name in MODULES.items() if name in modules)
+
+
+def new_commands():
+    """The commands the edition waiting for its tag adds: the base release has no module for them."""
+    return commands_of((test_fold_identity.EVALUATION_CHANGE or {"new_files": ()})["new_files"])
+
+
 class Differential(unittest.TestCase):
     def test_the_answers_of_the_tag_and_of_this_tree_are_the_same(self):
-        result = compare(release_tree.load(LAST_RELEASE), current, range(SEEDS))
+        result = compare(release_base.admitted(), current, range(SEEDS))
         self.assertGreater(result.answers, 0)
+        self.assertEqual(result.skipped, new_commands(), "a command is skipped only because its module is new")
         self.assertEqual(result.differences, [], "%d of %d answers differ" % (len(result.differences), result.answers))
         self.assertGreaterEqual(result.opened, OPENING_FLOOR * result.forms,
                                 "only %d of %d store forms open" % (result.opened, result.forms))
@@ -192,6 +211,71 @@ class Differential(unittest.TestCase):
         two that do are named: the control below shows the comparison reacts when that judgement is wrong."""
         result = compare(release_tree.load(LAST_RELEASE), current, OVERRIDE_SEEDS, shapes=(True,))
         self.assertEqual(result.differences, [], "%d of %d answers differ" % (len(result.differences), result.answers))
+
+
+def effect_problems(change, seeds):
+    """What is wrong with the effect of `change` (an `AnswerChange`) over `seeds`: its edits move no answer of the
+    release (the entry says nothing), or move the answers of a command other than its own (the edit is wider than the
+    change it states)."""
+    base = release_tree.load(LAST_RELEASE)
+    result = compare(base, release_tree.load_rewritten(LAST_RELEASE, change.edits), seeds)
+    moved = {d["command"] for d in result.differences}
+    if not moved:
+        return ["%s: its edits change no answer over %d answers" % (change.command, result.answers)]
+    if moved != {change.command}:
+        return ["%s: its edits move %s" % (change.command, sorted(moved))]
+    return []
+
+
+class AnswerChanges(unittest.TestCase):
+    """The answer changes of the edition waiting for its tag: what the list says is what it does, and it ends with the tag."""
+    CHOSEN = "        return {x.choose for x in self.at(node) if self.current(x)}"
+
+    def planted(self, command, edits):
+        return release_base.AnswerChange(release_base.PENDING_EDITION, command, "CF-16", "planted for a control", edits)
+
+    def test_each_change_moves_its_command_and_only_it(self):
+        for change in release_base.ANSWER_CHANGES or ():
+            with self.subTest(command=change.command):
+                self.assertEqual(effect_problems(change, range(SEEDS)), [])
+
+    def test_the_list_lasts_only_until_its_tag(self):
+        catalog = json.loads(release_base.CATALOG.read_text(encoding="utf-8"))
+        self.assertEqual(release_base.answer_change_problems(release_base.ANSWER_CHANGES, catalog,
+                                                             release_base.spec_ids()), [])
+
+    def test_an_entry_whose_edit_moves_one_command_and_only_it_passes(self):
+        """No device counts at the tip of a store without a fork: only `agree-points` reads `_leaves`."""
+        change = self.planted("agree-points", (("agreepoints", "        return [walked.chain[-1]]", "        return []"),))
+        self.assertEqual(effect_problems(change, range(DEFAULT_SEEDS)), [])
+
+    def test_an_entry_whose_edit_moves_a_second_command_fails(self):
+        change = self.planted("fold", (("resolve", self.CHOSEN, "        return {x.choose for x in self.at(node)}"),))
+        problems = effect_problems(change, CONTROL_SEEDS)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("its edits move", problems[0])
+        self.assertIn("agree-points", problems[0])
+
+    def test_an_entry_whose_edit_changes_nothing_fails(self):
+        change = self.planted("fold", (("resolve", self.CHOSEN, self.CHOSEN),))
+        self.assertEqual(len(effect_problems(change, CONTROL_SEEDS)), 1)
+        self.assertIn("change no answer", effect_problems(change, CONTROL_SEEDS)[0])
+
+
+class Skipping(unittest.TestCase):
+    """A command whose module the base release lacks is not compared: it is the edition's new command."""
+
+    def test_a_command_with_no_module_in_the_release_is_skipped_and_named(self):
+        with mock.patch.dict(MODULES, {"no-such-command": "no_such_module"}):
+            old = release_tree.load(LAST_RELEASE)
+            self.assertNotIn("no-such-command", Side(old).modules)
+            result = compare(old, current, [0], shapes=(False,))
+        self.assertEqual(result.skipped, frozenset({"no-such-command"}))
+        self.assertGreater(result.answers, 0)
+        self.assertEqual(result.differences, [])
+
+    def test_a_release_that_has_every_module_skips_nothing(self):
+        self.assertEqual(compare(release_tree.load(LAST_RELEASE), current, [0], shapes=(False,)).skipped, frozenset())
 
 
 class Control(unittest.TestCase):

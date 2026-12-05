@@ -4,11 +4,22 @@
 else is edited. `PENDING_EDITION` is the label of the edition after it, the one a list scoped to an edition may name.
 Every guard that reads a release (`identity_guards`, `test_fold_identity`, `test_fold_differential`, `sync_worlds`)
 imports them from here; a second name for the same thing is a test failure (`test_release_base`).
+
+`ANSWER_CHANGES` is the one place an answer may differ from the last release while the edition that changes it waits
+for its tag. It is None outside such an edition. An entry names the command, the requirement of the spec that says the
+new answer, the reason, and the edit of the release's source that states the change (`release_tree.load_rewritten`):
+the differential then holds the current tree to the release with those edits applied (`admitted`), on every seed, and
+the entry cannot outlive its tag (`answer_change_problems`). A list of seeds or of outputs is never an allowance.
 """
 import json
 import re
+from collections import namedtuple
 from pathlib import Path
 
+from . import release_tree
+from .fold_commands import COMMAND_MODULES
+
+SPEC = Path(__file__).resolve().parents[3] / "spec"
 CATALOG = Path(__file__).resolve().parents[1] / "src" / "handsal_check" / "data" / "profiles" / "catalog.json"
 
 
@@ -26,3 +37,52 @@ def pending_edition(rows):
 _ROWS = json.loads(CATALOG.read_text(encoding="utf-8"))
 LAST_RELEASE = _ROWS[-1]["tag"]
 PENDING_EDITION = pending_edition(_ROWS)
+
+
+AnswerChange = namedtuple("AnswerChange", "edition command spec_id reason edits")   # edits: (module, old, new) of the release
+
+# None outside an edition that moves an answer on purpose; at the tag of its edition it must be None again.
+ANSWER_CHANGES = None
+
+
+def spec_ids():
+    """The ids the spec defines: the `### XX-n` headings of the files of `spec/`."""
+    found = set()
+    for path in sorted(SPEC.glob("*.md")):
+        found.update(re.findall(r"^### ([A-Z]+-\d+)\b", path.read_text(encoding="utf-8"), re.M))
+    return found
+
+
+def answer_change_problems(changes, catalog, ids):
+    """What is wrong with the list `changes` given the `catalog` rows and the spec ids `ids`: an entry of an edition
+    that has a tag (the list outlived it), of an edition that is not the pending one, for a command no fold command
+    answers, for a requirement the spec does not define, without a reason or without edits, and an empty list (which
+    is None). None is no list."""
+    if changes is None:
+        return []
+    if not changes:
+        return ["the list is empty: it is None"]
+    pending, wrong = pending_edition(catalog), []
+    for change in changes:
+        if change.edition in [row["label"] for row in catalog]:
+            wrong.append("%s has a tag: set ANSWER_CHANGES to None" % change.edition)
+        elif change.edition != pending:
+            wrong.append("%s is not the pending edition %s" % (change.edition, pending))
+        if change.command not in COMMAND_MODULES:
+            wrong.append("%s is no fold command of COMMAND_MODULES" % change.command)
+        if change.spec_id not in ids:
+            wrong.append("%s is no requirement of the spec" % change.spec_id)
+        if not change.reason.strip():
+            wrong.append("%s: no reason" % change.command)
+        if not change.edits:
+            wrong.append("%s: no edit" % change.command)
+    return wrong
+
+
+def admitted():
+    """The base the current tree must equal: the last release with the edits of `ANSWER_CHANGES` applied, or the
+    release itself when there are none."""
+    edits = [edit for change in ANSWER_CHANGES or () for edit in change.edits]
+    if edits:
+        return release_tree.load_rewritten(LAST_RELEASE, edits)
+    return release_tree.load(LAST_RELEASE)

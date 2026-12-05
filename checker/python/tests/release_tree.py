@@ -72,22 +72,31 @@ def load(tag):
     return _loaded[tag]
 
 
-def load_edited(tag, module, old, new):
-    """A copy of the package at `tag` in which the one occurrence of `old` in the module `module` reads `new`,
-    imported under a name of its own: the planted violation that shows a comparison can fail. An `old` that is not
-    found exactly once is an error, so an edit never silently does nothing."""
+def load_rewritten(tag, edits):
+    """A copy of the package at `tag` with `edits` applied, imported under a name of its own: `edits` is a sequence of
+    `(module, old, new)`, applied in order, each to the text the edits before it left. The copy is the base a change
+    that moves one answer on purpose is compared with, and the planted violation that shows a comparison can fail.
+    An `old` that is not found exactly once is an error, so an edit never silently does nothing."""
     tmp = Path(tempfile.mkdtemp())
     atexit.register(shutil.rmtree, tmp, True)
     name = "%s_edited%d" % (name_of(tag), len(_loaded))
     where = tmp / name
     shutil.copytree(checkout(tag), where)
-    path = where / (module + ".py")
-    text = path.read_text(encoding="utf-8")
-    if text.count(old) != 1:
-        raise ValueError("%s.py holds %d occurrences of the text to edit, not one" % (module, text.count(old)))
-    path.write_text(text.replace(old, new), encoding="utf-8")
+    for module_name, old, new in edits:
+        path = where / (module_name + ".py")
+        if not path.is_file():
+            raise ValueError("%s.py is no module of the package at %s" % (module_name, tag))
+        text = path.read_text(encoding="utf-8")
+        if text.count(old) != 1:
+            raise ValueError("%s.py holds %d occurrences of the text to edit, not one" % (module_name, text.count(old)))
+        path.write_text(text.replace(old, new), encoding="utf-8")
     _loaded[name] = _import(where, name)
     return _loaded[name]
+
+
+def load_edited(tag, module, old, new):
+    """`load_rewritten` with the one edit of `old` to `new` in the module `module`."""
+    return load_rewritten(tag, [(module, old, new)])
 
 
 def module(package, name):
