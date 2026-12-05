@@ -108,6 +108,7 @@ The production checker has these commands (CF-08, with inputs and outputs in CF-
 | `enrolled` | Whether a device is enrolled under this machine's pin. |
 | `head` | Which head a new act should name. |
 | `person-points` | Which key-agreement points of one person a host may seal to on this machine now, and under which view of the chain (CF-17). |
+| `place` | Where an id stands in the view of the chain this machine holds (on the chain, in an earlier epoch, on a branch that lost, or unknown), and under which view (CF-18). |
 | `sync` | Loads the per-machine store that the other commands read. |
 | `version` | The build and the editions it implements. |
 

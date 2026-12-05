@@ -397,6 +397,56 @@ class Production(unittest.TestCase):
         gone = {**self.wire, "bytes_b64": "", "owner_ok": False, "reason": "pin_missing"}
         self.assertEqual(answer(Probe(gone), Store(code=MISSING))["reason"], "pin_missing")   # the pin reasons come first
 
+    def test_place_refuses_every_state_key_and_reads_nothing_first(self):
+        here = self.s.w.id
+        base = {"org": here, "id": here}
+        self.assertEqual(run(self.table, "place", base),
+                         {"epoch": here, "place": "chain", "reason": "ok", "state": "ok"})   # the control
+        self.probe.asked.clear()
+        self.port.asked.clear()
+        self.clock.calls = 0
+        extra = {"acts": [], "lineage": self.s.lineage, "next": "no", "now": NOW, "pin": self.wire,
+                 "synced_at": NOW, "tip_statement": None}
+        for key, item in extra.items():
+            self.assertEqual(run(self.table, "place", {**base, key: item}), {"error": "malformed_input"}, key)
+        for value in ({}, {"org": here}, {"id": here}, {**base, "id": "not a hash string"}):
+            self.assertEqual(run(self.table, "place", value), {"error": "malformed_input"}, value)
+        self.assertEqual((self.probe.asked, self.port.asked, self.clock.calls), ([], [], 0))   # read nothing first
+
+    def test_place_reads_the_store_once_per_call(self):
+        port = Store.of(self.s)
+        table = self.table_over(port)
+        value = {"org": self.s.w.id, "id": self.s.w.id}
+        run(table, "place", value)
+        self.assertEqual(port.asked, [self.s.w.id])
+        run(table, "place", value)
+        self.assertEqual(len(port.asked), 2)   # once per call, never cached between calls
+        self.assertEqual((self.probe.asked, self.clock.calls), ([self.s.w.id] * 2, 2))   # the pin and the clock too
+
+    def test_place_refuses_a_fixture_profile(self):
+        fixture = Scenario()
+        table = production_table(Probe(fixture.value()["pin"]), Clock(), None, Store.of(fixture))
+        self.assertEqual(run(table, "place", {"org": fixture.w.id, "id": fixture.w.id}),
+                         {"epoch": None, "place": None, "reason": "fixture_profile", "state": None})
+
+    def test_place_answers_what_the_conformance_build_answers_for_the_same_data(self):
+        steps = self.s.w.device_add("alice2", ("alice", "bob"))
+        got = run(self.table_over(Store.of(self.s, acts=steps.acts)), "place",
+                  {"org": self.s.w.id, "id": steps.id})
+        data = {"acts": steps.acts, "lineage": self.s.lineage, "next": "no", "now": NOW, "org": self.s.w.id,
+                "id": steps.id, "pin": self.wire, "synced_at": NOW, "tip_statement": None}
+        self.assertEqual(got, run(conformance_table(PRODUCTION_ONLY), "place", data))
+        self.assertEqual(got, {"epoch": self.s.w.id, "place": "chain", "reason": "ok", "state": "ok"})
+
+    def test_place_answers_store_missing_after_the_pin_reasons(self):
+        def answer(probe, port):
+            table = production_table(probe, Clock(), PRODUCTION_ONLY, port)
+            return run(table, "place", {"org": self.s.w.id, "id": self.s.w.id})
+        self.assertEqual(answer(Probe(self.wire), Store(code=MISSING)),
+                         {"epoch": None, "place": None, "reason": MISSING, "state": None})
+        gone = {**self.wire, "bytes_b64": "", "owner_ok": False, "reason": "pin_missing"}
+        self.assertEqual(answer(Probe(gone), Store(code=MISSING))["reason"], "pin_missing")   # the pin reasons come first
+
     def test_the_conformance_build_still_requires_the_five_keys(self):
         table = conformance_table(PRODUCTION_ONLY)
         for command, base in (("check-act", self.s.value(self.s.verdict())), ("enrolled", enrolled_value(self.s))):
@@ -779,6 +829,7 @@ class OneBatch(unittest.TestCase):
                 "enrolled": (production_input(held), held),
                 "head": ({"org": org}, state),
                 "person-points": ({"org": org, "person": "alice"}, {**state, "person": "alice"}),
+                "place": ({"org": org, "id": org}, {**state, "id": org}),
                 "fold": ({**lineage, "org": org}, {**lineage, "org": org, "pin": self.wire}),
                 "genesis-check": (lineage, lineage), "genesis-aids": (aids, aids)}
 
@@ -802,7 +853,7 @@ class OneBatch(unittest.TestCase):
 
     # what one call of each command asks of the host: (probe reads, clock reads, store reads), exactly
     READS = {"check-act": (1, 1, 1), "recheck-act": (1, 0, 1), "enrolled": (1, 1, 1), "head": (1, 1, 1),
-             "person-points": (1, 1, 1),
+             "person-points": (1, 1, 1), "place": (1, 1, 1),
              "fold": (1, 0, 0), "genesis-check": (0, 0, 0), "genesis-aids": (0, 0, 0)}
 
     def test_every_command_asks_one_round_and_never_one_question_alone(self):
@@ -894,7 +945,7 @@ class OneMemoPerCall(unittest.TestCase):
                    "compact": snapshot,
                    "fold": {**lineage, "org": w.id, "pin": probe_for(w.doc, w.id)},
                    "genesis-check": lineage, "genesis-aids": lineage, "check-act": {}, "recheck-act": {},
-                   "enrolled": {}, "head": {}, "person-points": {}}
+                   "enrolled": {}, "head": {}, "person-points": {}, "place": {}}
 
     def test_each_command_of_the_conformance_table_makes_one_memo_over_the_raw_verifier(self):
         _, values = self.values()

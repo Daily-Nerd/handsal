@@ -98,7 +98,7 @@ def admitted():
 EVALUATION_CHANGE = {
     "edition": PENDING_EDITION,
     "files": ("verifier", "pinfile", "fold_out", "pinned"),
-    "new_files": ("adminpath",),
+    "new_files": ("adminpath", "place"),
     "authority": "test_fold_differential (every answer equals the last release with ANSWER_CHANGES applied) and the "
                  "checker conformance logs, byte-identical on every vector of an earlier edition",
 }

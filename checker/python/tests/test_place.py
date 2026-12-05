@@ -10,9 +10,9 @@ condition `head` would answer (`ok` if none, the one step `person-points` runs).
 import json
 import unittest
 
-from handsal_check import checkact, encoding, errors, genesis, head, pinned, place, snapshot, verifier
+from handsal_check import checkact, commands, encoding, errors, genesis, head, pinned, place, snapshot, verifier
 
-from .act_builder import Unavailable, memo
+from .act_builder import FakeVitni, Unavailable, memo
 from .checkact_world import NOW, Scenario, at, probe_for
 from .fold_world import World
 from .store_world import PRODUCTION_ONLY, compacted, later_world, random_store, snap_of
@@ -328,6 +328,31 @@ class Input(unittest.TestCase):
         self.malformed({"id": UNKNOWN}, conformance_build=False)
         self.malformed({"org": s.w.id, "id": "nope"}, conformance_build=False)
         self.malformed({"org": "nope", "id": UNKNOWN}, conformance_build=False)
+
+
+class Wired(unittest.TestCase):
+    """The one place a command is wired is `commands.table`, and this command is in the table of the conformance build and
+    in the one of the production build, never among the handlers the server build has."""
+
+    BUILDS = (commands.Build(conformance=True, allow_fixture=True), commands.Build(conformance=False, allow_fixture=False))
+
+    def test_the_command_is_in_the_table_of_both_builds_and_in_no_admission_handler(self):
+        for build in self.BUILDS:
+            with self.subTest(conformance=build.conformance):
+                self.assertIn("place", commands.table(build, FakeVitni()))
+                self.assertNotIn("place", commands.admission_handlers(build))
+
+    def test_the_table_answers_what_the_module_answers(self):
+        s = Scenario()
+        steps = chain_of(s.w, 3)
+        data = value(s, steps[1].id, acts=acts_of(steps))
+        table = commands.table(self.BUILDS[0], FakeVitni(), load_profiles=lambda: FIXTURE)
+        self.assertEqual(table["place"].handler(data), run(data))
+
+    def test_a_verifier_that_cannot_answer_is_a_refusal_through_the_table(self):
+        s = Scenario()
+        table = commands.table(self.BUILDS[0], Unavailable(), load_profiles=lambda: FIXTURE)
+        self.assertEqual(table["place"].handler(value(s, s.w.id)), refusal("verifier_unavailable"))
 
 
 def folded_worlds():

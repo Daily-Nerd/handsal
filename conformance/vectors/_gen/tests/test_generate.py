@@ -334,6 +334,7 @@ class RealRun(unittest.TestCase):
         self.assertEqual(len(ids) - len(names), 6 + 2 + 1)
         self.assertEqual(len([n for n in names if n.startswith("hed/")]), 19)   # the head a signer names (VR-19)
         self.assertEqual(len([n for n in names if n.startswith("ppt/")]), 22)   # the points of one person (CF-17)
+        self.assertEqual(len([n for n in names if n.startswith("plc/")]), 27)   # where an id stands (CF-18)
         self.assertEqual(len([n for n in names if n.startswith("cmp/")]), 17)   # 15, the fourteenth amendment's and a wrong original
         for group, count in (("adm", 4), ("kpl", 1), ("frs", 1), ("enr", 2), ("ord", 2), ("chk", 1), ("rck", 1)):
             self.assertEqual(len([n for n in names if n in PHASE14 and n.startswith(group + "/")]), count, group)

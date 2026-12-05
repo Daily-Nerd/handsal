@@ -189,6 +189,18 @@ def tip(fx, inp):
     return positions[-1] if code is None else None
 
 
+def chain_positions(fx, inp):
+    """The positions of the accepted chain of the last epoch of `inp`, root first, up to the fork parent where the epoch
+    ends at a fork (FO-24), or None where the input is malformed or step 6 or the fold gives a code of the lineage. Where
+    a fork is no refusal (the `place` of CF-18), the positions say which ids are `chain`."""
+    if not _well_formed(inp):
+        return None
+    code, pin = _step_6(fx, inp)
+    if code is not None:
+        return None
+    return foldmodel.Model(fx, inp["acts"], inp["lineage"]).chain(pin["genesis"])
+
+
 def decision(fx, inp, head):
     """The otherwise perfect decision of the guard: alice's, for the organization of the input, naming `head`."""
     return fx.decision(org=inp.get("org") or fx.org_id, tip=head)

@@ -333,3 +333,14 @@ An implementation test that a scenario of this profile cites in a `T:` tail is l
   - `signer/apple/Tests/HandsalCoreTests/SignTests.swift::aPersonStatementIsSignedWithTheCurrentProfileAndPassesCheckPerson`.
   - `checker/python/tests/test_tree.py::test_an_unaccepted_key_is_not_clean`.
   - `checker/python/tests/test_epoch.py::test_a_role_holder_whose_class_the_policy_does_not_accept_does_not_count`.
+  - `checker/python/tests/test_place.py::test_a_branch_a_current_resolve_discarded_is_off_chain_and_a_fork_is_no_refusal`.
+  - `checker/python/tests/test_place.py::test_the_state_is_the_first_condition_of_the_head_order`.
+  - `checker/python/tests/test_place.py::test_a_key_that_is_not_in_the_input_is_ignored_as_head_ignores_it`.
+  - `checker/python/tests/test_place.py::test_place_head_check_act_and_recheck_act_agree_over_every_check_act_world`.
+  - `checker/python/tests/test_place.py::test_head_answers_a_tip_that_place_calls_chain`.
+  - `checker/python/tests/test_place.py::test_a_place_is_the_same_over_the_retained_set_and_the_whole_store`.
+  - `checker/python/tests/test_builds.py::test_place_refuses_every_state_key_and_reads_nothing_first`.
+  - `checker/python/tests/test_builds.py::test_place_reads_the_store_once_per_call`.
+  - `checker/python/tests/test_builds.py::test_place_answers_store_missing_after_the_pin_reasons`.
+  - `checker/python/tests/test_builds.py::test_place_refuses_a_fixture_profile`.
+  - `checker/python/tests/test_server.py::test_the_server_has_no_place`.
