@@ -97,7 +97,7 @@ def admitted():
 # be None again (`test_the_evaluation_change_lasts_only_until_the_tag_of_its_edition`).
 EVALUATION_CHANGE = {
     "edition": PENDING_EDITION,
-    "files": ("state", "tree"),
+    "files": ("state", "tree", "head", "pinned", "rules_time"),
     "new_files": (),
     "authority": "test_fold_differential (every answer equals the last release with ANSWER_CHANGES applied) and the "
                  "checker conformance logs, byte-identical on every vector of an earlier edition",
