@@ -226,6 +226,7 @@ swift_log=$(grep '^swift ' "$log" 2>/dev/null)
 check "it builds the Swift products of the list, each once" same_text "$(printf '%s\n' "$swift_log" | sed -e 's/.*--product \([^ ]*\).*/\1/' | LC_ALL=C sort)" "$swift_products"
 check "every Swift build is release with -Xswiftc -gnone" same_text "$(printf '%s\n' "$swift_log" | grep -c -e '-c release' | tr -d ' ')" "$(printf '%s\n' "$swift_products" | wc -l | tr -d ' ')"
 check "every Swift build has -Xswiftc -gnone" same_text "$(printf '%s\n' "$swift_log" | grep -c -e '-Xswiftc -gnone' | tr -d ' ')" "$(printf '%s\n' "$swift_products" | wc -l | tr -d ' ')"
+check "every Swift build asks the linker for no debug map (-Xlinker -S)" same_text "$(printf '%s\n' "$swift_log" | grep -c -e '-Xlinker -S' | tr -d ' ')" "$(printf '%s\n' "$swift_products" | wc -l | tr -d ' ')"
 check "vitni is built from the commit of the one source file" has_fixed "go-cwd-head $vitni_commit" "$log"
 check "vitni is built with -trimpath" has_fixed "-trimpath" "$log"
 check "vitni is built for darwin and arm64" has_fixed "env GOOS=darwin GOARCH=arm64 CGO_ENABLED=0" "$log"
