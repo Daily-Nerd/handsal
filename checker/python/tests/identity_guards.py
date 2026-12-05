@@ -11,12 +11,12 @@ fails (a guard for a change that is gone is stale). The first docstring line of 
 A module that is new is not a change to a file of the tag: `NEW_FILES` maps it to `guard(new_text)`, which compares it
 with the tag itself and raises AssertionError on anything else.
 
-`TAG` is the last release, the base every closure file is compared with. Every masker and guard that named a change
-now inside the tag was removed with the move to it: a guard for a change the tag already holds is a no-op.
+`LAST_RELEASE` (`release_base`, read from the catalog) is the last release, the base every closure file is compared
+with. Every masker and guard that named a change now inside the tag was removed with the move to it: a guard for a change the tag already holds is a no-op.
 """
 import ast
 
-TAG = "v0.6.0"
+from .release_base import LAST_RELEASE   # re-exported: the one name of the last release
 
 
 def check_exception(maskers, old, new):

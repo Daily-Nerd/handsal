@@ -19,15 +19,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from . import v042_tree
+from . import release_tree
 from .fold_commands import ENTRY_POINTS, NOT_FOLD_COMMANDS, NOT_IN_THE_CLOSURE
-from .identity_guards import TAG, check_exception
+from .identity_guards import check_exception
+from .release_base import LAST_RELEASE
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "handsal_check"
 
 # module name -> the tuple of maskers that name every change the file may have (see `identity_guards`). A file with two
 # changes carries two maskers; no file is exempt without one, and each masker says in its docstring what it admits.
-# Empty: every change the earlier editions made is inside `TAG`.
+# Empty: every change the earlier editions made is inside the last release.
 EXCEPTIONS = {}
 
 # modules that are new: module name -> guard(new_text), comparing with the tag itself
@@ -38,7 +39,7 @@ NEW_FILES = {}
 # other file of the closure is byte-identical to the tag. The list vouches for no behavior itself: its authority is
 # `test_fold_differential` (the answers of the package equal the answers of the release over generated stores) and
 # the conformance logs of the checker role, byte-identical before and after the change. It is None when no edition
-# is waiting for its tag, and at the tag of `edition` it must be emptied and `TAG` moved (`test_the_evaluation_change`).
+# is waiting for its tag, and at the tag of `edition` it must be emptied (`test_the_evaluation_change`).
 EVALUATION_CHANGE = None
 
 
@@ -127,7 +128,7 @@ def differences(new, old, entries=ENTRY_POINTS, exceptions=None, new_files=None,
             if name in added:
                 continue
             if name not in new_files:
-                wrong.append("%s.py is not at %s" % (name, TAG))
+                wrong.append("%s.py is not at %s" % (name, LAST_RELEASE))
                 continue
             try:
                 new_files[name](new[name].decode("utf-8"))
@@ -145,33 +146,33 @@ def differences(new, old, entries=ENTRY_POINTS, exceptions=None, new_files=None,
             if new[name] == old[name]:
                 wrong.append("%s.py is named by the evaluation change and does not differ" % name)
         elif new[name] != old[name]:
-            wrong.append("%s.py differs from %s" % (name, TAG))
+            wrong.append("%s.py differs from %s" % (name, LAST_RELEASE))
     for name in sorted(set(rewritten) - reached):
         wrong.append("%s.py is named by the evaluation change and is not a dependency of the fold" % name)
     for name in sorted(set(added) - reached):
         wrong.append("%s.py is added by the evaluation change and is not a dependency of the fold" % name)
     for name in sorted(set(added) & set(old)):
-        wrong.append("%s.py is added by the evaluation change and is at %s" % (name, TAG))
+        wrong.append("%s.py is added by the evaluation change and is at %s" % (name, LAST_RELEASE))
     for name in sorted(set(exceptions) - reached):
         wrong.append("%s.py has an exception and is not a dependency of the fold" % name)
     for name in sorted(set(new_files) - reached):
         wrong.append("%s.py is a guarded new file and is not a dependency of the fold" % name)
     for name in sorted(set(new_files) & set(old)):
-        wrong.append("%s.py is a guarded new file and is at %s" % (name, TAG))
+        wrong.append("%s.py is a guarded new file and is at %s" % (name, LAST_RELEASE))
     return wrong
 
 
 def evaluation_change_problems(change, catalog, tag):
-    """What is wrong with the edition-scoped list `change` given the `catalog` rows and the tag `TAG` names: a list that
+    """What is wrong with the edition-scoped list `change` given the `catalog` rows and the tag the guards compare with: a list that
     outlives its edition (the edition has a row, so a tag), a base that is not the last release, an authority that does
     not name the differential test, a name that is no plain module name (no wildcard, no path). None is no list."""
     if change is None:
         return []
     wrong = []
     if change["edition"] in [row["label"] for row in catalog]:
-        wrong.append("%s has a tag: empty the list and move TAG" % change["edition"])
+        wrong.append("%s has a tag: empty the list" % change["edition"])
     if tag != catalog[-1]["tag"]:
-        wrong.append("TAG %s is not the last release %s" % (tag, catalog[-1]["tag"]))
+        wrong.append("the base %s is not the last release %s" % (tag, catalog[-1]["tag"]))
     if "test_fold_differential" not in change["authority"]:
         wrong.append("the authority does not name the differential test")
     for name in change["files"] + change["new_files"]:
@@ -238,7 +239,7 @@ class Closure(unittest.TestCase):
 class Identity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.old = v042_tree.sources(TAG)
+        cls.old = release_tree.sources(LAST_RELEASE)
         cls.new = read_sources(PACKAGE)
 
     def test_every_file_the_fold_depends_on_is_the_file_of_the_tag(self):
@@ -257,7 +258,7 @@ class Identity(unittest.TestCase):
 
     def test_the_evaluation_change_lasts_only_until_the_tag_of_its_edition(self):
         catalog = json.loads((PACKAGE / "data" / "profiles" / "catalog.json").read_text(encoding="utf-8"))
-        self.assertEqual(evaluation_change_problems(EVALUATION_CHANGE, catalog, TAG), [])
+        self.assertEqual(evaluation_change_problems(EVALUATION_CHANGE, catalog, LAST_RELEASE), [])
 
     def test_every_name_of_the_evaluation_change_is_a_real_file_or_a_real_new_one(self):
         change = EVALUATION_CHANGE or {"files": (), "new_files": ()}
@@ -269,8 +270,8 @@ class Identity(unittest.TestCase):
             self.assertTrue((PACKAGE / (name + ".py")).is_file(), name)
 
     def test_a_missing_tag_is_an_error_and_never_a_skip(self):
-        with self.assertRaises(v042_tree.TagMissing):
-            v042_tree.sources("v0.0.0-no-such-tag")
+        with self.assertRaises(release_tree.TagMissing):
+            release_tree.sources("v0.0.0-no-such-tag")
 
 
 def isolated(*args, **kw):
@@ -285,7 +286,7 @@ class Controls(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.old = v042_tree.sources(TAG)
+        cls.old = release_tree.sources(LAST_RELEASE)
 
     def changed(self, name, text):
         """The tag tree with one module replaced: every control starts from the tag, never from the working tree,
@@ -294,11 +295,11 @@ class Controls(unittest.TestCase):
 
     def test_one_changed_byte_in_quorum_fails(self):
         self.assertEqual(isolated(self.changed("quorum", self.old["quorum"] + b"\n"), self.old, exceptions={}, new_files={}),
-                         ["quorum.py differs from %s" % TAG])
+                         ["quorum.py differs from %s" % LAST_RELEASE])
 
     def test_a_closure_module_that_imports_a_new_file_pulls_the_new_file_in(self):
         new = dict(self.changed("foldcmd", self.old["foldcmd"] + b"\nfrom . import a_new_file\n"), a_new_file=b"X = 1\n")
-        self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}), ["a_new_file.py is not at %s" % TAG, "foldcmd.py differs from %s" % TAG])
+        self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}), ["a_new_file.py is not at %s" % LAST_RELEASE, "foldcmd.py differs from %s" % LAST_RELEASE])
 
     def test_a_changed_file_outside_the_closure_is_not_the_concern_of_this_test(self):
         self.assertEqual(isolated(self.changed("server", self.old["server"] + b"\n"), self.old, exceptions={}, new_files={}), [])
@@ -343,14 +344,14 @@ class Controls(unittest.TestCase):
             assert text == "X = 1\n", "not the one statement"
         base = self.changed("foldcmd", self.old["foldcmd"] + b"\nfrom . import a_new_file\n")
         self.assertEqual(isolated(dict(base, a_new_file=b"X = 1\n"), self.old, exceptions={}, new_files={"a_new_file": accepts}),
-                         ["foldcmd.py differs from %s" % TAG])
+                         ["foldcmd.py differs from %s" % LAST_RELEASE])
         self.assertEqual(isolated(dict(base, a_new_file=b"X = 2\n"), self.old, exceptions={}, new_files={"a_new_file": accepts}),
-                         ["a_new_file.py: its guard refuses the new file: not the one statement", "foldcmd.py differs from %s" % TAG])
+                         ["a_new_file.py: its guard refuses the new file: not the one statement", "foldcmd.py differs from %s" % LAST_RELEASE])
 
     def test_a_guard_for_a_new_file_that_is_at_the_tag_or_unreached_is_stale(self):
         guard = lambda text: None
         self.assertEqual(isolated(self.old, self.old, exceptions={}, new_files={"quorum": guard}),
-                         ["quorum.py is a guarded new file and is at %s" % TAG])
+                         ["quorum.py is a guarded new file and is at %s" % LAST_RELEASE])
         self.assertEqual(isolated(self.old, self.old, exceptions={}, new_files={"zz_nowhere": guard}),
                          ["zz_nowhere.py is a guarded new file and is not a dependency of the fold"])
 
@@ -360,7 +361,7 @@ class Controls(unittest.TestCase):
                                      new_files={}, change=change), [])
         both = dict(self.changed("foldcmd", self.old["foldcmd"] + b"\n"), quorum=self.old["quorum"] + b"\n")
         self.assertEqual(isolated(both, self.old, exceptions={}, new_files={}, change=change),
-                         ["foldcmd.py differs from %s" % TAG])
+                         ["foldcmd.py differs from %s" % LAST_RELEASE])
 
     def test_a_listed_file_that_is_at_the_tag_or_outside_the_closure_is_stale(self):
         change = {"edition": "edition-9", "files": ("quorum", "server"), "new_files": (), "authority": "x"}
@@ -375,14 +376,14 @@ class Controls(unittest.TestCase):
         self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}, change=listed), [])
         unlisted = dict(listed, new_files=())
         self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}, change=unlisted),
-                         ["a_new_file.py is not at %s" % TAG])
+                         ["a_new_file.py is not at %s" % LAST_RELEASE])
         stale = dict(listed, new_files=("a_new_file", "quorum"))
         self.assertEqual(isolated(new, self.old, exceptions={}, new_files={}, change=stale),
-                         ["quorum.py is added by the evaluation change and is at %s" % TAG])
+                         ["quorum.py is added by the evaluation change and is at %s" % LAST_RELEASE])
 
     def test_no_change_at_all_leaves_every_file_at_the_tag(self):
         self.assertEqual(isolated(self.changed("quorum", self.old["quorum"] + b"\n"), self.old, exceptions={},
-                                     new_files={}, change=None), ["quorum.py differs from %s" % TAG])
+                                     new_files={}, change=None), ["quorum.py differs from %s" % LAST_RELEASE])
 
     def test_the_list_cannot_outlive_its_edition_or_hide_behind_a_wildcard(self):
         catalog = [{"label": "edition-3", "tag": "v0.5.0"}]
@@ -391,9 +392,9 @@ class Controls(unittest.TestCase):
         self.assertEqual(evaluation_change_problems(None, catalog, "v0.5.0"), [])
         later = catalog + [{"label": "edition-4", "tag": "v0.6.0"}]
         self.assertEqual(evaluation_change_problems(change, later, "v0.6.0"),
-                         ["edition-4 has a tag: empty the list and move TAG"])
+                         ["edition-4 has a tag: empty the list"])
         self.assertEqual(evaluation_change_problems(change, catalog, "v0.4.2"),
-                         ["TAG v0.4.2 is not the last release v0.5.0"])
+                         ["the base v0.4.2 is not the last release v0.5.0"])
         self.assertEqual(evaluation_change_problems(dict(change, authority="trust me"), catalog, "v0.5.0"),
                          ["the authority does not name the differential test"])
         for bad in ("*", "acts.py", "../acts", "ac*"):

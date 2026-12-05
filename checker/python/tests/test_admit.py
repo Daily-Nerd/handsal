@@ -13,7 +13,7 @@ from unittest import mock
 from handsal_check import admit, chain, encoding, epoch, errors, fold, genesis, quorum, registry, render_genesis, profiles, resolve, retain, snapshot
 
 from . import old_retain
-from . import v042_tree
+from . import release_tree
 from .adm_world import Adm, item_of, written_by
 from .test_commands import Forcing, ask, batched, one_at_a_time
 from .act_builder import BAD, HIGH, Act, FakeVitni, Unavailable, build, memo, with_signature
@@ -172,7 +172,7 @@ class ActGroup(unittest.TestCase):
         self.assertEqual(reason(self.w, {"act": twin.jws, "sigs": self.step.acts[1:]}, acts=self.step.acts),
                          "already_stored")
 
-    def test_a_garbage_twin_does_not_hide_the_valid_act(self):   # CF-11 S14, FO-21, SD6 (c)
+    def test_a_garbage_twin_does_not_hide_the_valid_act(self):   # CF-11 S14, FO-21
         for twin in (with_signature(self.step.primary, BAD), with_signature(self.step.primary, HIGH)):
             with self.subTest(twin=twin.jws[-8:]):
                 got = go(self.w, group(self.step), acts=[twin.jws])   # the store holds only the invalid copy
@@ -228,7 +228,7 @@ class ActGroup(unittest.TestCase):
 
 
 class ClosedEpoch(unittest.TestCase):
-    """CF-11 `epoch_closed` (SD6, I8): an act whose parent is a node of an epoch the store holds a successor of is
+    """CF-11 `epoch_closed` (I8): an act whose parent is a node of an epoch the store holds a successor of is
     never admitted, because the retained set would drop it at once."""
 
     def setUp(self):
@@ -269,7 +269,7 @@ class ClosedEpoch(unittest.TestCase):
     def test_a_stored_act_of_a_closed_epoch_is_already_stored_not_epoch_closed(self):
         self.assertEqual(reason(self.w, group(self.a), acts=self.a.acts, docs=self.docs), "already_stored")
 
-    def test_a_document_is_admitted_while_its_prev_is_closed_a_sibling_change_included(self):   # SD6: documents
+    def test_a_document_is_admitted_while_its_prev_is_closed_a_sibling_change_included(self):   # a document of a closed epoch is admitted
         w = self.w
         sibling = w.change_doc(w.id, name="SIBLING")
         self.assertEqual(reason(w, {"doc": sibling, "sigs": w.sigs(sibling, ALL)}, acts=self.a.acts, docs=self.docs),
@@ -325,7 +325,7 @@ class KeptSignatures(unittest.TestCase):
     def test_the_same_string_twice_is_one_signature(self):
         self.assertEqual(self.kept(self.bob.jws, self.bob.jws), sorted([self.bob.jws, self.pop.jws]))
 
-    def test_two_possession_endorsements_are_kid_repeated(self):   # the new key is a kid like the others
+    def test_kid_repeated_endorsements_by_possession(self):   # the new key is a kid like the others
         twin = with_signature(self.pop, LOW)
         got = go(self.w, {"act": self.step.primary.jws, "sigs": [self.bob.jws, self.pop.jws, twin.jws]})
         self.assertEqual(got, {"reason": "kid_repeated", "store": None})
@@ -486,7 +486,7 @@ class OneAuthorityRule(unittest.TestCase):
         self.assertTrue(calls)   # the fold and admit both ask the one function; none counts, so no authority
         self.assertEqual(got, {"reason": "genesis_change_unauthorized", "store": None})
 
-    def test_what_a_store_keeps_has_one_owner_and_admit_holds_no_copy(self):   # SD13
+    def test_what_a_store_keeps_has_one_owner_and_admit_holds_no_copy(self):
         source = pathlib.Path(admit.__file__).read_text(encoding="utf-8")
         for name in ("def _kept(", "def _kept_receipts(", "authority_person(", "endorse.verified(", "possession(",
                      "_smallest_valid", '{"act": parsed.jws'):
@@ -494,7 +494,7 @@ class OneAuthorityRule(unittest.TestCase):
         for name in ("kept_act", "kept_endorsements", "kept_receipts", "read_endorsements", "read_receipts", "retained"):
             self.assertTrue(callable(getattr(retain, name)), name)
 
-    def test_an_admitted_item_is_kept_by_the_retained_set_of_the_resulting_store(self):   # I8, SD13
+    def test_an_admitted_item_is_kept_by_the_retained_set_of_the_resulting_store(self):   # I8
         w = World()
         step = w.device_add("alice2", AB)
         stranger = w.endorse("dave", step.primary, w.id).jws
@@ -1468,7 +1468,7 @@ class LegacyStores(unittest.TestCase):
     evidence stays as stored; its text comes in only with a new resolve that names it and carries it. The same
     answers hold on a store the last two releases wrote."""
 
-    TAGS = ("v0.4.1", "v0.4.2")
+    TAGS = ("v0.4.1", "v0.4.2")   # fixed history: the releases that wrote stores before the evidence closure, not the last release
 
     def legacy(self, a):
         """The store of the world as an older admit wrote it: both children, R1 bare, S bare, S naming e_alice."""
@@ -1493,7 +1493,7 @@ class LegacyStores(unittest.TestCase):
         self.check(a, self.legacy(a))
 
     def test_the_same_answers_hold_on_a_store_each_of_the_last_two_releases_wrote(self):
-        a = Adm(profile=v042_tree.newest_edition("v0.4.2")[1])   # the edition a store of those releases names
+        a = Adm(profile=release_tree.newest_edition("v0.4.2")[1])   # the edition a store of those releases names
         for tag in self.TAGS:
             with self.subTest(tag):
                 store, reasons = written_by(tag, a, *a.base(), a.minimal(a.r1), a.minimal(a.s))
@@ -1526,8 +1526,8 @@ class LegacyVectors(unittest.TestCase):
     those releases, one at a time, admits every one and ends in exactly the strings the vector holds."""
 
     def replay(self, tag, data, offers):
-        package = v042_tree.load(tag)
-        module = lambda name: v042_tree.module(package, name)
+        package = release_tree.load(tag)
+        module = lambda name: release_tree.module(package, name)
         store, reasons = [], []
         for item in offers:
             inp = module("admit").parse_input({"acts": sorted(set(store)), "docs": data["docs"], "item": item,

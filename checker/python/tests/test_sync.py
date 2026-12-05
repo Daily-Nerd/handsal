@@ -7,7 +7,7 @@ the real home. Each refusal leaves the store byte for byte (or absent), writes n
 
 The store holds the retained set of what the machine has read (CF-14): `sync` writes the union of the stored and the
 input acts after the fold and the retained set (`retain`), measured on that retained store, and records `next`, the
-fact that a valid successor of the pinned document is known (SD4, VR-12).
+fact that a valid successor of the pinned document is known (VR-12).
 """
 import contextlib
 import inspect
@@ -31,7 +31,8 @@ from .fold_world import World
 from .genesis_fixtures import change, policy
 from .store_world import AB, LOW, POOLS, BatchStub, Counting, after, grow, later_world, random_store, retained_of
 from .test_commands import Forcing
-from . import v042_tree
+from . import release_tree
+from .release_base import LAST_RELEASE
 from .sync_worlds import (SyncWorlds, admit_closed, dependents_first, parsed, position, read_oracle, release_profiles,
                           sibling_store)
 from .test_enrolled import FIXTURE, PRODUCTION_ONLY, production_world, value as enrolled_value
@@ -39,7 +40,8 @@ from .profile_sets import production_of, synthetic_set
 
 REG = registry.load()
 LATER = "2026-01-01T09:00:00Z"
-RELEASE_PRODUCTION = v042_tree.newest_edition("v0.4.2")[0]   # the profile a store for the last release names
+RELEASE_PRODUCTION = release_tree.newest_edition(LAST_RELEASE)[0]   # the profile a store for the last release names
+DOWNGRADE_TO = "v0.4.2"   # fixed history, not the last release: the release before the retained set, whose `sync` drops a nine-act cache
 MAX = 16777216
 
 
@@ -385,7 +387,7 @@ class Retaining(Case):
         self.refused("snapshot_incomplete", self.sync(pending.acts))
         self.assertFalse(self.path.exists())
 
-    def test_the_acts_of_a_descendant_epoch_are_kept_with_a_partial_snapshot(self):   # CF-09 S23, SD3
+    def test_the_acts_of_a_descendant_epoch_are_kept_with_a_partial_snapshot(self):   # CF-09 S23
         w = self.s.w
         old = w.device_add("alice2", AB)
         doc, entry = self.change_at(w.id)                                   # a successor of the pinned original
@@ -435,7 +437,7 @@ class Retaining(Case):
 
 
 class Next(Case):
-    """CF-09 step 7 and SD4: `next` says that the store holds a valid successor of the pinned document."""
+    """CF-09 step 7: `next` says that the store holds a valid successor of the pinned document."""
 
     def change_at(self, head, name="NEXT", sigs="all"):
         w = self.s.w
@@ -1364,12 +1366,13 @@ class Properties(unittest.TestCase):
 
 
 class Downgrade(Case):
-    """CF-09, the format is unchanged: a machine that goes back to the last release loses only the cache. The world is
-    the last release's own edition, since that release does not know the edition of the tree under test."""
+    """CF-09, the format is unchanged: a machine that goes back to `DOWNGRADE_TO` loses only the cache. The world is
+    that release's own edition, since that release does not know the edition of the tree under test. The spec names the
+    test below by the words "the last release": the release it describes is `DOWNGRADE_TO`."""
 
     def setUp(self):
         super().setUp()
-        self.s = Scenario(production_world(edition=RELEASE_PRODUCTION))
+        self.s = Scenario(production_world(edition=release_tree.newest_edition(DOWNGRADE_TO)[0]))
         self.org = self.s.w.id
         self.k = SyncWorlds(self.s)
 
@@ -1385,10 +1388,10 @@ class Downgrade(Case):
             self.assertEqual(self.sync(acts, docs=k.sib_docs, probe=at_c1)["reason"], "ok")
         self.assertEqual(len(self.stored().acts), 9)
         before = self.asked(at_c1)
-        release = v042_tree.load("v0.4.2")
-        module = lambda name: v042_tree.module(release, name)
+        release = release_tree.load(DOWNGRADE_TO)
+        module = lambda name: release_tree.module(release, name)
         got = module("sync").run(module("sync").parse_input({"acts": [], "docs": k.sib_docs, "org": self.org}),
-                                 release_profiles(), module("verifier").Memoized(FakeVitni()), lambda *args: None,
+                                 release_profiles(DOWNGRADE_TO), module("verifier").Memoized(FakeVitni()), lambda *args: None,
                                  at_c1, self.port, self.clock)
         self.assertEqual(got, {"reason": "ok", "synced_at": NOW})
         self.assertEqual((len(self.stored().acts), self.stored().lineage), (3, canon(self.s.lineage + [k.c1_doc[1]])))

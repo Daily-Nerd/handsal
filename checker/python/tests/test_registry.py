@@ -173,14 +173,18 @@ class Contents(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.reg.number("no_such_constant")
 
-class NoNewCeiling(unittest.TestCase):
-    """CF-11 Capacity: the byte limit is the ceiling and this edition adds no constant for a count of anything. The one
-    constant it adds since the last release is the edition rule of the person statement (ACT-15): two durations in
-    seconds, which bound no count."""
+REGISTRY_BEFORE_EDITION_3 = "v0.4.2"   # fixed history: the release whose registry edition 3 added a constant to
 
-    def test_no_constant_was_added_to_the_registry_since_the_last_release(self):
+
+class NoNewCeiling(unittest.TestCase):
+    """CF-11 Capacity: the byte limit is the ceiling and edition 3 adds no constant for a count of anything. The one
+    constant it adds to the registry of `REGISTRY_BEFORE_EDITION_3` is the edition rule of the person statement
+    (ACT-15): two durations in seconds, which bound no count."""
+
+    def test_no_constant_was_added_to_the_registry_since_edition_3_began(self):
         import subprocess
-        shown = subprocess.run(["git", "-C", str(ROOT), "show", "v0.4.2:spec/registry.json"], capture_output=True)
+        shown = subprocess.run(["git", "-C", str(ROOT), "show", REGISTRY_BEFORE_EDITION_3 + ":spec/registry.json"],
+                               capture_output=True)
         self.assertEqual(shown.returncode, 0, shown.stderr)   # a tag that is not fetched is an error, never a skip
         before = set(json.loads(shown.stdout)["constants"])
         now = set(json.loads((ROOT / "spec" / "registry.json").read_text(encoding="utf-8"))["constants"])
