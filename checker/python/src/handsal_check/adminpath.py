@@ -9,6 +9,7 @@ user's own, tests the group-and-other write mask on a stat).
   regular_ok     a regular file that is owned, has one link and, for an executable, the owner execute bit
   ancestors      the directories from `top` down to the one that holds a path
   walk           `lstat` of each of them, top-down: a directory, not a symlink, owned
+  walk_directory the same, for a directory that is itself read (a listing)
   open_file      `OPEN_FLAGS`, the one way a file under test is opened
   check_executable   the whole check of an executable: the file, then the walk
 
@@ -80,6 +81,12 @@ def walk(top, path, uid, tolerate_missing):
             raise NotAdmin("missing", "%s is absent" % directory) from None
         if not stat.S_ISDIR(info.st_mode) or not owned(info, uid):
             raise NotAdmin("not_owned", "%s is not an administrator-owned directory" % directory)
+
+
+def walk_directory(top, directory, uid, tolerate_missing):
+    """`walk` over `directory` itself and every directory above it, for a reader that lists a directory rather than
+    opening a file in it."""
+    return walk(top, os.path.join(directory, ""), uid, tolerate_missing)
 
 
 def open_file(path):

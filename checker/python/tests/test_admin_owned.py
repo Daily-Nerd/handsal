@@ -166,6 +166,32 @@ class Walk(Tree):
         self.assertEqual(self.kind(self.walk, path=os.path.join(self.dir, "sub", "tool")), "unreadable")
 
 
+class WalkDirectory(Tree):
+    """`walk_directory` is `walk` over a directory itself and every directory above it: a listing reads the directory,
+    so the directory is judged too."""
+
+    def test_a_directory_is_judged_where_a_walk_over_a_path_in_it_is_not_judged_by_it_alone(self):
+        os.chmod(self.dir, 0o775)
+        self.assertIsNone(adminpath.walk(self.top, self.dir, ME, False))
+        self.assertEqual(self.kind(adminpath.walk_directory, self.top, self.dir, ME, False), "not_owned")
+
+    def test_the_directory_and_each_ancestor_must_be_owned_directories(self):
+        self.assertIsNone(adminpath.walk_directory(self.top, self.dir, ME, False))
+        moved = self.dir + "-moved"
+        os.rename(self.dir, moved)
+        os.symlink(moved, self.dir)
+        self.assertEqual(self.kind(adminpath.walk_directory, self.top, self.dir, ME, False), "not_owned")
+
+    def test_an_absent_directory_is_missing_or_ends_the_walk_where_missing_is_tolerated(self):
+        os.unlink(self.file)
+        os.rmdir(self.dir)
+        self.assertEqual(self.kind(adminpath.walk_directory, self.top, self.dir, ME, False), "missing")
+        self.assertIsNone(adminpath.walk_directory(self.top, self.dir, ME, True))
+
+    def test_a_directory_outside_top_is_not_owned(self):
+        self.assertEqual(self.kind(adminpath.walk_directory, self.dir, self.top, ME, False), "not_owned")
+
+
 class CheckExecutable(Tree):
     def check(self, path=None, **kw):
         return adminpath.check_executable(path or self.file, **{"uid": ME, "top": self.top, **kw})

@@ -177,5 +177,159 @@ class Unreadable(Tree):
         self.assertFails("pin_probe_unavailable")
 
 
+class Listing(Tree):
+    """`list()`: every pin of `orgs` as data (GP-10, GP-14), for a command that has no org to ask for. Each pin is read
+    by the one path `read` uses, so it is judged by the same checks; the directory and its ancestors are judged first,
+    as a read judges them."""
+
+    def listed(self, **kw):
+        return probe_posix.PosixProbe(root=self.root, owner_uid=kw.pop("owner_uid", ME)).list()
+
+    def add_pin(self, org_id, data=LINE, mode=0o644):
+        path = os.path.join(self.pin_dir, org.pin_filename(org_id))
+        with open(path, "wb") as handle:
+            handle.write(data)
+        os.chmod(path, mode)
+        return path
+
+    def test_a_listing_is_a_reason_and_the_probes_in_file_name_order(self):
+        self.assertEqual(pinfile.Listing._fields, ("reason", "probes"))
+        got = self.listed()
+        self.assertEqual(got, pinfile.Listing("ok", (pinfile.Probe(LINE, org.pin_filename(ORG), None, True, "ok"),)))
+
+    def test_every_pin_is_listed_sorted_by_name_whatever_the_order_they_were_made_in(self):
+        orgs = [encoding.hashstr(b"org %d" % n) for n in range(5)] + [ORG]
+        for org_id in reversed(orgs):
+            self.add_pin(org_id)
+        names = [probe.filename for probe in self.listed().probes]
+        self.assertEqual(names, sorted(org.pin_filename(org_id) for org_id in orgs))
+        self.assertEqual(len(names), len(orgs))
+
+    def test_a_listed_pin_has_no_org_because_the_file_name_is_all_the_probe_knows(self):
+        self.assertEqual({probe.org for probe in self.listed().probes}, {None})
+
+    def test_only_a_name_of_64_lowercase_hex_digits_and_pin_is_listed(self):
+        good = org.pin_filename(ORG)
+        stem = good[:-len(".pin")]
+        for name in (stem + ".lock", stem, stem.upper() + ".pin", stem[:-1] + ".pin", stem + "0.pin", "x" + good,
+                     good + "~", good + ".tmp", ".DS_Store", "lock", "g" * 64 + ".pin", good[:-4] + ".PIN"):
+            with open(os.path.join(self.pin_dir, name), "wb") as handle:
+                handle.write(LINE)
+            os.chmod(os.path.join(self.pin_dir, name), 0o644)
+        self.assertEqual([probe.filename for probe in self.listed().probes], [good])
+
+    def test_a_pin_is_read_through_the_checks_of_a_read_and_a_bad_one_is_a_probe_with_its_reason(self):
+        two = encoding.hashstr(b"two links")
+        three = encoding.hashstr(b"writable")
+        four = encoding.hashstr(b"a symlink")
+        five = encoding.hashstr(b"a directory")
+        path = self.add_pin(two)
+        os.link(path, os.path.join(self.root, "second-name"))
+        self.add_pin(three, mode=0o666)
+        real = os.path.join(self.root, "real.pin")
+        with open(real, "wb") as handle:
+            handle.write(LINE)
+        os.chmod(real, 0o644)
+        os.symlink(real, os.path.join(self.pin_dir, org.pin_filename(four)))
+        os.mkdir(os.path.join(self.pin_dir, org.pin_filename(five)), 0o755)
+        got = {probe.filename: probe for probe in self.listed().probes}
+        for org_id in (two, three, four, five):
+            self.assertEqual(got[org.pin_filename(org_id)],
+                             pinfile.Probe(b"", org.pin_filename(org_id), None, False, "pin_owner"), org_id)
+        self.assertEqual(got[org.pin_filename(ORG)].owner_ok, True)
+        self.assertEqual(self.listed().reason, "ok")   # one bad pin is that pin's reason, not the listing's
+
+    def test_a_pin_that_cannot_be_read_is_that_probes_pin_probe_unavailable(self):
+        if ME == 0:
+            self.skipTest("running as root")
+        other = encoding.hashstr(b"unreadable")
+        self.add_pin(other, mode=0o000)
+        got = {probe.filename: probe for probe in self.listed().probes}
+        self.assertEqual(got[org.pin_filename(other)],
+                         pinfile.Probe(b"", org.pin_filename(other), None, False, "pin_probe_unavailable"))
+        self.assertTrue(got[org.pin_filename(ORG)].owner_ok)
+
+    def test_a_pin_in_a_file_named_for_another_org_is_listed_as_it_is_and_left_to_pinfile(self):
+        other = encoding.hashstr(b"another org")
+        self.add_pin(other, pinfile.line(encoding.hashstr(b"genesis"), ORG, encoding.hashstr(b"spec")))
+        got = {probe.filename: probe for probe in self.listed().probes}
+        self.assertEqual(got[org.pin_filename(other)].raw, pinfile.line(encoding.hashstr(b"genesis"), ORG, encoding.hashstr(b"spec")))
+        self.assertTrue(got[org.pin_filename(other)].owner_ok)
+
+    def test_a_missing_orgs_directory_is_an_empty_listing_not_a_failure(self):
+        os.unlink(self.path)
+        os.rmdir(self.pin_dir)
+        self.assertEqual(self.listed(), pinfile.Listing("ok", ()))
+
+    def test_a_missing_ancestor_is_an_empty_listing_too(self):
+        os.unlink(self.path)
+        os.rmdir(self.pin_dir)
+        os.rmdir(self.dirs[-2])
+        os.rmdir(self.dirs[-3])
+        self.assertEqual(self.listed(), pinfile.Listing("ok", ()))
+
+    def test_an_orgs_directory_with_no_pin_is_an_empty_listing(self):
+        os.unlink(self.path)
+        self.assertEqual(self.listed(), pinfile.Listing("ok", ()))
+
+    def test_the_list_checks_orgs_and_its_ancestors_as_a_read_does(self):   # GP-10
+        def broken(mutate):
+            self.setUp()
+            mutate()
+            read = self.probe()
+            got = self.listed()
+            self.assertEqual((got.reason, got.probes), (read.reason, ()))
+            return read.reason
+
+        def group_writable(index):
+            return lambda: os.chmod(self.dirs[index], 0o775)
+
+        def symlinked(index):
+            def mutate():
+                moved = self.dirs[index] + "-moved"
+                os.rename(self.dirs[index], moved)
+                os.symlink(moved, self.dirs[index])
+            return mutate
+
+        for index in range(len(self.dirs)):   # the virtual `/` and every directory below it, `orgs` last
+            with self.subTest(writable=index):
+                self.assertEqual(broken(group_writable(index)), "pin_owner")
+        for index in range(1, len(self.dirs)):
+            with self.subTest(symlink=index):
+                self.assertEqual(broken(symlinked(index)), "pin_owner")
+        with self.subTest("another owner"):
+            self.setUp()
+            self.assertEqual((self.listed(owner_uid=ME + 1).reason, self.probe(owner_uid=ME + 1).reason), ("pin_owner",) * 2)
+        with self.subTest("a file in place of orgs"):
+            def mutate():
+                os.unlink(self.path)
+                os.rmdir(self.pin_dir)
+                with open(self.pin_dir, "wb"):
+                    pass
+                os.chmod(self.pin_dir, 0o644)
+            self.assertEqual(broken(mutate), "pin_owner")
+
+    def test_an_ancestor_that_cannot_be_inspected_is_pin_probe_unavailable_as_for_a_read(self):
+        with mock.patch.object(os, "lstat", side_effect=PermissionError(errno.EACCES, "denied")):
+            self.assertEqual(self.listed(), pinfile.Listing("pin_probe_unavailable", ()))
+            self.assertEqual(self.probe().reason, "pin_probe_unavailable")
+
+    def test_an_orgs_directory_that_cannot_be_read_is_pin_probe_unavailable(self):
+        if ME == 0:
+            self.skipTest("running as root")
+        self.addCleanup(os.chmod, self.pin_dir, 0o755)
+        os.chmod(self.pin_dir, 0o000)
+        self.assertEqual(self.listed(), pinfile.Listing("pin_probe_unavailable", ()))
+
+    def test_a_directory_that_vanishes_between_the_check_and_the_listing_is_an_empty_listing(self):
+        with mock.patch.object(os, "listdir", side_effect=OSError(errno.ENOENT, "gone")):
+            self.assertEqual(self.listed(), pinfile.Listing("ok", ()))
+
+    def test_a_listing_writes_nothing(self):
+        before = sorted(os.listdir(self.pin_dir))
+        self.listed()
+        self.assertEqual(sorted(os.listdir(self.pin_dir)), before)
+
+
 if __name__ == "__main__":
     unittest.main()

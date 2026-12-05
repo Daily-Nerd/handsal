@@ -5,7 +5,7 @@ import os
 import time
 import unittest
 
-from handsal_check import encoding, errors, host, org, probe_posix, probe_wsl, schema, store_posix
+from handsal_check import encoding, errors, host, org, pinfile, probe_posix, probe_wsl, schema, store_posix
 
 ORG = encoding.hashstr(b"an org")
 
@@ -23,6 +23,13 @@ class Select(unittest.TestCase):
             got = host.select_probe(name, release).read(ORG)
             self.assertEqual((got.raw, got.filename, got.org, got.owner_ok, got.reason),
                              (b"", org.pin_filename(ORG), ORG, False, "pin_probe_unavailable"), name)
+
+    def test_every_probe_of_every_host_lists_and_a_host_with_no_probe_lists_nothing_and_says_so(self):
+        for name, release in (("linux", "6.1.0-generic"), ("win32", "10"), ("freebsd14", "14.0")):
+            self.assertEqual(host.select_probe(name, release).list(), pinfile.Listing("pin_probe_unavailable", ()), name)
+        self.assertEqual(host.select_probe("linux", "5.15-microsoft-standard-WSL2").list(),
+                         pinfile.Listing("pin_probe_unprotected", ()))
+        self.assertTrue(callable(host.select_probe("darwin", "25.0.0").list))
 
     def test_the_default_posix_probe_has_the_real_root_and_owner(self):
         got = host.select_probe("darwin", "25.0.0")

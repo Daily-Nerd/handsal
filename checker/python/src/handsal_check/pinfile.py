@@ -83,6 +83,13 @@ def parse(raw):
     return Pin(doc["genesis"], doc["org"], doc["spec"])
 
 
+# What a probe's `list` returns: `reason` is `ok` or one of the probe failures, and `probes` the pins it found, one `Probe`
+# each, in file-name order, empty when `reason` is a failure. The `org` of a listed probe is None: the file name is all
+# the probe knows, and whether it is the org's is `alone`'s question (a name that is not the pin's own org is
+# `pin_org_mismatch`).
+Listing = namedtuple("Listing", "reason probes")
+
+
 class Probe(namedtuple("Probe", "raw filename org owner_ok reason")):
     """What a platform probe returns (GP-14), with `bytes_b64` decoded."""
     __slots__ = ()
