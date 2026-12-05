@@ -10,7 +10,7 @@
 # OUT is the output directory of tools/release/prodk.sh, or of tools/release/proof-verifiers.sh for a release that
 # signs nothing: where the verifiers were built (OUT/vitni). It must not hold a
 # proof already (status 2): a proof of an earlier run is never mixed with this one. Runs in the repo working tree and
-# changes nothing in it (build outputs stay in ignored build directories). No elevated rights, no password. About 15 to 25
+# changes nothing in it (build outputs stay in ignored build directories). No elevated rights, no password. About 18 to 28
 # minutes: two harness runs and the Swift and Rust suites take most of it.
 set -u
 
@@ -130,6 +130,8 @@ step release-vitni-tests sh tools/release/test-build-vitni.sh
 step release-gate-tests sh tools/release/test-vuln-gate.sh
 step prodk-script-tests sh tools/release/test-prodk.sh
 step release-hashes-twice sh -c "$pl_uv run python -I tools/artifact_hashes.py > $proof/h1.txt && $pl_uv run python -I tools/artifact_hashes.py > $proof/h2.txt && cmp $proof/h1.txt $proof/h2.txt && echo 'two builds print the same text'"
+# the claim that matters for a release: the real Swift binaries, built in two different directories, are the same bytes
+step release-swift-twice sh tools/release/test-swift-reproducible.sh
 
 say ""
 say "steps $n, not ok $bad"
