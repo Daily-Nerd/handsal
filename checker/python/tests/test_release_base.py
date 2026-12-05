@@ -85,12 +85,6 @@ class EvaluationChange(unittest.TestCase):
         change = release_base.EVALUATION_CHANGE
         self.assertTrue(change is None or change["edition"] == release_base.PENDING_EDITION)
 
-    def test_the_list_names_the_modules_that_decide_which_devices_count(self):
-        change = release_base.EVALUATION_CHANGE
-        self.assertEqual(change["edition"], "edition-5")
-        self.assertLessEqual({"state", "tree"}, set(change["files"]))
-        self.assertIn("test_fold_differential", change["authority"])
-
 
 class Loading(unittest.TestCase):
     def test_the_tree_loader_names_the_package_by_its_tag(self):
@@ -160,18 +154,6 @@ class AnswerChangeProblems(unittest.TestCase):
     def test_no_list_admits_the_plain_release(self):
         with mock.patch.object(release_base, "ANSWER_CHANGES", None):
             self.assertIs(release_base.admitted(), release_tree.load(release_base.LAST_RELEASE))
-
-    def test_the_live_list_is_the_one_entry_of_the_pending_edition_that_reads_the_frontier(self):
-        """The edition counts the nodes the walk reaches from each candidate (CF-16 S7): one entry, of `agree-points`,
-        rewriting the one function of the release that listed the leaves."""
-        (change,) = release_base.ANSWER_CHANGES
-        self.assertEqual((change.edition, change.command, change.spec_id),
-                         (release_base.PENDING_EDITION, "agree-points", "CF-16"))
-        self.assertEqual([edit[0] for edit in change.edits], ["agreepoints"])
-        self.assertNotIn("fork.frontier", change.edits[0][2])   # the restatement shares no code with the new tree
-        self.assertEqual(release_base.answer_change_problems(
-            release_base.ANSWER_CHANGES, json.loads(release_base.CATALOG.read_text(encoding="utf-8")),
-            release_base.spec_ids()), [])
 
 
 class Rewriting(unittest.TestCase):

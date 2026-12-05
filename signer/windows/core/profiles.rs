@@ -82,6 +82,13 @@ pub const VERSIONS: &[FrozenRow<'static>] = &[FrozenRow {
     manifest: include_bytes!("../../../profiles/edition-4/core-manifest.json"),
     registry: include_bytes!("../../../profiles/edition-4/spec/registry.json"),
     kids: include_bytes!("../../../profiles/edition-4/conformance/fixtures/fixture-kids.json"),
+}, FrozenRow {
+    label: "edition-5",
+    production: "uEiC3RTDBz7NTa244sFgY8gvbzHbFHwh5gGdtppurtGUGiA",
+    fixture: "uEiCBKvaBtYKfLTBy5LkApB3hRFUoUOn8EopmwoYA8X_ywQ",
+    manifest: include_bytes!("../../../profiles/edition-5/core-manifest.json"),
+    registry: include_bytes!("../../../profiles/edition-5/spec/registry.json"),
+    kids: include_bytes!("../../../profiles/edition-5/conformance/fixtures/fixture-kids.json"),
 }];
 
 /// The files of a core that is not frozen: its manifest and the two files an edition reads.

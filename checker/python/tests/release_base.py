@@ -41,38 +41,8 @@ PENDING_EDITION = pending_edition(_ROWS)
 
 AnswerChange = namedtuple("AnswerChange", "edition command spec_id reason edits")   # edits: (module, old, new) of the release
 
-# The release counted the leaves under the candidates of an unresolved fork without applying a current resolve below
-# them (the text of `agreepoints._leaves` of the release). CF-16 counts the nodes the walk reaches from each candidate.
-# `LEAVES_BY_THE_WALK` states that as a work-list over `resolve.Resolves`, with none of the code of `fork.frontier`.
-LEAVES_AT_RELEASE = """    below = []
-    for top in (found.nodes[child] for child in walked.fork.candidates):
-        below.extend(node for node in [top] + tree.subtree(top) if not node.children)
-    return below
-"""
-LEAVES_BY_THE_WALK = """    from . import resolve
-    resolves, below, work = resolve.Resolves(found), [], [found.nodes[child] for child in walked.fork.candidates]
-    while work:
-        node = work.pop()
-        if not node.children:
-            below.append(node)
-        elif len(node.children) == 1:
-            work.append(node.children[0])
-        else:
-            chosen = resolves.chosen(node)
-            if chosen:
-                work.extend(found.nodes[child] for child in chosen)
-            else:
-                work.extend(node.children)
-    return below
-"""
-
 # None outside an edition that moves an answer on purpose; at the tag of its edition it must be None again.
-ANSWER_CHANGES = (
-    AnswerChange(PENDING_EDITION, "agree-points", "CF-16",
-                 "a device added only on a branch a current resolve discarded below an unresolved fork is `pool` and "
-                 "not `active`: the walk applies the current resolves at every depth",
-                 (("agreepoints", LEAVES_AT_RELEASE, LEAVES_BY_THE_WALK),)),
-)
+ANSWER_CHANGES = None
 
 
 def spec_ids():
@@ -125,10 +95,4 @@ def admitted():
 # with `ANSWER_CHANGES` applied, over generated stores) and the checker's conformance logs, byte-identical on every
 # vector of an earlier edition. It is None when no edition is waiting for its tag, and at the tag of `edition` it must
 # be None again (`test_the_evaluation_change_lasts_only_until_the_tag_of_its_edition`).
-EVALUATION_CHANGE = {
-    "edition": PENDING_EDITION,
-    "files": ("state", "tree", "head", "pinned", "rules_time"),
-    "new_files": ("personpoints",),
-    "authority": "test_fold_differential (every answer equals the last release with ANSWER_CHANGES applied) and the "
-                 "checker conformance logs, byte-identical on every vector of an earlier edition",
-}
+EVALUATION_CHANGE = None

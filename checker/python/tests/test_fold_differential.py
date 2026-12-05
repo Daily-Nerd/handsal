@@ -270,8 +270,8 @@ class AnswerChanges(unittest.TestCase):
                                                              release_base.spec_ids()), [])
 
     def test_an_entry_whose_edit_moves_one_command_and_only_it_passes(self):
-        """No device counts at the tip of a store without a fork: only `agree-points` reads `_leaves`."""
-        change = self.planted("agree-points", (("agreepoints", "        return [walked.chain[-1]]", "        return []"),))
+        """No device counts in an open epoch: only `agree-points` reads the devices of `_active`."""
+        change = self.planted("agree-points", (("agreepoints", "for leaf in fork.frontier(found)", "for leaf in []"),))
         self.assertEqual(effect_problems(change, range(DEFAULT_SEEDS)), [])
 
     def test_an_entry_whose_edit_moves_a_second_command_fails(self):
