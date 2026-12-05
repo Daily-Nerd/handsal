@@ -4,8 +4,8 @@
 `{"genesis":..,"org":..,"spec":..,"v":"handsal-pin/1"}` and one LF, at most 512
 bytes; anything else wrong with the bytes is `pin_malformed`. `line` writes it
 (the single source for the pin helper). `Probe` is the data a platform probe
-returns (GP-14). `check` runs the ordered comparisons of probe, pin, input and
-the last lineage document and returns the pin, or raises Refused with the first
+returns (GP-14). `alone` runs the first six ordered comparisons of probe, pin and input, and `check` runs
+them and then the comparisons with the last lineage document; each returns the pin, or raises Refused with the first
 failing code:
 
   (a) probe org or file name differs from the input org   `pin_org_mismatch`
@@ -114,14 +114,11 @@ class Probe(namedtuple("Probe", "raw filename org owner_ok reason")):
         return cls(raw, filename, org_id, owner_ok, reason)
 
 
-def check(probe, expected_org, profiles, lineage_ends, allow_fixture, store_reason=None):
-    """Steps (a) to (h) for `probe` against the input org `expected_org` and the ends of the lineage
-    `lineage_ends` (`ends`, or None for an empty lineage: `lineage_broken`, reached where the
-    comparison with it would be). `allow_fixture` is false for the production build.
-    `expected_org` is a hashstr: the command checked it (VR-01).
-
-    `store_reason` is the production build's store failure (CF-09), a code or None: it is the answer at (f),
-    after `fixture_profile` and before the lineage comparisons, because the lineage is what the store holds."""
+def alone(probe, expected_org, profiles, allow_fixture):
+    """The pin of `probe` when it is good by itself, steps (a) to (f) up to `fixture_profile`, or Refused with the
+    first failing code. No lineage and no store enter here: a command that has a pin and no lineage asks this, and
+    `check` is this and then the rest, so the first six steps exist once. `expected_org` is a hashstr: the command
+    checked it (VR-01). `allow_fixture` is false for the production build."""
     if probe.org != expected_org or probe.filename != org.pin_filename(expected_org):
         raise errors.Refused("pin_org_mismatch")
     if not probe.owner_ok:
@@ -134,6 +131,19 @@ def check(probe, expected_org, profiles, lineage_ends, allow_fixture, store_reas
         raise errors.Refused("profile_mismatch")
     if profile.fixture and not allow_fixture:
         raise errors.Refused("fixture_profile")
+    return pin
+
+
+def check(probe, expected_org, profiles, lineage_ends, allow_fixture, store_reason=None):
+    """Steps (a) to (h) for `probe` against the input org `expected_org` and the ends of the lineage
+    `lineage_ends` (`ends`, or None for an empty lineage: `lineage_broken`, reached where the
+    comparison with it would be). `allow_fixture` is false for the production build.
+    `expected_org` is a hashstr: the command checked it (VR-01).
+
+    `alone` runs (a) to (f) up to `fixture_profile`. `store_reason` is the production build's store failure (CF-09), a
+    code or None: it is the answer at (f), after `fixture_profile` and before the lineage comparisons, because the
+    lineage is what the store holds."""
+    pin = alone(probe, expected_org, profiles, allow_fixture)
     if store_reason is not None:
         raise errors.Refused(store_reason)
     if lineage_ends is None or lineage_ends.first is None or pin.org != lineage_ends.first:
