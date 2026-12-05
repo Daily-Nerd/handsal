@@ -19,6 +19,9 @@
 # tools/release/release-lib.sh. This script adds one refusal, a machine that is not an Apple silicon Mac (status 2,
 # nothing built), and the Swift build.
 #
+# The Swift toolchain is the one of tools/release/swift-version, checked right after the refusals (status 1 when it is
+# another one), like the Go toolchain of go-version for vitni.
+#
 # Needs: git, swift, go, uv, curl, tar with zstd.
 set -eu
 
@@ -34,5 +37,7 @@ build_other() { # NAME: a Swift product of signer/apple
 }
 
 rl_start build-macos macos-arm64 darwin arm64 "$@"
+# The toolchain is checked first, before the long steps: tools/release/swift-version, at the commit being built.
+sh "$rl_src/tools/release/build-swift.sh" --check
 rl_build_all
 rl_finish

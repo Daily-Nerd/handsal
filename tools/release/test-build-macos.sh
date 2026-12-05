@@ -89,7 +89,8 @@ repo=$tmp/repo
 mkdir -p "$repo/tools/release" "$repo/checker/python" "$repo/signer/apple"
 printf '// fixture package\n' >"$repo/signer/apple/Package.swift"
 cp "$root/tools/artifact_hashes.py" "$root/tools/pack_licenses.py" "$repo/tools/"
-for f in build-macos.sh build-swift.sh build-vitni.sh release-lib.sh go-version; do cp "$root/tools/release/$f" "$repo/tools/release/" 2>/dev/null; done
+for f in build-macos.sh build-swift.sh build-vitni.sh release-lib.sh go-version swift-version; do cp "$root/tools/release/$f" "$repo/tools/release/" 2>/dev/null; done
+printf '9.9.9\n' >"$repo/tools/release/swift-version" # the fixture pin; the stand-in reports STUB_SWIFT, 9.9.9 unless set
 cp -R "$root/checker/python/packaging" "$root/checker/python/src" "$repo/checker/python/"
 printf '__pycache__/\n*.pyc\n' >"$repo/.gitignore"
 printf '%s\n' "$vitni_commit" >"$repo/tools/release/vitni-commit"
@@ -120,6 +121,11 @@ script=$repo/tools/release/build-macos.sh
 # --- stand-ins ----------------------------------------------------------------------------------------------
 cat >"$stubs/swift" <<'SH'
 #!/bin/sh
+if [ "${1:-}" = --version ]; then
+    printf 'swift-driver version: 1.0\nApple Swift version %s (swiftlang-stub clang-stub)\nTarget: arm64-apple-macosx14.0\n' "${STUB_SWIFT:-9.9.9}"
+    printf 'swift-version-asked\n' >>"$STUB_LOG"
+    exit 0
+fi
 printf 'swift %s\n' "$*" >>"$STUB_LOG"
 printf 'swift-cwd %s\n' "$(pwd)" >>"$STUB_LOG"
 product= scratch=
@@ -390,6 +396,53 @@ check "an uncommitted vitni commit edit does not change what is built" has_fixed
 check "an uncommitted vitni commit edit is not what is built" lacks_fixed "go-cwd-head $later" "$log"
 check "it says it built the archived vitni commit" has_fixed "vitni commit $vitni_commit from" "$tmp/err"
 git -C "$repo" checkout -q -- .
+
+# --- the Swift toolchain is a pin like the Go one: tools/release/swift-version ---------------------------------
+check "the repo has a swift-version file of one line" test "$(wc -l <"$here/swift-version" | tr -d ' ')" = 1
+check "the swift-version file holds a full version" grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' "$here/swift-version"
+check "the scripts have no copy of the swift version" lacks_fixed "$(cat "$here/swift-version")" "$here/build-swift.sh"
+check "the macOS script has no copy of the swift version" lacks_fixed "$(cat "$here/swift-version")" "$here/build-macos.sh"
+check "the toolchain is asked for before the first build" same_text "$(grep -n -m1 -e '^swift-version-asked' -e '^swift ' "$tmp/log1" | cut -d: -f2)" "swift-version-asked"
+STUB_SWIFT=9.9.8; export STUB_SWIFT
+run "$tmp/swiftwrong"
+unset STUB_SWIFT
+check "a toolchain that is not the pinned one fails with status 1" is_status 1
+check "the refusal names the file of the pin" has_fixed "tools/release/swift-version" "$tmp/err"
+check "the refusal names the toolchain it got" has_fixed "9.9.8" "$tmp/err"
+check "a wrong toolchain builds no Swift product" lacks_fixed "swift build" "$log"
+check "a wrong toolchain prints nothing to publish" is_empty "$tmp/out"
+check "a wrong toolchain is refused before vitni is built" lacks_fixed "go " "$log"
+STUB_SWIFT=9.9.90; export STUB_SWIFT
+run "$tmp/swiftprefix"
+unset STUB_SWIFT
+check "a version that only starts with the pin is not the pin" is_status 1
+rm -rf "$tmp/swiftwrong" "$tmp/swiftprefix"
+with_swift_pin() { # label, content ("@absent" removes the file); commits it in the fixture, runs, puts it back
+    if [ "$2" = @absent ]; then
+        git -C "$repo" rm -q tools/release/swift-version
+    else
+        printf '%s' "$2" >"$repo/tools/release/swift-version"
+    fi
+    git -C "$repo" commit -q -a -m "swift-version: $1"
+    run "$tmp/sp"
+    git -C "$repo" reset -q --hard HEAD~1
+}
+with_swift_pin "empty" ""
+check "an empty swift-version is refused with status 2" is_status 2
+with_swift_pin "latest" "latest
+"
+check "swift-version latest is refused with status 2" is_status 2
+with_swift_pin "two numbers" "9.9
+"
+check "a swift-version of two numbers is refused with status 2" is_status 2
+with_swift_pin "two lines" "9.9.9
+9.9.9
+"
+check "a swift-version of two lines is refused with status 2" is_status 2
+with_swift_pin "absent" "@absent"
+check "a missing swift-version is refused with status 2" is_status 2
+check "a refused swift-version builds no Swift product" lacks_fixed "swift build" "$log"
+rm -rf "$tmp/sp"
 
 # --- a failing build says so and prints no line to publish -------------------------------------------------
 STUB_FAIL=handsal-link; export STUB_FAIL
