@@ -21,10 +21,11 @@ does not. `classify` is VR-03's reason table: four vitni reasons pass through, e
 import hashlib
 import json
 import os
-import stat
 import subprocess
 import sys
 from collections import OrderedDict, namedtuple
+
+from . import adminpath
 
 TIMEOUT_S = 30
 # the most questions one `verify-batch` process answers: the count vitni's contract sets. More is a top-level
@@ -33,8 +34,7 @@ BATCH_LIMIT = 65536
 # the order of the P-256 group; S above half of it is the high form (VR-04)
 _N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 PASS_THROUGH = frozenset(("unknown_key", "revoked_key", "bad_signature", "context_mismatch"))
-INSTALLED = {"darwin": ["/Library/Application Support/handsal/bin/vitni-verify"],
-             "linux": ["/opt/handsal/bin/vitni-verify"]}   # the server build only (CF-10); no pin lives there
+INSTALLED = {name: [directory + "/vitni-verify"] for name, directory in adminpath.BIN.items()}   # linux: the server build only (CF-10); no pin lives there
 
 
 class VerifierUnavailable(Exception):
@@ -62,40 +62,14 @@ def _unavailable(why):
 def check_admin_owned(path, uid=0, top="/"):
     """Raise VerifierUnavailable unless `path` passes the GP-10 chain for owner `uid`.
 
-    The file, opened without following a symlink: a regular executable file, owned by `uid`, not
-    group or other writable, one link. Every ancestor from the file's directory up to `top`: a
-    directory, not a symlink, owned by `uid`, not group or other writable. `uid` and `top` are the
-    root and the owner of a real installation by default; tests give their own.
-    """
-    if type(path) is not str or not os.path.isabs(path):
-        raise _unavailable("verifier path is not absolute")
+    The check is `adminpath.check_executable`, the one owner of the walk: the file (a regular executable, owned by
+    `uid`, not group or other writable, one link, opened without following a symlink or blocking on a FIFO), then
+    every directory above it down from `top`. Every failure is one answer here: the verifier cannot be used.
+    `uid` and `top` are root and `/` of a real installation by default; tests give their own."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    except (OSError, AttributeError) as err:
-        raise _unavailable("verifier cannot be opened: %s" % err) from err
-    try:
-        info = os.fstat(fd)
-    finally:
-        os.close(fd)
-    if (not stat.S_ISREG(info.st_mode) or info.st_uid != uid or info.st_mode & 0o022
-            or info.st_nlink != 1 or not info.st_mode & stat.S_IXUSR):
-        raise _unavailable("verifier file is not an administrator-owned executable")
-    top = top.rstrip("/") or "/"
-    here = os.path.dirname(path)
-    while True:
-        try:
-            ancestor = os.lstat(here)
-        except OSError as err:
-            raise _unavailable("verifier ancestor unreadable: %s" % err) from err
-        if (not stat.S_ISDIR(ancestor.st_mode) or ancestor.st_uid != uid
-                or ancestor.st_mode & 0o022):
-            raise _unavailable("verifier ancestor is not an administrator-owned directory")
-        if here == top:
-            return
-        parent = os.path.dirname(here)
-        if parent == here:   # reached "/" without meeting `top`: the file is not under it
-            raise _unavailable("verifier is not under the checked root")
-        here = parent
+        adminpath.check_executable(path, uid, top)
+    except adminpath.NotAdmin as err:
+        raise _unavailable("verifier: %s" % err) from err
 
 
 Question = namedtuple("Question", "jws keys method")   # `keys`: the canonical JSON of the entry map, as the memo keys it
