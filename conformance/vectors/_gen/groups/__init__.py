@@ -65,4 +65,5 @@ REGISTRY = (
     "aid",
     "prf",
     "psn",
+    "ppt",
 )

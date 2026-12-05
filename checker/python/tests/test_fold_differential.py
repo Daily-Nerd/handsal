@@ -41,6 +41,7 @@ OPENING_FLOOR = 0.9   # of the store forms, at least this share must open: a gen
 MODULES = COMMAND_MODULES   # the list `test_fold_identity` computes its closure from
 OPEN_STORE = ("pool", "agree-points", "compact")   # these read a store of the profile whose documents it holds
 TIMED = ("now", "seen", "synced_at", "tip_statement", "next")
+UNLISTED = "zed"   # a member id no store lists
 DEVICES = ("alice", "alice2", "bob2", "alice3", "frank")   # a device of the original and keys the generator adds
 
 
@@ -77,6 +78,11 @@ def profile_of(package, seed):
     return hashes[seed % len(hashes)]
 
 
+def members(path):
+    """The member ids of the original of the pinned path, in the order it lists them."""
+    return [m["id"] for m in path[0]["doc"]["members"]]
+
+
 def inputs(snap, heads, scenario):
     """`(command, value)` for every command over the store `snap`: the store-level commands once, and the pin-level
     ones for every open document, with a view at each of `heads` (two real heads and one that is no node)."""
@@ -99,6 +105,8 @@ def inputs(snap, heads, scenario):
         asked = {"acts": list(snap.acts), "lineage": lineage, "now": NOW, "org": snap.org, "next": "no", "pin": pin,
                  "synced_at": NOW, "tip_statement": None}
         out.append(("head", asked))
+        for person in members(path) + [UNLISTED]:
+            out.append(("person-points", dict(asked, person=person)))
         for device in DEVICES:
             out.append(("enrolled", dict(asked, device_kid=kid_of(device))))
         for head in heads:
@@ -197,6 +205,23 @@ def new_commands():
     return commands_of((release_base.EVALUATION_CHANGE or {"new_files": ()})["new_files"])
 
 
+class Inputs(unittest.TestCase):
+    def test_person_points_is_asked_of_every_member_of_the_original_and_of_one_the_fold_does_not_list(self):
+        """The command is compared from the tag that has it on: its input is `head`'s and a `person`."""
+        store = random_store(0, profile_of(release_tree.load(LAST_RELEASE), 0))
+        snap = snap_of(store.acts, store.docs, store.org)
+        rows = inputs(snap, ["A" * 43], Scenario(World()))
+        asked = [value for command, value in rows if command == "head"]
+        persons = [value for command, value in rows if command == "person-points"]
+        self.assertGreater(len(asked), 0)
+        original = next(e["doc"] for e in snap.docs if e["doc"].get("prev") is None)
+        members = {m["id"] for m in original["members"]}
+        self.assertGreater(len(members), 1)
+        for head_value in asked:
+            got = [value["person"] for value in persons if {k: v for k, v in value.items() if k != "person"} == head_value]
+            self.assertEqual(sorted(got), sorted(members | {UNLISTED}), "every member and one the fold does not list")
+
+
 class Differential(unittest.TestCase):
     def test_the_answers_of_the_tag_and_of_this_tree_are_the_same(self):
         result = compare(release_base.admitted(), current, range(SEEDS))
@@ -270,12 +295,15 @@ class Skipping(unittest.TestCase):
             old = release_tree.load(LAST_RELEASE)
             self.assertNotIn("no-such-command", Side(old).modules)
             result = compare(old, current, [0], shapes=(False,))
-        self.assertEqual(result.skipped, frozenset({"no-such-command"}))
+        self.assertEqual(result.skipped, frozenset({"no-such-command"}) | new_commands())   # and the edition's own new ones
         self.assertGreater(result.answers, 0)
         self.assertEqual(result.differences, [])
 
     def test_a_release_that_has_every_module_skips_nothing(self):
-        self.assertEqual(compare(release_tree.load(LAST_RELEASE), current, [0], shapes=(False,)).skipped, frozenset())
+        self.assertEqual(compare(current, current, [0], shapes=(False,)).skipped, frozenset())
+
+    def test_the_last_release_skips_the_new_commands_of_the_edition_and_no_other(self):
+        self.assertEqual(compare(release_tree.load(LAST_RELEASE), current, [0], shapes=(False,)).skipped, new_commands())
 
 
 class Control(unittest.TestCase):

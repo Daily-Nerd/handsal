@@ -21,7 +21,7 @@
           "body": {
             "action": "ratify ruling",
             "consumer": "notes",
-            "profile": "uEiAkDbtSv8UFANtt_rIZ_iCKQyQQSYMg0wTnmyhVrQ9s9A",
+            "profile": "uEiCBKvaBtYKfLTBy5LkApB3hRFUoUOn8EopmwoYA8X_ywQ",
             "subject": "ruling-0001"
           },
           "expires": "2026-11-08T12:59:00Z",
@@ -31,7 +31,7 @@
       "inputs_hash": "uEiDb8Hb-EFxgR4rnl-xpnhxuw2qFZ75B3Wz8zQbgw3l3dA",
       "log_policy": "best_effort",
       "method": "local:handsal.decision",
-      "nonce": "uEiBGq5fxBAfmwV9CjImvhsmVhygr-_ll1owqfg42F6N7iQ",
+      "nonce": "uEiD7lXeRdi3vGxtut5idGP3qXmh7fHohvqcoynSVuTQkmw",
       "outputs_hash": "uEiCvt7Y7Wv72t2Yn9gANqIOqILLgr35s_LlwILr4pLIKHQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

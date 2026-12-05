@@ -1838,12 +1838,12 @@ public struct Profiles: Sendable {
     ]
 
     public static let coreManifest: [String: String] = [
-        "conformance/CONTRACT.md": "uEiC7P7-XbTFfTjckAl8_2uugUVVaxDsIWuOCcRmrHb_ghQ",
+        "conformance/CONTRACT.md": "uEiDStNWoLeqQTHBNks4hyTHBlj6PTYffsc1lSxnTcISrUw",
         "conformance/fixtures/fixture-kids.json": "uEiAA2Ut1j1_YVg4vT24wa7AyTSI_vcw746yVgZtZ7EDI6w",
         "conformance/fixtures/keys.json": "uEiBTiMULo39V4bRDRi3Ub4BtQBxK0PVHKjYu0K5uhaorUg",
         "spec/profile-checks.md": "uEiAbjO5TokilF7gVFR20ns0SJYo_pRvUXxsUeNlflEnvqw",
         "spec/profile-display.md": "uEiCSRHH0amGUXE60uEGHpsBpYzPrwxVBL-tIjYUWyel55A",
-        "spec/profile-interfaces.md": "uEiB4nwc44mEMYxRMY98tiqeZpROaP0_mMIlvNFuL8sS4LQ",
+        "spec/profile-interfaces.md": "uEiB1BLZRpTu77-IUTbPm0eN4WhmONawBwBmm8qucM5km9A",
         "spec/profile-part3.md": "uEiBUyVIe7pQbGCMN3-gQ9swvRNdRuGnX10fdFKXlrAqH6A",
         "spec/profile.md": "uEiDtVeMDuq3ZJpNif8WHeA7_8lB3tSLjt37evsjcW4B7wA",
         "spec/registry.json": "uEiCvbWlsAopv5Na07xZpWPwNTUPVhvl6dv2Mj8gWq_JQoQ",

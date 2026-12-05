@@ -32,6 +32,11 @@ LABEL = re.compile(r"\b(?:SD|M)[0-9]+\b")
 # or an ES256 signature (86). They are cut out before the ids are looked for, so a word is still a word whatever follows it.
 ENCODED = re.compile(r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*"
                      r"|(?<![A-Za-z0-9_-])(?:uEi[A-Za-z0-9_-]{44}|[A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{86})(?![A-Za-z0-9_-])")
+# A vector shows a kid or a hash in its short form, three groups of four characters joined by one space (a rendered line
+# of `render`): data derived from the hash, so it can spell an id too. It is cut out of the files a generator writes
+# (`is_generated`), where the shape is exact, and never out of prose, where three short words could hide an id.
+SHORT_FORM = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{4}(?: [A-Za-z0-9_-]{4}){2}(?![A-Za-z0-9_-])")
+VECTORS_DIR = "conformance/vectors/"
 MIN_SPEC_IDS = 50
 
 
@@ -54,12 +59,20 @@ def spells(name, low):
     return re.search((r"\b" if name in AT_WORD_START else "") + re.escape(name.lower()), low) is not None
 
 
-def violations(text, allowed):
-    """The reasons `text` may not be published, as a list of strings (empty means clean)."""
+def is_generated(name):
+    """Whether the repository path `name` is a vector file: written by the generator, not by a person."""
+    return name.startswith(VECTORS_DIR) and name.endswith(".json") and "/" not in name[len(VECTORS_DIR):]
+
+
+def violations(text, allowed, generated=False):
+    """The reasons `text` may not be published, as a list of strings (empty means clean). `generated` is true for the
+    text of a vector file, whose short forms of a hash are data (`SHORT_FORM`)."""
     found = []
     if EM_DASH in text:
         found.append("em-dash")
     text = ENCODED.sub(" ", text)   # encoded data can spell any four letters: it is cut out before names and ids are read
+    if generated:
+        text = SHORT_FORM.sub(" ", text)
     low = text.lower()
     found.extend("banned name: " + w for w in BANNED if spells(w, low))
     for token in sorted(set(RULE_ID.findall(text)) | set(LABEL.findall(text))):
@@ -139,6 +152,24 @@ class Checker(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(violations(text, self.ALLOWED), [])
 
+    def test_the_short_form_of_a_hash_in_a_vector_that_spells_an_id_is_not_an_id(self):
+        """A vector renders a kid or a hash as three groups of four characters joined by one space: data derived from the
+        hash, which can spell an id as any encoded text can. The shape is cut out of generated data only; prose is read
+        whole, so the same words in a spec line are still an id."""
+        shown = "Org: " + "CuT0 E2f0 " + "W" + "-1O" + " Add device"
+        escaped = '"text":"%s\\nSigner: abcd"' % shown
+        self.assertEqual(violations(escaped, self.ALLOWED, generated=True), [])
+        self.assertEqual(violations(shown, self.ALLOWED), ["id not in spec: W" + "-1"])
+        token = "TXT" + "-1"
+        self.assertEqual(violations("see %s and more" % token, self.ALLOWED, generated=True), ["id not in spec: " + token])
+
+    def test_only_the_files_a_generator_writes_are_generated_data(self):
+        self.assertTrue(is_generated("conformance/vectors/rnd.resolve-max-caps-fits.json"))
+        for name in ("conformance/vectors/_gen/groups/ppt.py", "spec/profile.md", "conformance/CONTRACT.md",
+                     "conformance/vector-ids.json"):
+            with self.subTest(name=name):
+                self.assertFalse(is_generated(name))
+
     def test_an_id_in_prose_is_found_whatever_follows_or_surrounds_it(self):
         token = "TXT" + "-1"
         for text in ("see %s." % token, "(%s)" % token, "%s, and more" % token, "%s/SG-02" % token, "%s;" % token,
@@ -204,7 +235,8 @@ class ChangeFiles(unittest.TestCase):
             path = ROOT / name
             if path.is_file():
                 checked += 1
-                for reason in violations(path.read_text(encoding="utf-8", errors="replace"), allowed):
+                text = path.read_text(encoding="utf-8", errors="replace")
+                for reason in violations(text, allowed, generated=is_generated(name)):
                     problems.append("%s: %s" % (name, reason))
         self.assertEqual(problems, [])
         print("GATE-OK %d files" % checked)

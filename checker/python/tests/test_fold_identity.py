@@ -267,11 +267,13 @@ class Identity(unittest.TestCase):
             release_tree.sources("v0.0.0-no-such-tag")
 
 
-def isolated(*args, **kw):
+def isolated(new, old, **kw):
     """`differences` with no evaluation change unless a control gives one: a control starts from the tag, so the live
-    list must not decide what it says."""
+    list must not decide what it says, and its entry points are those the tag has (a command the edition adds has no
+    module there)."""
     kw.setdefault("change", None)
-    return differences(*args, **kw)
+    kw.setdefault("entries", [name for name in ENTRY_POINTS if name in old])
+    return differences(new, old, **kw)
 
 
 class Controls(unittest.TestCase):

@@ -3,9 +3,8 @@
 Input (conformance build): the input of `head` and a `person`. Output `{points, reason, state}`: `points` is the
 intersection, over every node of the frontier of the pinned epoch (`fork.frontier`), of the `agree` points of the
 person's devices that count (`state.counts`), and `state` is the first view condition `head` would answer (`ok`
-if none). A refusal is `{points: null, reason: R, state: null}`. The module is in no command table yet, so every
-test here runs `personpoints.run` over the worlds of the `head` tests (the same pin, store and clock) and holds the
-answer to `head` (`test_head_and_person_points_agree_over_every_head_world`), to `agree-points`
+if none). A refusal is `{points: null, reason: R, state: null}`. Most tests here run `personpoints.run` over the
+worlds of the `head` tests (the same pin, store and clock) and hold the answer to `head` (`test_head_and_person_points_agree_over_every_head_world`), to `agree-points`
 (`test_points_are_a_subset_of_agree_points_active`) and to the tip's own state where there is no fork.
 """
 import random
@@ -13,7 +12,7 @@ import unittest
 
 from handsal_check import commands, errors, personpoints, pinfile, pinned, render_genesis, state
 
-from .act_builder import Unavailable, memo
+from .act_builder import FakeVitni, Unavailable, memo
 from .checkact_world import NOW, Scenario, at, probe_for
 from .fold_world import World
 from .genesis_fixtures import point
@@ -302,13 +301,28 @@ class Input(unittest.TestCase):
         self.malformed({"org": s.w.id, "person": "Alice"}, conformance_build=False)
 
 
-class NotWired(unittest.TestCase):
-    def test_the_module_is_in_no_command_table(self):
-        """Unreleased: the table is the one place a command is wired, and this one is not in it yet."""
-        for build in (commands.Build(conformance=True, allow_fixture=True), commands.Build(conformance=False, allow_fixture=False)):
-            table = commands.table(build, memo(None))
-            self.assertNotIn("person-points", table)
-            self.assertNotIn("person-points", commands.admission_handlers(build))
+class Wired(unittest.TestCase):
+    """CF-03, CF-08, CF-10: the one place a command is wired is `commands.table`, and this command is in the table of the
+    conformance build and in the one of the production build, never among the handlers the server build has."""
+
+    BUILDS = (commands.Build(conformance=True, allow_fixture=True), commands.Build(conformance=False, allow_fixture=False))
+
+    def test_the_command_is_in_the_table_of_both_builds_and_in_no_admission_handler(self):
+        for build in self.BUILDS:
+            with self.subTest(conformance=build.conformance):
+                self.assertIn("person-points", commands.table(build, FakeVitni()))
+                self.assertNotIn("person-points", commands.admission_handlers(build))
+
+    def test_the_table_answers_what_the_module_answers(self):
+        s = Scenario()
+        data = value(s, acts=acts_of(chain_of(s.w, 3)))
+        table = commands.table(self.BUILDS[0], FakeVitni(), load_profiles=lambda: FIXTURE)
+        self.assertEqual(table["person-points"].handler(data), run(data))
+
+    def test_a_verifier_that_cannot_answer_is_a_refusal_through_the_table(self):
+        table = commands.table(self.BUILDS[0], Unavailable(), load_profiles=lambda: FIXTURE)
+        self.assertEqual(table["person-points"].handler(value(Scenario())),
+                         {"points": None, "reason": "verifier_unavailable", "state": None})
 
 
 class Properties(unittest.TestCase):

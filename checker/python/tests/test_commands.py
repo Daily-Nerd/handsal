@@ -348,9 +348,12 @@ def generated_inputs(seed):
 MORE_SEEDS = 200
 
 
-def unlucky(asked):
-    """A fixed pseudo-random subset of questions (about one in forty) that the verifier cannot answer."""
-    return zlib.crc32(repr(asked).encode()) % 41 == 0
+def unlucky(asked, seed):
+    """A fixed pseudo-random subset of questions (about one in forty) that the verifier cannot answer, chosen anew for
+    each store. The questions every store shares (the signatures of the original) are then unlucky in some seeds and not
+    in others: chosen by their bytes alone, one of them could be unlucky for every seed at once, and no call would
+    be answered."""
+    return zlib.crc32(repr((asked, seed)).encode()) % 41 == 0
 
 
 class SameOutput(unittest.TestCase):
@@ -389,7 +392,7 @@ class SameOutput(unittest.TestCase):
         for seed in range(MORE_SEEDS):
             for command, value in generated_inputs(seed):
                 with self.subTest(seed=seed, command=command):
-                    got = self.same(command, value, fails=unlucky)
+                    got = self.same(command, value, fails=lambda asked, seed=seed: unlucky(asked, seed))
                     unanswered += b"verifier_unavailable" in got
                     answered += b"verifier_unavailable" not in got
             if seed >= 7 and unanswered:
