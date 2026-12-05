@@ -81,6 +81,22 @@ def violations(text, allowed, generated=False):
     return found
 
 
+# the path data of an SVG: drawing commands (`M` and a number is a move), not prose
+SVG_PATH_DATA = re.compile(r"""\sd\s*=\s*(?:"[^"]*"|'[^']*')""")
+
+
+def public_text(path):
+    """The text of the file at `path` as the gate reads it, or None when the file is binary (it holds a NUL byte) and has no
+    text to scan. An SVG is read without the path data of its `d` attributes, which are drawing commands and spell labels."""
+    data = Path(path).read_bytes()
+    if b"\x00" in data:
+        return None
+    text = data.decode("utf-8", errors="replace")
+    if Path(path).suffix.lower() == ".svg":
+        text = SVG_PATH_DATA.sub(" ", text)
+    return text
+
+
 def git(*args, root=ROOT):
     done = subprocess.run(["git", "-C", str(root)] + list(args), capture_output=True, text=True, check=False)
     if done.returncode != 0:
@@ -226,6 +242,45 @@ class ChangedFilesBase(unittest.TestCase):
             changed_files(self.root)
 
 
+class PublicText(unittest.TestCase):
+    """public_text: the text of a changed file as the gate reads it. A binary file has no text to scan, and the path data of
+    an SVG is drawing commands (a letter and numbers), not prose, so a move command is no label."""
+    ALLOWED = {"SG-02", "CF-08"}
+
+    def write(self, name, data):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / name
+        path.write_bytes(data)
+        return path
+
+    def test_a_file_with_a_nul_byte_is_binary_and_is_skipped(self):
+        path = self.write("icon.png", b"\x89PNG\r\n\x1a\n\x00\x00 " + ("M" + "288").encode() + b" " + BANNED[0].encode())
+        self.assertIsNone(public_text(path))
+
+    def test_a_text_file_without_a_nul_byte_is_read_whole(self):
+        body = "plain " + BANNED[0] + " text\n"
+        self.assertEqual(public_text(self.write("note.md", body.encode("utf-8"))), body)
+
+    def test_svg_path_data_is_not_a_label(self):
+        label = "M" + "288"
+        svg = '<svg><path d="%s 40 L1 2 M%s 9"/><path fill="red" d=\'%s 1\'/></svg>' % (label, "1" + "201", label)
+        text = public_text(self.write("mark.svg", svg.encode("utf-8")))
+        self.assertEqual(violations(text, self.ALLOWED), [])
+        self.assertIn('fill="red"', text)
+
+    def test_a_label_or_a_name_in_svg_text_outside_the_path_data_is_still_found(self):
+        label = "M" + "288"
+        svg = '<svg><title>%s %s</title><path d="%s 40"/></svg>' % (label, BANNED[0], label)
+        text = public_text(self.write("mark.svg", svg.encode("utf-8")))
+        self.assertEqual(violations(text, self.ALLOWED), ["banned name: " + BANNED[0], "id not in spec: " + label])
+
+    def test_a_d_attribute_outside_an_svg_is_read_whole(self):
+        label = "M" + "288"
+        text = public_text(self.write("page.html", ('<p d="%s 40"/>' % label).encode("utf-8")))
+        self.assertEqual(violations(text, self.ALLOWED), ["id not in spec: " + label])
+
+
 class ChangeFiles(unittest.TestCase):
     def test_change_files_hold_no_internal_names(self):
         allowed = spec_ids()
@@ -235,15 +290,16 @@ class ChangeFiles(unittest.TestCase):
             path = ROOT / name
             if path.is_file():
                 checked += 1
-                text = path.read_text(encoding="utf-8", errors="replace")
+                text = public_text(path)
+                if text is None:
+                    continue
                 for reason in violations(text, allowed, generated=is_generated(name)):
                     problems.append("%s: %s" % (name, reason))
         self.assertEqual(problems, [])
         print("GATE-OK %d files" % checked)
 
     def test_no_em_dash_in_changed_files(self):
-        hits = [n for n in changed_files() if (ROOT / n).is_file()
-                and EM_DASH in (ROOT / n).read_text(encoding="utf-8", errors="replace")]
+        hits = [n for n in changed_files() if (ROOT / n).is_file() and EM_DASH in (public_text(ROOT / n) or "")]
         self.assertEqual(hits, [])
 
 
