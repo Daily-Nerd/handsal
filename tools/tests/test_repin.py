@@ -39,6 +39,7 @@ CORE = {
     "spec/profile-display.md": b"# profile, display\n",
     "spec/profile-interfaces.md": b"# profile, part 2\n",
     "spec/profile-part3.md": b"# profile, part 3\n",
+    "spec/profile-tests.md": b"# profile, tests\n",
     "spec/profile.md": b"# profile\n",
     "spec/registry.json": b'{"methods":[]}\n',
 }
@@ -51,6 +52,7 @@ SWIFT = """public struct Profiles {
         "spec/profile-display.md": "old",
         "spec/profile-interfaces.md": "old",
         "spec/profile-part3.md": "old",
+        "spec/profile-tests.md": "old",
         "spec/profile.md": "old",
         "spec/registry.json": "old",
     ]

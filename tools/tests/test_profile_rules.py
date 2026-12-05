@@ -45,7 +45,7 @@ def scenarios():
       V: vectors that ship (a file in conformance/vectors) and show the outcome the scenario names
       C: vectors that ship and show no reason code: the positive control of a scenario that names a code
       P: vectors that ship at the tag and wait for an owner step (PRODK, Windows Hello)
-      T: implementation tests, as `path::name` (CF-07 lists them)
+      T: implementation tests, as `path::name` (section 15 lists them)
       O: a proof that lives outside this repository's suites (a consumer's own tests, a platform check
          the owner runs by hand); the text says whose
     """
@@ -104,8 +104,8 @@ def definition(path, name):
 
 
 def named_tests():
-    """The `path::name` entries CF-07 lists as the named implementation tests."""
-    return set(TEST_REF.findall(section("CF-07")))
+    """The `path::name` entries section 15 lists as the named implementation tests."""
+    return set(TEST_REF.findall(section("15. Named tests")))
 
 
 # (requirement, phrase the requirement must carry)
@@ -170,6 +170,7 @@ MUST_CARRY = (
     # 15. rules proven by implementation tests, not vectors
     ("CF-07", "`verifier_unavailable` and `verifier_unexpected`"),
     ("CF-07", "implementation tests"),
+    ("CF-07", "is listed in section 15"),
     ("VR-03", "T: checker/python/tests/test_verifier.py::test_four_reasons_pass_through_and_the_rest_is_unexpected"),
     ("CF-05", "T: checker/python/tests/test_rules.py::test_a_verifier_that_cannot_answer_is_verifier_unavailable_with_the_class"),
     # 16. one case per vector id
@@ -537,9 +538,9 @@ MUST_CARRY = (
     ("CF-05", "on Linux, in the server build only (CF-10), `/opt/handsal/bin/vitni-verify`"),
     ("CF-07", "no test counts commands"),
     ("CF-07", "Server build and admission, tests of the checker"),
-    ("CF-07", "checker/python/tests/test_server.py::test_every_other_command_is_unsupported_and_no_output_proves_anything"),
-    ("CF-07", "checker/python/tests/test_admit.py::test_a_store_past_the_reserve_is_store_full"),
-    ("CF-07", "checker/python/tests/test_pool.py::test_a_key_true_for_a_store_is_true_for_every_larger_store"),
+    ("15. Named tests", "checker/python/tests/test_server.py::test_every_other_command_is_unsupported_and_no_output_proves_anything"),
+    ("15. Named tests", "checker/python/tests/test_admit.py::test_a_store_past_the_reserve_is_store_full"),
+    ("15. Named tests", "checker/python/tests/test_pool.py::test_a_key_true_for_a_store_is_true_for_every_larger_store"),
     ("CF-08", "The checker ships as three builds of one pure core"),
     ("CF-08", "**server** `handsal-check-server`"),
     ("CF-08", "and there is no `sync` and no `version`"),
@@ -699,14 +700,14 @@ MUST_CARRY = (
     ("SG-04", "on a machine with a store the caller gets it from `handsal-check head` (VR-19) and copies it into the draft unchanged"),
     ("CF-03", "| `head` | VR-19 | `{head, reason}` |"),
     ("CF-03", "`check-act`, `recheck-act`, `enrolled`, `head` and `person-points`"),
-    ("CF-07", "checker/python/tests/test_head.py::test_head_and_check_act_agree_over_every_check_act_world"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_head_refuses_every_state_key_and_reads_nothing_first"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_head_reads_the_store_once_per_call"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_head_answers_store_missing_after_the_pin_reasons"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_the_store_has_one_reader"),
-    ("CF-07", "conformance/vectors/_gen/tests/test_group_hed.py::test_every_hed_vector_agrees_with_the_check_act_model"),
+    ("15. Named tests", "checker/python/tests/test_head.py::test_head_and_check_act_agree_over_every_check_act_world"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_head_refuses_every_state_key_and_reads_nothing_first"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_head_reads_the_store_once_per_call"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_head_answers_store_missing_after_the_pin_reasons"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_the_store_has_one_reader"),
+    ("15. Named tests", "conformance/vectors/_gen/tests/test_group_hed.py::test_every_hed_vector_agrees_with_the_check_act_model"),
     ("CF-07", "every production command asks vitni in one `verify-batch` round"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_the_conformance_build_has_no_sync_and_the_production_table_is_the_spec_sentence"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_the_conformance_build_has_no_sync_and_the_production_table_is_the_spec_sentence"),
     ("CF-08", "`check-act`, `recheck-act`, `enrolled`, `head` and `person-points` also read the store (CF-09) in process, once per call"),
     ("CF-08", "Every production command that reads chain state gets it from the one read of the store and the one pinned fold over it"),
     ("CF-08", "a new per-machine query is a new command over them, never a second reader"),
@@ -1008,7 +1009,20 @@ class SettledRules(unittest.TestCase):
             with self.subTest(vector=name):
                 self.assertIn(name, named)
 
-    def test_a_test_tail_names_a_test_that_cf07_lists_and_that_exists(self):
+    def test_every_test_cf07_names_is_listed_in_section_15(self):
+        """CF-07 states the rule and section 15 owns the list: a `path::name` in the prose is in the list."""
+        listed = named_tests()
+        for ref in sorted(set(TEST_REF.findall(section("CF-07")))):
+            with self.subTest(test=ref):
+                self.assertIn(ref, listed)
+
+    def test_the_named_test_part_has_no_subheading(self):
+        """`section()` stops at the next heading of any level, so a `###` inside section 15 would cut the list short."""
+        text = (ROOT / "spec" / "profile-tests.md").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^#{3,} .*$", text, re.M), [])
+        self.assertEqual(re.findall(r"^## .*$", text, re.M), ["## 15. Named tests"])
+
+    def test_a_test_tail_names_a_test_that_section_15_lists_and_that_exists(self):
         listed = named_tests()
         for number, _text, tails in SCENARIOS:
             for ref in tails["T"]:

@@ -48,6 +48,7 @@ CORE_FILES = (
     "spec/profile-display.md",
     "spec/profile-interfaces.md",
     "spec/profile-part3.md",
+    "spec/profile-tests.md",
     "spec/profile.md",
     "spec/registry.json",
 )

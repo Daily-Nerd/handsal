@@ -129,7 +129,7 @@ The profile is versioned in editions. This repository implements `edition-1` to 
 
 | Path | Holds |
 |---|---|
-| [spec/](spec) | The profile: [profile.md](spec/profile.md), [profile-checks.md](spec/profile-checks.md), [profile-display.md](spec/profile-display.md), [profile-interfaces.md](spec/profile-interfaces.md) and [profile-part3.md](spec/profile-part3.md), five files of one text |
+| [spec/](spec) | The profile: [profile.md](spec/profile.md), [profile-checks.md](spec/profile-checks.md), [profile-display.md](spec/profile-display.md), [profile-interfaces.md](spec/profile-interfaces.md), [profile-part3.md](spec/profile-part3.md) and [profile-tests.md](spec/profile-tests.md), six files of one text |
 | [profiles/](profiles) | The catalog and the frozen files of each edition |
 | [conformance/](conformance) | The vectors, the harness (`run.py`) and the [command contract](conformance/CONTRACT.md) |
 | [checker/python/](checker/python) | The reference checker, in three builds of one core |

@@ -1,6 +1,6 @@
 # handsal profile, version 1, verifier rules
 
-This file holds section 7 of the normative profile (verifier rules). `spec/profile.md` holds sections 0 to 6 (reading guide, scope, definitions, act profile, key classes, genesis and pin, fold), `spec/profile-display.md` holds section 8, `spec/profile-interfaces.md` holds section 9 and `spec/profile-part3.md` holds sections 10 to 14 and the appendices. Section numbers and requirement ids are global to the profile: a reference such as "section 7" or `VR-02` names one place whichever file it is read in. The files are one text, hashed as core files (CF-01).
+This file holds section 7 of the normative profile (verifier rules). `spec/profile.md` holds sections 0 to 6 (reading guide, scope, definitions, act profile, key classes, genesis and pin, fold), `spec/profile-display.md` holds section 8, `spec/profile-interfaces.md` holds section 9 and `spec/profile-part3.md` holds sections 10 to 14 and the appendices, and `spec/profile-tests.md` holds section 15. Section numbers and requirement ids are global to the profile: a reference such as "section 7" or `VR-02` names one place whichever file it is read in. The files are one text, hashed as core files (CF-01).
 
 ## 7. Verifier rules
 

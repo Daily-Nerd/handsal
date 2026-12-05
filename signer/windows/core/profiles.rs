@@ -28,7 +28,7 @@ use std::sync::OnceLock;
 const REGISTRY_PATH: &str = "spec/registry.json";
 const KIDS_PATH: &str = "conformance/fixtures/fixture-kids.json";
 
-const CORE_FILES: [(&str, &[u8]); 9] = [
+const CORE_FILES: [(&str, &[u8]); 10] = [
     ("conformance/CONTRACT.md", include_bytes!("../../../conformance/CONTRACT.md")),
     ("conformance/fixtures/fixture-kids.json", include_bytes!("../../../conformance/fixtures/fixture-kids.json")),
     ("conformance/fixtures/keys.json", include_bytes!("../../../conformance/fixtures/keys.json")),
@@ -36,6 +36,7 @@ const CORE_FILES: [(&str, &[u8]); 9] = [
     ("spec/profile-display.md", include_bytes!("../../../spec/profile-display.md")),
     ("spec/profile-interfaces.md", include_bytes!("../../../spec/profile-interfaces.md")),
     ("spec/profile-part3.md", include_bytes!("../../../spec/profile-part3.md")),
+    ("spec/profile-tests.md", include_bytes!("../../../spec/profile-tests.md")),
     ("spec/profile.md", include_bytes!("../../../spec/profile.md")),
     ("spec/registry.json", include_bytes!("../../../spec/registry.json")),
 ];

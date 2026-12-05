@@ -22,15 +22,15 @@
       },
       "expires_in_s": "3600",
       "method": "local:handsal.device.add",
-      "org": "uEiA61n-G4fQLo9dWOoIX942lmZ4QZJmORyMSfkNXh0JD5Q",
+      "org": "uEiDD797js9cHDFVYqRb-_XqnyRyyrdhjMO65BIVVykn1jg",
       "parent": {
-        "id": "uEiDH7LcwD9TqlDD-nbeuUPH70hf3zCf7qzrr4Aie-ef4Og",
+        "id": "uEiAoTjPnI01gIkPrpNmzukbXEWDe5sSTXvGzq_qCJXPzYA",
         "performer": "alice"
       }
     },
     "fixed": {
       "kid": "of1nfC9_5wXxtcfDSmTgYFT49CAxpCmIXc3kq68AXuM",
-      "nonce": "uEiBTfsY5N5EANe2XRqZTLx100-5HWlDvPAmglL2UyIhGQw",
+      "nonce": "uEiBh0IMzUhhyo8a2wysdXVIW0UemcPVNQ9xDV1szoEGalg",
       "performer": "bob",
       "ts": "2026-11-08T11:00:00Z"
     }

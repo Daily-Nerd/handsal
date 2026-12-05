@@ -137,7 +137,7 @@ class SplitProfile(unittest.TestCase):
             nums = [int(m) for m in re.findall(r"^## (\d+)\.", self.parts[name], re.M)]
             self.assertEqual(nums, sorted(nums), name)
             seen += nums
-        self.assertEqual(seen, list(range(0, 15)))
+        self.assertEqual(seen, list(range(0, 16)))
 
     def test_every_part_opens_with_a_title_and_names_its_place(self):
         for name, text in self.parts.items():

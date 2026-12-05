@@ -1,6 +1,6 @@
 # handsal profile, version 1, rendering
 
-This file is one of the parts of the normative profile. It holds section 8 (rendering). `spec/profile.md` holds sections 0 to 6 (reading guide, scope, definitions, act profile, key classes, genesis and pin, fold), `spec/profile-checks.md` holds section 7 (verifier rules), `spec/profile-interfaces.md` holds section 9 (conformance and checker CLI) and `spec/profile-part3.md` holds sections 10 to 14 (signer CLI, reason codes, vector groups, freshness witness, known limitations) and the appendices. Section numbers and requirement ids are global to the profile: a reference such as "section 8" or `RN-01` names one place whichever file it is read in. The files are one text, hashed as core files (CF-01).
+This file is one of the parts of the normative profile. It holds section 8 (rendering). `spec/profile.md` holds sections 0 to 6 (reading guide, scope, definitions, act profile, key classes, genesis and pin, fold), `spec/profile-checks.md` holds section 7 (verifier rules), `spec/profile-interfaces.md` holds section 9 (conformance and checker CLI) and `spec/profile-part3.md` holds sections 10 to 14 (signer CLI, reason codes, vector groups, freshness witness, known limitations) and the appendices, and `spec/profile-tests.md` holds section 15. Section numbers and requirement ids are global to the profile: a reference such as "section 8" or `RN-01` names one place whichever file it is read in. The files are one text, hashed as core files (CF-01).
 
 ## 8. Rendering
 
