@@ -22,8 +22,11 @@ selects it. It is run as `<argv...> <command>` with the input on stdin.
 
 import argparse
 import collections
+import concurrent.futures
 import copy
+import functools
 import importlib.util
+import io
 import json
 import os
 import shlex
@@ -428,32 +431,103 @@ def _write_not_passing(out, failed, prefix=""):
         out.write("%snot passing: %s\n" % (prefix, ", ".join(failed)))
 
 
-def run_editions(root, args, impls, out):
-    """CF-15: the vectors of every catalog entry that is not the current core, each from its tag. Returns the
-    labels of the editions with a vector that did not pass. The loop is explicit: with no such entry it runs zero
-    sets and says so."""
-    rows = read_catalog(root)
-    older = [row for row in rows if row["production"] != current_production(root)] if rows else []
-    failed_editions = []
-    for row in older:
-        with tempfile.TemporaryDirectory() as dest:
-            read_edition(root, row, dest)
-            held = [v for v in load_vectors(dest) if v["name"].split("/", 1)[0] not in BUILD_DESCRIBING_GROUPS]
-            vectors = _select(held, args)
-            if not held:
-                raise VectorError("catalog entry %s (tag %s): the tag holds no vector" % (row["label"], row["tag"]))
-            failed = _run_vectors(vectors, impls, out, "[%s] " % row["label"])
-        _write_not_passing(out, failed, "[%s] " % row["label"])
-        if vectors:
-            out.write("edition %s (%s): bundle hash matches, %d vectors, %d not passing\n"
-                      % (row["label"], row["tag"], len(vectors), len(failed)))
-        else:
-            out.write("edition %s (%s): bundle hash matches, 0 of %d selected\n" % (row["label"], row["tag"], len(held)))
-        if failed:
-            out.write("FAILED %s\n" % row["label"])
-            failed_editions.append(row["label"])
-    out.write("%d tag sets run\n" % len(older))
-    return failed_editions
+def _edition_job(root, row, args, impls, out):
+    """One earlier edition: its vectors from its tag, run, and its block of text written to `out`. Returns the label
+    when a vector did not pass, else None. Its temporary directory is its own, so editions can run at once."""
+    with tempfile.TemporaryDirectory() as dest:
+        read_edition(root, row, dest)
+        held = [v for v in load_vectors(dest) if v["name"].split("/", 1)[0] not in BUILD_DESCRIBING_GROUPS]
+        vectors = _select(held, args)
+        if not held:
+            raise VectorError("catalog entry %s (tag %s): the tag holds no vector" % (row["label"], row["tag"]))
+        failed = _run_vectors(vectors, impls, out, "[%s] " % row["label"])
+    _write_not_passing(out, failed, "[%s] " % row["label"])
+    if vectors:
+        out.write("edition %s (%s): bundle hash matches, %d vectors, %d not passing\n"
+                  % (row["label"], row["tag"], len(vectors), len(failed)))
+    else:
+        out.write("edition %s (%s): bundle hash matches, 0 of %d selected\n" % (row["label"], row["tag"], len(held)))
+    if failed:
+        out.write("FAILED %s\n" % row["label"])
+        return row["label"]
+    return None
+
+
+def _main_job(vectors, impls, args, out):
+    """The vectors of the directory under test: their lines, the summary, and the serve pass when asked for. Returns
+    (names that did not pass, names serve answered differently)."""
+    failed = _run_vectors(vectors, impls, out)
+    _write_not_passing(out, failed)
+    out.write("%d vectors, %d not passing\n" % (len(vectors), len(failed)))
+    diverging = _run_serve(vectors, impls, out) if args.serve else []
+    if args.serve:
+        if diverging:
+            out.write("serve diverging: %s\n" % ", ".join(diverging))
+        out.write("%d vectors through serve, %d diverging\n" % (len(vectors), len(diverging)))
+    return failed, diverging
+
+
+def _say_sets_run(count, out):
+    out.write("%d tag sets run\n" % count)
+
+
+def _raise(error, out):
+    raise error
+
+
+def run_jobs(jobs, workers, out):
+    """Run the independent jobs (callables taking an output stream) and write their text to `out` in the order of the
+    list, whichever finishes first: a run with workers is the same text as a run with one. With one worker each job
+    writes straight to `out`, as it always did. A VectorError ends the run after the text of the jobs before it and
+    the text its own job wrote before it failed; the jobs after it are not started if they have not begun. Returns
+    the result of each job, in order."""
+    if workers <= 1:
+        return [job(out) for job in jobs]
+    results = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        def buffered(job):
+            buf = io.StringIO()
+            try:
+                return buf, job(buf), None
+            except VectorError as err:
+                return buf, None, err
+        futures = [pool.submit(buffered, job) for job in jobs]
+        try:
+            for future in futures:
+                buf, result, err = future.result()
+                out.write(buf.getvalue())
+                if err is not None:
+                    raise err
+                results.append(result)
+        finally:
+            for future in futures:
+                future.cancel()
+    return results
+
+
+def edition_jobs(root, args, impls):
+    """CF-15: one job for the vectors of every catalog entry that is not the current core, each from its tag, then the
+    job that says how many sets ran. The list is explicit: with no such entry it holds zero sets and says so. A
+    catalog that cannot be read is a job that fails, so the error comes after the text of the sets before it, where
+    a sequential run printed it."""
+    try:
+        rows = read_catalog(root)
+        older = [row for row in rows if row["production"] != current_production(root)] if rows else []
+    except VectorError as err:
+        return [functools.partial(_raise, err)]
+    jobs = [functools.partial(_edition_job, root, row, args, impls) for row in older]
+    jobs.append(functools.partial(_say_sets_run, len(older)))
+    return jobs
+
+
+def _positive(text):
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError("--jobs needs a whole number of 1 or more: %r" % text)
+    return value
 
 
 def main(argv=None, out=None):
@@ -470,6 +544,9 @@ def main(argv=None, out=None):
                              "and compare every line with its one-shot line (checker role only)")
     parser.add_argument("--tags", action="store_true",
                         help="CF-15: also run the vectors of every catalog entry that is not the current core, from its tag")
+    parser.add_argument("--jobs", type=_positive, default=os.cpu_count() or 1,
+                        help="how many vector sets (the directory under test, each earlier edition) run at once; the "
+                             "text is the same as with 1, which runs them one after the other (default: the cores)")
     parser.add_argument("--root", default=REPO, help="the repository whose catalog and tags --tags reads")
     try:
         args = parser.parse_args(argv)
@@ -489,15 +566,13 @@ def main(argv=None, out=None):
         out.write("ERROR no vectors selected\n")
         return 2
     try:
-        failed = _run_vectors(vectors, impls, out)
-        _write_not_passing(out, failed)
-        out.write("%d vectors, %d not passing\n" % (len(vectors), len(failed)))
-        diverging = _run_serve(vectors, impls, out) if args.serve else []
-        if args.serve:
-            if diverging:
-                out.write("serve diverging: %s\n" % ", ".join(diverging))
-            out.write("%d vectors through serve, %d diverging\n" % (len(vectors), len(diverging)))
-        failed_editions = run_editions(args.root, args, impls, out) if args.tags else []
+        # the vectors under test and every earlier edition are independent sets: they run at once and print in order
+        jobs = [functools.partial(_main_job, vectors, impls, args)]
+        if args.tags:
+            jobs += edition_jobs(args.root, args, impls)
+        ran = run_jobs(jobs, args.jobs, out)
+        failed, diverging = ran[0]
+        failed_editions = [label for label in ran[1:] if label]
     except VectorError as err:
         out.write("ERROR %s\n" % err)
         return 2
