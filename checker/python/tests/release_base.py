@@ -95,10 +95,4 @@ def admitted():
 # with `ANSWER_CHANGES` applied, over generated stores) and the checker's conformance logs, byte-identical on every
 # vector of an earlier edition. It is None when no edition is waiting for its tag, and at the tag of `edition` it must
 # be None again (`test_the_evaluation_change_lasts_only_until_the_tag_of_its_edition`).
-EVALUATION_CHANGE = {
-    "edition": PENDING_EDITION,
-    "files": ("verifier", "pinfile", "fold_out", "pinned"),
-    "new_files": ("adminpath", "place"),
-    "authority": "test_fold_differential (every answer equals the last release with ANSWER_CHANGES applied) and the "
-                 "checker conformance logs, byte-identical on every vector of an earlier edition",
-}
+EVALUATION_CHANGE = None
