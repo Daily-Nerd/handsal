@@ -344,3 +344,22 @@ An implementation test that a scenario of this profile cites in a `T:` tail is l
   - `checker/python/tests/test_builds.py::test_place_answers_store_missing_after_the_pin_reasons`.
   - `checker/python/tests/test_builds.py::test_place_refuses_a_fixture_profile`.
   - `checker/python/tests/test_server.py::test_the_server_has_no_place`.
+  - `checker/python/tests/test_localkeys.py::test_the_input_is_the_empty_object_and_anything_else_is_malformed_input`.
+  - `checker/python/tests/test_localkeys.py::test_one_pair_per_pinned_org_with_the_one_kid_sorted_by_org`.
+  - `checker/python/tests/test_localkeys.py::test_a_name_that_is_no_pin_name_is_ignored`.
+  - `checker/python/tests/test_localkeys.py::test_no_pin_is_pin_missing_and_the_signer_is_not_run`.
+  - `checker/python/tests/test_probe_posix.py::test_the_list_checks_orgs_and_its_ancestors_as_a_read_does`.
+  - `checker/python/tests/test_localkeys.py::test_one_bad_pin_refuses_the_whole_answer_with_its_code`.
+  - `checker/python/tests/test_localkeys.py::test_the_first_bad_pin_in_file_name_order_decides`.
+  - `checker/python/tests/test_localkeys.py::test_a_signer_that_fails_the_owner_check_is_signer_unavailable_and_is_not_spawned`.
+  - `checker/python/tests/test_localkeys.py::test_the_owner_check_runs_before_every_spawn`.
+  - `checker/python/tests/test_localkeys.py::test_a_spawn_error_a_timeout_a_bad_exit_and_a_bad_output_are_signer_unavailable`.
+  - `checker/python/tests/test_localkeys.py::test_a_kid_that_is_not_the_thumbprint_of_sign_is_signer_unavailable`.
+  - `checker/python/tests/test_localkeys.py::test_key_unavailable_passes_through`.
+  - `checker/python/tests/test_localkeys.py::test_the_signer_runs_with_an_empty_environment_and_the_call_reads_no_store_and_no_clock`.
+  - `checker/python/tests/test_localkeys.py::test_the_call_writes_nothing`.
+  - `checker/python/tests/test_localkeys.py::test_the_answer_follows_the_signer_and_enrolled_decides_membership`.
+  - `checker/python/tests/test_server.py::test_the_server_has_no_local_keys`.
+  - `checker/python/tests/test_builds.py::test_the_conformance_build_has_no_local_keys`.
+  - `checker/python/tests/test_localkeys.py::test_a_host_that_is_not_macos_answers_its_probe_code`.
+  - `checker/python/tests/test_admin_owned.py::test_one_check_serves_the_verifier_and_the_signer`.

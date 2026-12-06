@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from handsal_check import (commands, conformance, core, encoding, errors, genesis, pinfile, production, profiles, server,
+from handsal_check import (commands, conformance, core, encoding, errors, genesis, org, pinfile, production, profiles, server,
                            store, store_posix, verifier)
 
 from . import spec_tables
@@ -152,6 +152,85 @@ class Tables(unittest.TestCase):
             for table in (conformance.build_commands(FakeVitni()),
                           production.build_commands(FakeVitni(), Probe({}), Clock(), Store())):
                 self.assertEqual(run(table, command, {}), {"error": "malformed_input"}, command)
+
+
+class Pins:
+    """A probe that lists pins and answers no read: `local-keys` has no org to ask for (CF-19)."""
+
+    def __init__(self, *orgs):
+        spec = production_of(PRODUCTION_ONLY)
+        self.listing = pinfile.Listing("ok", tuple(
+            pinfile.Probe(pinfile.line(encoding.hashstr(b"genesis"), each, spec), org.pin_filename(each), None, True, "ok")
+            for each in orgs))
+        self.listed, self.asked = 0, []
+
+    def list(self):
+        self.listed += 1
+        return self.listing
+
+    def read(self, org_id):
+        self.asked.append(org_id)
+        raise AssertionError("local-keys reads no pin by org")
+
+
+class Signer:
+    """A signer double: `pubkey` answers the key it was built with and counts its calls."""
+
+    def __init__(self, sign=None):
+        self.sign = sign or {"x": encoding.b64u_encode(bytes(range(32))), "y": encoding.b64u_encode(bytes(range(32, 64)))}
+        self.calls = 0
+
+    def pubkey(self):
+        self.calls += 1
+        return {"kid": encoding.thumbprint(self.sign["x"], self.sign["y"])}
+
+
+class LocalKeys(unittest.TestCase):
+    """`local-keys` is wired in the production table beside `sync` and `version` and nowhere else (CF-08, CF-19)."""
+
+    def test_the_conformance_build_has_no_local_keys(self):   # CF-19 S9
+        self.assertNotIn("local-keys", CONFORMANCE_TABLE)
+        for table in (conformance.build_commands(FakeVitni()), conformance.COMMANDS,
+                      conformance.build_commands(FakeVitni(), load_profiles=lambda: PRODUCTION_ONLY)):
+            self.assertNotIn("local-keys", table)
+            self.assertEqual(run(table, "local-keys", {}), {"error": "unsupported_command"})
+        self.assertNotIn("local-keys", commands.admission_handlers(conformance.BUILD))
+
+    def test_the_production_table_has_it_and_it_is_the_spec_sentence(self):
+        self.assertIn("local-keys", PRODUCTION_TABLE - CONFORMANCE_TABLE)
+        table = production.build_commands(FakeVitni(), Probe({}), Clock(), Store(), signer=Signer())
+        self.assertEqual(set(table), PRODUCTION_TABLE)
+        self.assertIn("local-keys", production.COMMANDS)
+        self.assertFalse(table["local-keys"].raw)
+
+    def test_the_signer_is_the_one_argument_that_reaches_it(self):
+        pins, signer, clock, port = Pins(encoding.hashstr(b"org")), Signer(), Clock(), Store()
+        table = production.build_commands(FakeVitni(), pins, clock, port, signer=signer, load_profiles=lambda: PRODUCTION_ONLY)
+        got = run(table, "local-keys", {})
+        kid = encoding.thumbprint(signer.sign["x"], signer.sign["y"])
+        self.assertEqual(got, {"keys": [{"device_kid": kid, "org": encoding.hashstr(b"org")}], "reason": "ok"})
+        self.assertEqual((pins.listed, signer.calls), (1, 1))   # one listing and one ask per call
+
+    def test_local_keys_reads_no_store_and_no_clock_and_takes_no_input(self):
+        pins, signer, clock, port = Pins(encoding.hashstr(b"org")), Signer(), Clock(), Store()
+        table = production.build_commands(FakeVitni(), pins, clock, port, signer=signer, load_profiles=lambda: PRODUCTION_ONLY)
+        for value in ({"org": encoding.hashstr(b"org")}, {"pin": {}}, {"now": NOW}, {"acts": []}, [], "x"):
+            self.assertEqual(run(table, "local-keys", value), {"error": "malformed_input"}, value)
+        self.assertEqual((pins.listed, signer.calls), (0, 0))   # nothing is read for a bad input
+        self.assertEqual(run(table, "local-keys", {})["reason"], "ok")
+        self.assertEqual((port.asked, clock.calls, pins.asked), ([], 0, []))
+        self.assertEqual((pins.listed, signer.calls), (1, 1))
+
+    def test_a_machine_with_no_pin_never_runs_the_signer(self):
+        signer = Signer()
+        table = production.build_commands(FakeVitni(), Pins(), Clock(), Store(), signer=signer)
+        self.assertEqual(run(table, "local-keys", {}), {"keys": None, "reason": "pin_missing"})
+        self.assertEqual(signer.calls, 0)
+
+    def test_the_default_signer_never_answers(self):
+        table = production.build_commands(FakeVitni(), Pins(encoding.hashstr(b"org")), Clock(), Store(),
+                                          load_profiles=lambda: PRODUCTION_ONLY)
+        self.assertEqual(run(table, "local-keys", {}), {"keys": None, "reason": "signer_unavailable"})
 
 
 class Production(unittest.TestCase):

@@ -195,7 +195,9 @@ class ReasonCodeIndex(unittest.TestCase):
             self.assertIn(code, self.strings)
 
     def test_every_other_excepted_code_belongs_to_the_pin_helper_or_the_signer(self):
-        # CF-07 excepts a component code only because no vector input sets it up; the checker never returns it.
+        # CF-07 excepts a component code only because no vector input sets it up. The checker itself returns none of
+        # these as a code of its own, with one case: `local-keys` passes the signer's `key_unavailable` on as it is
+        # (CF-19), the same fact. `signer_unavailable` is the checker's own code and is not one of these.
         others = self.excepted - set(self.mine)
         self.assertEqual(sorted(others), ["biometric_unavailable", "internal", "key_exists", "key_unavailable",
                                           "no_display", "pin_invalid", "pin_rollback", "profile_not_current",
@@ -203,6 +205,16 @@ class ReasonCodeIndex(unittest.TestCase):
         for code in others:
             self.assertIn(code, self.codes)
             self.assertNotIn(code, self.shown, "a code with a vector needs no exception: %s" % code)
+
+    def test_signer_unavailable_is_a_checker_code_excepted_for_want_of_a_vector_input(self):
+        """CF-19, section 11: the checker's call to the installed signer fails with it, the mirror of
+        `verifier_unavailable`; no vector input can remove or break a signer, so CF-07 excepts it."""
+        self.assertIn("signer_unavailable", self.mine)
+        self.assertIn("signer_unavailable", self.excepted)
+        self.assertNotIn("signer_unavailable", self.shown)
+        self.assertIn("signer_unavailable", self.strings)
+        rows = {code: where for row, where in CATALOG._table_rows(CATALOG._section(SPEC, "## 11. Reason codes")) for code in row}
+        self.assertEqual(rows["signer_unavailable"], "`local-keys` (CF-19)")
 
     def test_no_retired_code_is_left_in_the_checker_or_a_vector(self):
         self.assertEqual(self.retired, {"genesis_signer_unknown", "genesis_sig_mismatch", "genesis_head_mismatch"})
@@ -276,6 +288,15 @@ class ReasonClassCensus(unittest.TestCase):
         for code in ("evidence_missing", "snapshot_incomplete"):   # a default row, no `by_command` row
             self.assertEqual(self.table["default"][code], "admission")
             self.assertEqual([c for c, rows in self.table["by_command"].items() if code in rows], [])
+
+    def test_the_codes_of_local_keys_are_environment_where_the_signer_cannot_answer(self):   # CF-19
+        classes = tools_module("reason_classes")
+        table = classes.load()
+        self.assertEqual(self.table["default"]["signer_unavailable"], "environment")
+        for code in ("signer_unavailable", "key_unavailable"):
+            self.assertEqual(classes.classify("local-keys", code, table), "environment")
+        # a row that repeats a default is no override: no vector can show one for `local-keys`, so none is written
+        self.assertNotIn("local-keys", self.table["by_command"])
 
     def test_no_row_names_a_code_the_index_does_not_have(self):
         named = set(self.table["default"])

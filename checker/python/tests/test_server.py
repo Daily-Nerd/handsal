@@ -27,7 +27,7 @@ from .test_enrolled import PRODUCTION_ONLY, production_world
 SRC = Path(__file__).resolve().parents[1] / "src"
 SPEC = Path(__file__).resolve().parents[3] / "spec" / "profile-interfaces.md"
 ALL = ("alice", "bob", "carol")
-OTHERS = ("check-act", "recheck-act", "check-person", "enrolled", "fold", "sync", "head", "person-points", "place", "render", "kid", "subset", "genesis-check",
+OTHERS = ("check-act", "recheck-act", "check-person", "enrolled", "fold", "sync", "head", "person-points", "place", "local-keys", "render", "kid", "subset", "genesis-check",
           "genesis-aids", "serve", "", "ADMIT")
 FORBIDDEN = {"valid", "rechecked", "enrolled"}
 UNSUPPORTED = {"error": "unsupported_command"}
@@ -124,6 +124,14 @@ class Table(unittest.TestCase):
             self.assertEqual(run(built, "place", value), UNSUPPORTED)
         self.assertNotIn("place", commands.admission_handlers(server.BUILD))
         self.assertNotIn("place", NAMED)
+
+
+    def test_the_server_has_no_local_keys(self):   # CF-10: the server runs on hosts with no signer and no pin
+        for built in (server.build_commands(FakeVitni()), server.COMMANDS):
+            self.assertNotIn("local-keys", built)
+            self.assertEqual(run(built, "local-keys", {}), UNSUPPORTED)
+        self.assertNotIn("local-keys", commands.admission_handlers(server.BUILD))
+        self.assertNotIn("local-keys", NAMED)
 
 
 class SpecSurface(unittest.TestCase):

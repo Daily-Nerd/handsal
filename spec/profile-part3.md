@@ -275,6 +275,7 @@ Every code is lowercase snake_case and appears verbatim in outputs and vectors. 
 | `snapshot_incomplete` | `sync` (CF-09) |
 | `kid_repeated` | `admit` (CF-11) |
 | `not_in_pool` | `pool` (CF-12) |
+| `signer_unavailable` | `local-keys` (CF-19) |
 | `ok` | success of `check-act`, `recheck-act` (`rechecked:true`), `enrolled`, `head`, `genesis-check`, `subset`, `check-person` (`claim` not null) and the pin helper |
 | `local_key_unknown`, `local_key_not_active`, `local_class_not_accepted` | `enrolled` step 5 (GP-13) |
 | the codes of VR-20 | no code of its own: `check-person` answers with the codes of the rows above, at the steps VR-20 lists |

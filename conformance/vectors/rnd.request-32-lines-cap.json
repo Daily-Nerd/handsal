@@ -21,11 +21,11 @@
           "body": {},
           "expires": "2026-11-08T12:59:00Z",
           "head": {
-            "id": "uEiBHmj5D5vb0YVK0kqFb6iKrcKpbL1m8svISf9hfQiVavA",
+            "id": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g",
             "kind": "chain"
           },
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiBHmj5D5vb0YVK0kqFb6iKrcKpbL1m8svISf9hfQiVavA",
+          "org": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g",
           "recipient": "alice",
           "relay": "r.example",
           "request_id": "req-00000001"
@@ -34,7 +34,7 @@
       "inputs_hash": "uEiC5QTeli3DQpoOZpq8yRM9AgdhusPkD8k5pWJj7LZYU7w",
       "log_policy": "best_effort",
       "method": "local:handsal.request.approve",
-      "nonce": "uEiByZSWQWXc7S1ThPkc7F6wrWSc48-boDHWUnfpYNuMMMw",
+      "nonce": "uEiAZicIAliGT1fSnAdOcaTfUr-lD3QgXDUtUmJ3bkkPGGg",
       "outputs_hash": "uEiDbUGJhNNPMH37aBrDT9hM5QpfotfjTb_bJWftDyXpF6w",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

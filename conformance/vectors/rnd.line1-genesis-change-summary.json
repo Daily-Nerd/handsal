@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"Change example (Bkxq RSm2 lxmR): +1/-1 dev, 0 mem, policy same\",\"text\":\"Change example (Bkxq RSm2 lxmR): +1/-1 dev, 0 mem, policy same\\nMethod: local:handsal.genesis.sign\\nOrg: BHmj 5D5v b0YV\\nSigner: alice key E5ua 1p9O mQf5\\nOrg name: example\\nProfile: uEiBKQtLb0nZn9Sa708clIY_5xpxAb-QUb-_wJBGf-fKj8w\\nPrevious: BHmj 5D5v b0YV\\nHead: uEiDEesMGSqqUBJBA1vDn7vRjAUxIVekCV5aIEwviOdqmAg\\nDevices added:\\n  - bsPcoKwcMCjtGVOdhUotGE853GWptmdCaOtjEQrBG1s of carol\\n    Class: apple-se-bio\\n    Label: carol2 se-bio\\n    Agree: noUh2blZHpEMhV8oPgP7_Yy-uylQK7Zl9YYb4hr77dQ\\nDevices removed:\\n  - NAjtfK8uPx9mTY3cWuF1yDIJ4DUhiXDyS8-_7hYNraY of carol\\nPolicy:\\n  Roles: maintainer,member\\n  Rule chain.resolve: 2 of maintainer\\n  Rule device.remove: 2 of maintainer\\n  Rule genesis.change: 2 of maintainer\\n  Rule member.add: 2 of maintainer\\n  Class apple-se-bio: biometric_only\\n  Clock skew: 300 s\\n  Max validity: 604800 s\\n  Max view age: 86400 s\\n  Relays: r.example\\n  Witness: none\\nUnchanged: 2 devices, 3 members\\nSigned at: 2026-11-08T10:00:00Z\\nHead: DEes MGSq qUBJ\\n\"}",
+  "anchor": "{\"first_line\":\"Change example (DBcY Uj5v TV1v): +1/-1 dev, 0 mem, policy same\",\"text\":\"Change example (DBcY Uj5v TV1v): +1/-1 dev, 0 mem, policy same\\nMethod: local:handsal.genesis.sign\\nOrg: BNLT tRnr nGfL\\nSigner: alice key E5ua 1p9O mQf5\\nOrg name: example\\nProfile: uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g\\nPrevious: BNLT tRnr nGfL\\nHead: uEiBsg2SIQcIe9SYeUG3HIm0bTtIvadVky7Wog6JTyv0E0w\\nDevices added:\\n  - bsPcoKwcMCjtGVOdhUotGE853GWptmdCaOtjEQrBG1s of carol\\n    Class: apple-se-bio\\n    Label: carol2 se-bio\\n    Agree: noUh2blZHpEMhV8oPgP7_Yy-uylQK7Zl9YYb4hr77dQ\\nDevices removed:\\n  - NAjtfK8uPx9mTY3cWuF1yDIJ4DUhiXDyS8-_7hYNraY of carol\\nPolicy:\\n  Roles: maintainer,member\\n  Rule chain.resolve: 2 of maintainer\\n  Rule device.remove: 2 of maintainer\\n  Rule genesis.change: 2 of maintainer\\n  Rule member.add: 2 of maintainer\\n  Class apple-se-bio: biometric_only\\n  Clock skew: 300 s\\n  Max validity: 604800 s\\n  Max view age: 86400 s\\n  Relays: r.example\\n  Witness: none\\nUnchanged: 2 devices, 3 members\\nSigned at: 2026-11-08T10:00:00Z\\nHead: Bsg2 SIQc Ie9S\\n\"}",
   "command": "render",
   "input": {
     "attachments": {
@@ -48,7 +48,7 @@
             }
           }
         ],
-        "head": "uEiDEesMGSqqUBJBA1vDn7vRjAUxIVekCV5aIEwviOdqmAg",
+        "head": "uEiBsg2SIQcIe9SYeUG3HIm0bTtIvadVky7Wog6JTyv0E0w",
         "members": [
           {
             "id": "alice",
@@ -64,7 +64,7 @@
           }
         ],
         "name": "example",
-        "org": "uEiBHmj5D5vb0YVK0kqFb6iKrcKpbL1m8svISf9hfQiVavA",
+        "org": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g",
         "policy": {
           "classes": [
             {
@@ -115,8 +115,8 @@
             "mode": "none"
           }
         },
-        "prev": "uEiBHmj5D5vb0YVK0kqFb6iKrcKpbL1m8svISf9hfQiVavA",
-        "profile": "uEiBKQtLb0nZn9Sa708clIY_5xpxAb-QUb-_wJBGf-fKj8w",
+        "prev": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g",
+        "profile": "uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g",
         "v": "handsal-genesis/1"
       },
       "previous": {
@@ -231,7 +231,7 @@
           }
         },
         "prev": null,
-        "profile": "uEiBKQtLb0nZn9Sa708clIY_5xpxAb-QUb-_wJBGf-fKj8w",
+        "profile": "uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g",
         "v": "handsal-genesis/1"
       }
     },
@@ -250,17 +250,17 @@
         "dev.handsal/act": {
           "body": {},
           "head": {
-            "id": "uEiDEesMGSqqUBJBA1vDn7vRjAUxIVekCV5aIEwviOdqmAg",
+            "id": "uEiBsg2SIQcIe9SYeUG3HIm0bTtIvadVky7Wog6JTyv0E0w",
             "kind": "chain"
           },
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiBHmj5D5vb0YVK0kqFb6iKrcKpbL1m8svISf9hfQiVavA"
+          "org": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g"
         }
       },
-      "inputs_hash": "uEiBkxqRSm2lxmRec5YtpjUnVAPWDWoMq9jursJaAD17BqQ",
+      "inputs_hash": "uEiDBcYUj5vTV1vOr9xfy9tmvwLx8Hd0LeKqzOlYAJtAtcQ",
       "log_policy": "best_effort",
       "method": "local:handsal.genesis.sign",
-      "nonce": "uEiDxVCkSvrsv2RyOLnG0iNp7dNBg4UNJZIko3TPIUBdrJw",
+      "nonce": "uEiCgBOORf638-_yVHhycvR7XeUNt5i3WJCV1_622Mz3KCA",
       "outputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

@@ -25,7 +25,7 @@ MAX_SPEC_FILE_BYTES = 256 * 1024
 
 # Ids issued per family over the life of the profile text (active + retired).
 ISSUED = {"ACT": 15, "KC": 9, "GP": 24, "FO": 27, "VR": 20, "RN": 13,
-          "CF": 18, "SG": 17, "WT": 10}
+          "CF": 19, "SG": 17, "WT": 10}
 # Profile section that carries each family.
 SECTION_OF = {"ACT": 3, "KC": 4, "GP": 5, "FO": 6, "VR": 7, "RN": 8,
               "CF": 9, "SG": 10, "WT": 13}
@@ -44,9 +44,9 @@ class RequirementsFile(unittest.TestCase):
         cls.retired = {r["id"]: r for r in cls.data["retired"]}
 
     def test_counts(self):
-        self.assertEqual(len(self.data["active"]), 139)
+        self.assertEqual(len(self.data["active"]), 140)
         self.assertEqual(len(self.data["retired"]), 14)
-        self.assertEqual(len(self.active), 139, "duplicate active id")
+        self.assertEqual(len(self.active), 140, "duplicate active id")
         self.assertEqual(len(self.retired), 14, "duplicate retired id")
 
     def test_no_id_is_both_active_and_retired(self):

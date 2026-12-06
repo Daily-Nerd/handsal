@@ -668,7 +668,7 @@ class RealTree(unittest.TestCase):
                                     "internal", "user_cancel", "key_unavailable", "key_exists", "no_display",
                                     "prompt_refused", "biometric_unavailable", "profile_not_current", "class_pending",
                                     "store_missing", "store_owner", "store_malformed", "store_unavailable",
-                                    "store_full", "snapshot_incomplete"})
+                                    "store_full", "snapshot_incomplete", "signer_unavailable"})
         self.assertFalse(retired & set(codes))
 
     def test_the_six_admission_codes_are_checker_codes_with_a_vector_each(self):

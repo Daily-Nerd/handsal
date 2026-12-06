@@ -39,6 +39,7 @@
     "bad_signature": "validity",
     "context_mismatch": "validity",
     "verifier_unavailable": "environment",
+    "signer_unavailable": "environment",
     "verifier_unexpected": "environment",
     "high_s": "validity",
     "identity_mismatch": "validity",
