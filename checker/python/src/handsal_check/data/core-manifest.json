@@ -1,11 +1,12 @@
 {
-  "conformance/CONTRACT.md": "uEiDStNWoLeqQTHBNks4hyTHBlj6PTYffsc1lSxnTcISrUw",
+  "conformance/CONTRACT.md": "uEiDc60ewFnKafslCxtbwcq3xT5ADqCZkFRcC1GxAkiMD-w",
   "conformance/fixtures/fixture-kids.json": "uEiAA2Ut1j1_YVg4vT24wa7AyTSI_vcw746yVgZtZ7EDI6w",
   "conformance/fixtures/keys.json": "uEiBTiMULo39V4bRDRi3Ub4BtQBxK0PVHKjYu0K5uhaorUg",
-  "spec/profile-checks.md": "uEiAbjO5TokilF7gVFR20ns0SJYo_pRvUXxsUeNlflEnvqw",
-  "spec/profile-display.md": "uEiCSRHH0amGUXE60uEGHpsBpYzPrwxVBL-tIjYUWyel55A",
-  "spec/profile-interfaces.md": "uEiB1BLZRpTu77-IUTbPm0eN4WhmONawBwBmm8qucM5km9A",
-  "spec/profile-part3.md": "uEiBUyVIe7pQbGCMN3-gQ9swvRNdRuGnX10fdFKXlrAqH6A",
-  "spec/profile.md": "uEiDtVeMDuq3ZJpNif8WHeA7_8lB3tSLjt37evsjcW4B7wA",
+  "spec/profile-checks.md": "uEiD9SrEj-9l_Qo-bBbdfpB-_GVZZ735ErHeOiaqaRgClNw",
+  "spec/profile-display.md": "uEiD2tHmOKJp0YDIqtO1U0RARs6BZDn6Ns56uTv9Y_yYDMQ",
+  "spec/profile-interfaces.md": "uEiAa8Ran5ThuYCvUNmimwBuQYK63ssmE2I2-b8f_zdYK5w",
+  "spec/profile-part3.md": "uEiC1PF29RjEEE3ldlwI7QD6ZrMC_oXQbF4ademE8r-EgDg",
+  "spec/profile-tests.md": "uEiD-2MVh9OfdgB3dW36Ql1us0o3Kn1tFVsC_moDwe-5ymg",
+  "spec/profile.md": "uEiBfqCkALy8SNT6zG_KPNiEX9mAA6cWZlIKVBtX4vTerbw",
   "spec/registry.json": "uEiCvbWlsAopv5Na07xZpWPwNTUPVhvl6dv2Mj8gWq_JQoQ"
 }

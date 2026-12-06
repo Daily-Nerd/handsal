@@ -86,6 +86,7 @@ def make_tree(root, ids=IDS, anchors=ANCHORS, pending=()):
     (root / "spec" / "profile-display.md").write_text("# display\n", encoding="utf-8")
     (root / "spec" / "profile-interfaces.md").write_text("# part 2\n", encoding="utf-8")
     (root / "spec" / "profile-part3.md").write_text("# part 3\n", encoding="utf-8")
+    (root / "spec" / "profile-tests.md").write_text("# tests\n", encoding="utf-8")
     (root / "conformance" / "vectors").mkdir(parents=True)
     listing = {
         "active_count": len(ids), "pending": sorted(pending),
@@ -667,7 +668,7 @@ class RealTree(unittest.TestCase):
                                     "internal", "user_cancel", "key_unavailable", "key_exists", "no_display",
                                     "prompt_refused", "biometric_unavailable", "profile_not_current", "class_pending",
                                     "store_missing", "store_owner", "store_malformed", "store_unavailable",
-                                    "store_full", "snapshot_incomplete"})
+                                    "store_full", "snapshot_incomplete", "signer_unavailable"})
         self.assertFalse(retired & set(codes))
 
     def test_the_six_admission_codes_are_checker_codes_with_a_vector_each(self):

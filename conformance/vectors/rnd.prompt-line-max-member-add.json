@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"Add device 04ki f0rH iJMr as member mmmmmmmmmmm~ (rrrrrrrrrrr~)\",\"text\":\"Add device 04ki f0rH iJMr as member mmmmmmmmmmm~ (rrrrrrrrrrr~)\\nMethod: local:handsal.member.add\\nOrg: A61n -G4f QLo9\\nSigner: alice key E5ua 1p9O mQf5\\nMember: mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\\nRole: rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\\nNew device: 04kif0rHiJMrEMpswt7Oz4GwcBBVfHWLqibEm_iKGFw\\nAgree key: dTcCAUqBzcdCpU1AB_Mu6skDvXyPZvB_AR-wQkI8TKQ\\nClass: apple-se-bio\\nLabel: dave se-bio\\nSigned at: 2026-11-08T11:00:00Z\\nParent: A61n -G4f QLo9\\n\"}",
+  "anchor": "{\"first_line\":\"Add device 04ki f0rH iJMr as member mmmmmmmmmmm~ (rrrrrrrrrrr~)\",\"text\":\"Add device 04ki f0rH iJMr as member mmmmmmmmmmm~ (rrrrrrrrrrr~)\\nMethod: local:handsal.member.add\\nOrg: BNLT tRnr nGfL\\nSigner: alice key E5ua 1p9O mQf5\\nMember: mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\\nRole: rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\\nNew device: 04kif0rHiJMrEMpswt7Oz4GwcBBVfHWLqibEm_iKGFw\\nAgree key: dTcCAUqBzcdCpU1AB_Mu6skDvXyPZvB_AR-wQkI8TKQ\\nClass: apple-se-bio\\nLabel: dave se-bio\\nSigned at: 2026-11-08T11:00:00Z\\nParent: BNLT tRnr nGfL\\n\"}",
   "command": "render",
   "input": {
     "attachments": {},
@@ -35,16 +35,16 @@
             "role": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
           },
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiA61n-G4fQLo9dWOoIX942lmZ4QZJmORyMSfkNXh0JD5Q"
+          "org": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g"
         }
       },
       "inputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "log_policy": "best_effort",
       "method": "local:handsal.member.add",
-      "nonce": "uEiDOWFNonSnn0pE1JxQ2rixqAmY91m6iFSqRSW1_SzYO1w",
+      "nonce": "uEiC5kfl1sK-qQcvYCKu_Jgjzhc_HrfaGw7-GmYuZ1W9A7Q",
       "outputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "parent_performer_id": null,
-      "parent_receipt_hash": "uEiA61n-G4fQLo9dWOoIX942lmZ4QZJmORyMSfkNXh0JD5Q",
+      "parent_receipt_hash": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g",
       "performer_id": "alice",
       "reason": null,
       "requester_id": null,

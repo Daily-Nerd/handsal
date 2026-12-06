@@ -108,6 +108,8 @@ The production checker has these commands (CF-08, with inputs and outputs in CF-
 | `enrolled` | Whether a device is enrolled under this machine's pin. |
 | `head` | Which head a new act should name. |
 | `person-points` | Which key-agreement points of one person a host may seal to on this machine now, and under which view of the chain (CF-17). |
+| `place` | Where an id stands in the view of the chain this machine holds (on the chain, in an earlier epoch, on a branch that lost, or unknown), and under which view (CF-18). |
+| `local-keys` | Which `{device_kid, org}` pairs this machine can give to `enrolled`: the key the installed signer holds, for every organization that has a pin here (CF-19). |
 | `sync` | Loads the per-machine store that the other commands read. |
 | `version` | The build and the editions it implements. |
 
@@ -129,7 +131,7 @@ The profile is versioned in editions. This repository implements `edition-1` to 
 
 | Path | Holds |
 |---|---|
-| [spec/](spec) | The profile: [profile.md](spec/profile.md), [profile-checks.md](spec/profile-checks.md), [profile-display.md](spec/profile-display.md), [profile-interfaces.md](spec/profile-interfaces.md) and [profile-part3.md](spec/profile-part3.md), five files of one text |
+| [spec/](spec) | The profile: [profile.md](spec/profile.md), [profile-checks.md](spec/profile-checks.md), [profile-display.md](spec/profile-display.md), [profile-interfaces.md](spec/profile-interfaces.md), [profile-part3.md](spec/profile-part3.md) and [profile-tests.md](spec/profile-tests.md), six files of one text |
 | [profiles/](profiles) | The catalog and the frozen files of each edition |
 | [conformance/](conformance) | The vectors, the harness (`run.py`) and the [command contract](conformance/CONTRACT.md) |
 | [checker/python/](checker/python) | The reference checker, in three builds of one core |

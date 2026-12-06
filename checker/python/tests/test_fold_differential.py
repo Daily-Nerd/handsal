@@ -21,7 +21,7 @@ from collections import namedtuple
 from unittest import mock
 
 import handsal_check as current
-from handsal_check import errors, snapshot
+from handsal_check import encoding, errors, genesis, schema, snapshot
 
 from . import release_base, release_tree
 from .release_base import LAST_RELEASE
@@ -42,6 +42,7 @@ MODULES = COMMAND_MODULES   # the list `test_fold_identity` computes its closure
 OPEN_STORE = ("pool", "agree-points", "compact")   # these read a store of the profile whose documents it holds
 TIMED = ("now", "seen", "synced_at", "tip_statement", "next")
 UNLISTED = "zed"   # a member id no store lists
+UNKNOWN_ID = encoding.hashstr(b"no such id")   # a hash string no store holds
 DEVICES = ("alice", "alice2", "bob2", "alice3", "frank")   # a device of the original and keys the generator adds
 
 
@@ -83,6 +84,13 @@ def members(path):
     return [m["id"] for m in path[0]["doc"]["members"]]
 
 
+def places_asked(path, heads):
+    """The ids `place` is asked of over the pinned `path`: the two real heads of the draw, the hash of the document that
+    opens every epoch (position 0 of each, so a root of an earlier epoch is asked), and one id no store holds."""
+    roots = [genesis.doc_hash(e["doc"]) for e in path]
+    return list(dict.fromkeys([head for head in heads if schema.is_hashstr(head)] + roots + [UNKNOWN_ID]))
+
+
 def inputs(snap, heads, scenario):
     """`(command, value)` for every command over the store `snap`: the store-level commands once, and the pin-level
     ones for every open document, with a view at each of `heads` (two real heads and one that is no node)."""
@@ -107,6 +115,8 @@ def inputs(snap, heads, scenario):
         out.append(("head", asked))
         for person in members(path) + [UNLISTED]:
             out.append(("person-points", dict(asked, person=person)))
+        for node_id in places_asked(path, heads):
+            out.append(("place", dict(asked, id=node_id)))
         for device in DEVICES:
             out.append(("enrolled", dict(asked, device_kid=kid_of(device))))
         for head in heads:
@@ -220,6 +230,23 @@ class Inputs(unittest.TestCase):
         for head_value in asked:
             got = [value["person"] for value in persons if {k: v for k, v in value.items() if k != "person"} == head_value]
             self.assertEqual(sorted(got), sorted(members | {UNLISTED}), "every member and one the fold does not list")
+
+
+    def test_place_is_asked_of_every_head_of_the_draw_every_epoch_root_and_one_unknown_id(self):
+        """The command is compared from the tag that has it on: its input is `head`'s and an `id`."""
+        store = random_store(0, profile_of(release_tree.load(LAST_RELEASE), 0))
+        snap = snap_of(store.acts, store.docs, store.org)
+        real = {store.ids[0], store.ids[-1]}
+        rows = inputs(snap, sorted(real) + ["A" * 43], Scenario(World()))
+        asked = [value for command, value in rows if command == "head"]
+        placed = [value for command, value in rows if command == "place"]
+        self.assertGreater(len(asked), 0)
+        for head_value in asked:
+            got = [value["id"] for value in placed if {k: v for k, v in value.items() if k != "id"} == head_value]
+            roots = {genesis.doc_hash(e["doc"]) for e in head_value["lineage"]}
+            self.assertEqual(len(got), len(set(got)), "no id is asked twice")
+            self.assertEqual(set(got), real | roots | {UNKNOWN_ID})
+            self.assertTrue(all(schema.is_hashstr(i) for i in got), "an id that is no hash string is malformed_input")
 
 
 class Differential(unittest.TestCase):

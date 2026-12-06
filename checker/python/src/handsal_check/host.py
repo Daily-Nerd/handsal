@@ -19,7 +19,7 @@ import sys
 import time
 
 from . import errors, org as org_ids
-from .pinfile import Probe
+from .pinfile import Listing, Probe
 from .probe_posix import PosixProbe
 from .probe_wsl import WslProbe
 from .store_posix import PosixStore
@@ -30,6 +30,9 @@ class Unavailable:
 
     def read(self, org_id):
         return Probe(b"", org_ids.pin_filename(org_id), org_id, False, "pin_probe_unavailable")
+
+    def list(self):
+        return Listing("pin_probe_unavailable", ())
 
 
 def select_probe(sys_platform, kernel_release):

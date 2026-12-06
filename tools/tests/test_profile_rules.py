@@ -45,7 +45,7 @@ def scenarios():
       V: vectors that ship (a file in conformance/vectors) and show the outcome the scenario names
       C: vectors that ship and show no reason code: the positive control of a scenario that names a code
       P: vectors that ship at the tag and wait for an owner step (PRODK, Windows Hello)
-      T: implementation tests, as `path::name` (CF-07 lists them)
+      T: implementation tests, as `path::name` (section 15 lists them)
       O: a proof that lives outside this repository's suites (a consumer's own tests, a platform check
          the owner runs by hand); the text says whose
     """
@@ -104,8 +104,8 @@ def definition(path, name):
 
 
 def named_tests():
-    """The `path::name` entries CF-07 lists as the named implementation tests."""
-    return set(TEST_REF.findall(section("CF-07")))
+    """The `path::name` entries section 15 lists as the named implementation tests."""
+    return set(TEST_REF.findall(section("15. Named tests")))
 
 
 # (requirement, phrase the requirement must carry)
@@ -170,6 +170,7 @@ MUST_CARRY = (
     # 15. rules proven by implementation tests, not vectors
     ("CF-07", "`verifier_unavailable` and `verifier_unexpected`"),
     ("CF-07", "implementation tests"),
+    ("CF-07", "is listed in section 15"),
     ("VR-03", "T: checker/python/tests/test_verifier.py::test_four_reasons_pass_through_and_the_rest_is_unexpected"),
     ("CF-05", "T: checker/python/tests/test_rules.py::test_a_verifier_that_cannot_answer_is_verifier_unavailable_with_the_class"),
     # 16. one case per vector id
@@ -475,7 +476,7 @@ MUST_CARRY = (
     ("CF-09", "an agent running as the user can withhold acts from `sync`"),
     ("CF-09", "`sync` answers `unsupported_command` in the conformance build"),
     ("CF-03", "| `sync` | `{acts, docs, org}` (CF-09), production build only | `{reason, synced_at}` |"),
-    ("CF-03", "it reads `acts` and `lineage` from the store (CF-09), and `check-act`, `enrolled`, `head` and `person-points` also its `synced_at` and `next` (`recheck-act` checks no view age and no `next`, VR-17), and they take no `tip_statement`"),
+    ("CF-03", "it reads `acts` and `lineage` from the store (CF-09), and `check-act`, `enrolled`, `head`, `person-points` and `place` also its `synced_at` and `next` (`recheck-act` checks no view age and no `next`, VR-17), and they take no `tip_statement`"),
     ("CF-08", "also read the store (CF-09) in process, once per call"),
     ("CF-08", "`fold` and `genesis-check` take their bag explicitly and read no store"),
     ("CF-07", "`store_missing`, `store_owner`, `store_malformed`, `store_unavailable` and `store_full` (the store, CF-09, and admission, CF-11)"),
@@ -537,9 +538,9 @@ MUST_CARRY = (
     ("CF-05", "on Linux, in the server build only (CF-10), `/opt/handsal/bin/vitni-verify`"),
     ("CF-07", "no test counts commands"),
     ("CF-07", "Server build and admission, tests of the checker"),
-    ("CF-07", "checker/python/tests/test_server.py::test_every_other_command_is_unsupported_and_no_output_proves_anything"),
-    ("CF-07", "checker/python/tests/test_admit.py::test_a_store_past_the_reserve_is_store_full"),
-    ("CF-07", "checker/python/tests/test_pool.py::test_a_key_true_for_a_store_is_true_for_every_larger_store"),
+    ("15. Named tests", "checker/python/tests/test_server.py::test_every_other_command_is_unsupported_and_no_output_proves_anything"),
+    ("15. Named tests", "checker/python/tests/test_admit.py::test_a_store_past_the_reserve_is_store_full"),
+    ("15. Named tests", "checker/python/tests/test_pool.py::test_a_key_true_for_a_store_is_true_for_every_larger_store"),
     ("CF-08", "The checker ships as three builds of one pure core"),
     ("CF-08", "**server** `handsal-check-server`"),
     ("CF-08", "and there is no `sync` and no `version`"),
@@ -645,7 +646,6 @@ MUST_CARRY = (
     ("CF-13", "withholds `epoch_superseded` too (L10)"),
     ("CF-14", "`handsal-check-server compact < input.json`"),
     ("CF-14", "the **retained set**"),
-    ("CF-14", "every answer of `fold`, `check-act`, `enrolled`, `recheck-act`, `head` and `genesis-check` is the same over the retained set as over the whole store"),
     ("CF-14", "`{\"drop\":{\"acts\":A,\"sigs\":G},\"reason\":\"ok\"}`"),
     ("CF-14", "a store MUST serialize document admission with computing and applying a drop list"),
     ("CF-14", "Acts need no such lock: an act in a closed epoch is refused `epoch_closed`, and an act in an open epoch is never listed."),
@@ -698,21 +698,54 @@ MUST_CARRY = (
     ("ACT-08", "A caller on a machine with a store gets it from `head` (VR-19)."),
     ("SG-04", "on a machine with a store the caller gets it from `handsal-check head` (VR-19) and copies it into the draft unchanged"),
     ("CF-03", "| `head` | VR-19 | `{head, reason}` |"),
-    ("CF-03", "`check-act`, `recheck-act`, `enrolled`, `head` and `person-points`"),
-    ("CF-07", "checker/python/tests/test_head.py::test_head_and_check_act_agree_over_every_check_act_world"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_head_refuses_every_state_key_and_reads_nothing_first"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_head_reads_the_store_once_per_call"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_head_answers_store_missing_after_the_pin_reasons"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_the_store_has_one_reader"),
-    ("CF-07", "conformance/vectors/_gen/tests/test_group_hed.py::test_every_hed_vector_agrees_with_the_check_act_model"),
+    ("CF-03", "`check-act`, `recheck-act`, `enrolled`, `head`, `person-points` and `place`"),
+    ("15. Named tests", "checker/python/tests/test_head.py::test_head_and_check_act_agree_over_every_check_act_world"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_head_refuses_every_state_key_and_reads_nothing_first"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_head_reads_the_store_once_per_call"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_head_answers_store_missing_after_the_pin_reasons"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_the_store_has_one_reader"),
+    ("15. Named tests", "conformance/vectors/_gen/tests/test_group_hed.py::test_every_hed_vector_agrees_with_the_check_act_model"),
     ("CF-07", "every production command asks vitni in one `verify-batch` round"),
-    ("CF-07", "checker/python/tests/test_builds.py::test_the_conformance_build_has_no_sync_and_the_production_table_is_the_spec_sentence"),
-    ("CF-08", "`check-act`, `recheck-act`, `enrolled`, `head` and `person-points` also read the store (CF-09) in process, once per call"),
+    ("15. Named tests", "checker/python/tests/test_builds.py::test_the_conformance_build_has_no_sync_and_the_production_table_is_the_spec_sentence"),
+    ("CF-08", "`check-act`, `recheck-act`, `enrolled`, `head`, `person-points` and `place` also read the store (CF-09) in process, once per call"),
     ("CF-08", "Every production command that reads chain state gets it from the one read of the store and the one pinned fold over it"),
     ("CF-08", "a new per-machine query is a new command over them, never a second reader"),
     ("CF-08", "checker/python/tests/test_builds.py::test_the_store_has_one_reader"),
-    ("CF-09", "`check-act`, `recheck-act`, `enrolled`, `head` and `person-points` read it in process (CF-08)"),
+    ("CF-09", "`check-act`, `recheck-act`, `enrolled`, `head`, `person-points` and `place` read it in process (CF-08)"),
     ("CF-09", "the table of the production build is its sentence in CF-08"),
+    # `place` (CF-18): where an id stands in the pinned view
+    ("CF-03", "| `place` | CF-18, production and conformance builds | `{epoch, place, reason, state}` |"),
+    ("CF-03", "`place` takes `{id, org}` in the production build and reads the pin, `now` and the store as `head` does (CF-18)."),
+    ("CF-08", "`enrolled`, `head`, `person-points`, `place`, `local-keys`, `sync` and `version`"),
+    ("CF-08", "`enrolled`, `head`, `person-points`, `place`, `admit`, `pool`, `compact` and `agree-points`"),
+    ("CF-08", "`check-act`, `recheck-act`, `enrolled`, `head`, `person-points`, `place` and `fold` call the platform probe"),
+    ("CF-09", "and take no chain state as input (VR-01, VR-17, GP-13, VR-19, CF-17, CF-18)"),
+    ("CF-14", "every answer of `fold`, `check-act`, `enrolled`, `recheck-act`, `head`, `place` and `genesis-check` is the same over the retained set as over the whole store"),
+    ("CF-14", "`place` answers `epoch_superseded` as its `state` over both stores"),
+    ("CF-18", "`chain`, `earlier_epoch`, `off_chain`, `unknown`"),
+    ("CF-18", "There is no epoch in the input"),
+    ("CF-18", "E is null exactly when P is `unknown`"),
+    ("CF-18", "`null` appears on a refusal only, for the three together"),
+    ("CF-18", "The head rule of VR-12 passes exactly where `place` is `chain`"),
+    ("CF-18", "A place is no authorization: it is not human proof and not an enrolment check (GP-13)"),
+    ("VR-19", "Consumers MUST NOT treat `ok` as human proof (GP-13)"),
+    # `local-keys` (CF-19): which pairs this machine can give to `enrolled`
+    ("CF-03", "| `local-keys` | CF-19, production build only | `{keys, reason}` |"),
+    ("CF-03", "`local-keys` takes `{}`, reads no store and no clock, lists the pins and runs the installed signer (CF-19)."),
+    ("CF-08", "`local-keys` lists the pins through the probe and runs the `pubkey` of the installed signer (CF-19); it reads no clock and no store"),
+    ("CF-07", "and `signer_unavailable` (the checker's call to the installed signer, CF-19)"),
+    ("CF-07", "a missing verifier, a missing signer, a held lock,"),
+    ("CF-07", "- CF-19 `local-keys`, tests of the checker, one per item of its scenarios: the signer is a double that the test hands the checker through the constructor"),
+    ("11. Reason codes", "| `signer_unavailable` | `local-keys` (CF-19) |"),
+    ("CF-19", "a refusal is never an empty list"),
+    ("CF-19", "the first that fails refuses the whole answer with its code"),
+    ("CF-19", "The pins come first, so a machine with no pin never runs the signer"),
+    ("CF-19", "with an empty environment, no input and a time limit"),
+    ("CF-19", "`key_unavailable` from the signer (exit 3, SG-08) is `key_unavailable` here, the same fact"),
+    ("CF-19", "It does not say that K is a device of O, which `enrolled` answers"),
+    ("15. Named tests", "checker/python/tests/test_localkeys.py::test_one_bad_pin_refuses_the_whole_answer_with_its_code"),
+    ("15. Named tests", "checker/python/tests/test_localkeys.py::test_the_owner_check_runs_before_every_spawn"),
+    ("15. Named tests", "checker/python/tests/test_admin_owned.py::test_one_check_serves_the_verifier_and_the_signer"),
     ("SG-14", "`/Library/Application Support/handsal/bin/handsal-sign`"),
     ("SG-14", "`/Library/Application Support/handsal/bin/handsal-ceremony`"),
     ("SG-14", "`/Library/Application Support/handsal/bin/handsal-link`"),
@@ -1008,7 +1041,20 @@ class SettledRules(unittest.TestCase):
             with self.subTest(vector=name):
                 self.assertIn(name, named)
 
-    def test_a_test_tail_names_a_test_that_cf07_lists_and_that_exists(self):
+    def test_every_test_cf07_names_is_listed_in_section_15(self):
+        """CF-07 states the rule and section 15 owns the list: a `path::name` in the prose is in the list."""
+        listed = named_tests()
+        for ref in sorted(set(TEST_REF.findall(section("CF-07")))):
+            with self.subTest(test=ref):
+                self.assertIn(ref, listed)
+
+    def test_the_named_test_part_has_no_subheading(self):
+        """`section()` stops at the next heading of any level, so a `###` inside section 15 would cut the list short."""
+        text = (ROOT / "spec" / "profile-tests.md").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^#{3,} .*$", text, re.M), [])
+        self.assertEqual(re.findall(r"^## .*$", text, re.M), ["## 15. Named tests"])
+
+    def test_a_test_tail_names_a_test_that_section_15_lists_and_that_exists(self):
         listed = named_tests()
         for number, _text, tails in SCENARIOS:
             for ref in tails["T"]:

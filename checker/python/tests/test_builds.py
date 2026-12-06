@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from handsal_check import (commands, conformance, core, encoding, errors, genesis, pinfile, production, profiles, server,
+from handsal_check import (commands, conformance, core, encoding, errors, genesis, org, pinfile, production, profiles, server,
                            store, store_posix, verifier)
 
 from . import spec_tables
@@ -152,6 +152,85 @@ class Tables(unittest.TestCase):
             for table in (conformance.build_commands(FakeVitni()),
                           production.build_commands(FakeVitni(), Probe({}), Clock(), Store())):
                 self.assertEqual(run(table, command, {}), {"error": "malformed_input"}, command)
+
+
+class Pins:
+    """A probe that lists pins and answers no read: `local-keys` has no org to ask for (CF-19)."""
+
+    def __init__(self, *orgs):
+        spec = production_of(PRODUCTION_ONLY)
+        self.listing = pinfile.Listing("ok", tuple(
+            pinfile.Probe(pinfile.line(encoding.hashstr(b"genesis"), each, spec), org.pin_filename(each), None, True, "ok")
+            for each in orgs))
+        self.listed, self.asked = 0, []
+
+    def list(self):
+        self.listed += 1
+        return self.listing
+
+    def read(self, org_id):
+        self.asked.append(org_id)
+        raise AssertionError("local-keys reads no pin by org")
+
+
+class Signer:
+    """A signer double: `pubkey` answers the key it was built with and counts its calls."""
+
+    def __init__(self, sign=None):
+        self.sign = sign or {"x": encoding.b64u_encode(bytes(range(32))), "y": encoding.b64u_encode(bytes(range(32, 64)))}
+        self.calls = 0
+
+    def pubkey(self):
+        self.calls += 1
+        return {"kid": encoding.thumbprint(self.sign["x"], self.sign["y"])}
+
+
+class LocalKeys(unittest.TestCase):
+    """`local-keys` is wired in the production table beside `sync` and `version` and nowhere else (CF-08, CF-19)."""
+
+    def test_the_conformance_build_has_no_local_keys(self):   # CF-19 S9
+        self.assertNotIn("local-keys", CONFORMANCE_TABLE)
+        for table in (conformance.build_commands(FakeVitni()), conformance.COMMANDS,
+                      conformance.build_commands(FakeVitni(), load_profiles=lambda: PRODUCTION_ONLY)):
+            self.assertNotIn("local-keys", table)
+            self.assertEqual(run(table, "local-keys", {}), {"error": "unsupported_command"})
+        self.assertNotIn("local-keys", commands.admission_handlers(conformance.BUILD))
+
+    def test_the_production_table_has_it_and_it_is_the_spec_sentence(self):
+        self.assertIn("local-keys", PRODUCTION_TABLE - CONFORMANCE_TABLE)
+        table = production.build_commands(FakeVitni(), Probe({}), Clock(), Store(), signer=Signer())
+        self.assertEqual(set(table), PRODUCTION_TABLE)
+        self.assertIn("local-keys", production.COMMANDS)
+        self.assertFalse(table["local-keys"].raw)
+
+    def test_the_signer_is_the_one_argument_that_reaches_it(self):
+        pins, signer, clock, port = Pins(encoding.hashstr(b"org")), Signer(), Clock(), Store()
+        table = production.build_commands(FakeVitni(), pins, clock, port, signer=signer, load_profiles=lambda: PRODUCTION_ONLY)
+        got = run(table, "local-keys", {})
+        kid = encoding.thumbprint(signer.sign["x"], signer.sign["y"])
+        self.assertEqual(got, {"keys": [{"device_kid": kid, "org": encoding.hashstr(b"org")}], "reason": "ok"})
+        self.assertEqual((pins.listed, signer.calls), (1, 1))   # one listing and one ask per call
+
+    def test_local_keys_reads_no_store_and_no_clock_and_takes_no_input(self):
+        pins, signer, clock, port = Pins(encoding.hashstr(b"org")), Signer(), Clock(), Store()
+        table = production.build_commands(FakeVitni(), pins, clock, port, signer=signer, load_profiles=lambda: PRODUCTION_ONLY)
+        for value in ({"org": encoding.hashstr(b"org")}, {"pin": {}}, {"now": NOW}, {"acts": []}, [], "x"):
+            self.assertEqual(run(table, "local-keys", value), {"error": "malformed_input"}, value)
+        self.assertEqual((pins.listed, signer.calls), (0, 0))   # nothing is read for a bad input
+        self.assertEqual(run(table, "local-keys", {})["reason"], "ok")
+        self.assertEqual((port.asked, clock.calls, pins.asked), ([], 0, []))
+        self.assertEqual((pins.listed, signer.calls), (1, 1))
+
+    def test_a_machine_with_no_pin_never_runs_the_signer(self):
+        signer = Signer()
+        table = production.build_commands(FakeVitni(), Pins(), Clock(), Store(), signer=signer)
+        self.assertEqual(run(table, "local-keys", {}), {"keys": None, "reason": "pin_missing"})
+        self.assertEqual(signer.calls, 0)
+
+    def test_the_default_signer_never_answers(self):
+        table = production.build_commands(FakeVitni(), Pins(encoding.hashstr(b"org")), Clock(), Store(),
+                                          load_profiles=lambda: PRODUCTION_ONLY)
+        self.assertEqual(run(table, "local-keys", {}), {"keys": None, "reason": "signer_unavailable"})
 
 
 class Production(unittest.TestCase):
@@ -394,6 +473,56 @@ class Production(unittest.TestCase):
             return run(table, "person-points", {"org": self.s.w.id, "person": "alice"})
         self.assertEqual(answer(Probe(self.wire), Store(code=MISSING)),
                          {"points": None, "reason": MISSING, "state": None})
+        gone = {**self.wire, "bytes_b64": "", "owner_ok": False, "reason": "pin_missing"}
+        self.assertEqual(answer(Probe(gone), Store(code=MISSING))["reason"], "pin_missing")   # the pin reasons come first
+
+    def test_place_refuses_every_state_key_and_reads_nothing_first(self):
+        here = self.s.w.id
+        base = {"org": here, "id": here}
+        self.assertEqual(run(self.table, "place", base),
+                         {"epoch": here, "place": "chain", "reason": "ok", "state": "ok"})   # the control
+        self.probe.asked.clear()
+        self.port.asked.clear()
+        self.clock.calls = 0
+        extra = {"acts": [], "lineage": self.s.lineage, "next": "no", "now": NOW, "pin": self.wire,
+                 "synced_at": NOW, "tip_statement": None}
+        for key, item in extra.items():
+            self.assertEqual(run(self.table, "place", {**base, key: item}), {"error": "malformed_input"}, key)
+        for value in ({}, {"org": here}, {"id": here}, {**base, "id": "not a hash string"}):
+            self.assertEqual(run(self.table, "place", value), {"error": "malformed_input"}, value)
+        self.assertEqual((self.probe.asked, self.port.asked, self.clock.calls), ([], [], 0))   # read nothing first
+
+    def test_place_reads_the_store_once_per_call(self):
+        port = Store.of(self.s)
+        table = self.table_over(port)
+        value = {"org": self.s.w.id, "id": self.s.w.id}
+        run(table, "place", value)
+        self.assertEqual(port.asked, [self.s.w.id])
+        run(table, "place", value)
+        self.assertEqual(len(port.asked), 2)   # once per call, never cached between calls
+        self.assertEqual((self.probe.asked, self.clock.calls), ([self.s.w.id] * 2, 2))   # the pin and the clock too
+
+    def test_place_refuses_a_fixture_profile(self):
+        fixture = Scenario()
+        table = production_table(Probe(fixture.value()["pin"]), Clock(), None, Store.of(fixture))
+        self.assertEqual(run(table, "place", {"org": fixture.w.id, "id": fixture.w.id}),
+                         {"epoch": None, "place": None, "reason": "fixture_profile", "state": None})
+
+    def test_place_answers_what_the_conformance_build_answers_for_the_same_data(self):
+        steps = self.s.w.device_add("alice2", ("alice", "bob"))
+        got = run(self.table_over(Store.of(self.s, acts=steps.acts)), "place",
+                  {"org": self.s.w.id, "id": steps.id})
+        data = {"acts": steps.acts, "lineage": self.s.lineage, "next": "no", "now": NOW, "org": self.s.w.id,
+                "id": steps.id, "pin": self.wire, "synced_at": NOW, "tip_statement": None}
+        self.assertEqual(got, run(conformance_table(PRODUCTION_ONLY), "place", data))
+        self.assertEqual(got, {"epoch": self.s.w.id, "place": "chain", "reason": "ok", "state": "ok"})
+
+    def test_place_answers_store_missing_after_the_pin_reasons(self):
+        def answer(probe, port):
+            table = production_table(probe, Clock(), PRODUCTION_ONLY, port)
+            return run(table, "place", {"org": self.s.w.id, "id": self.s.w.id})
+        self.assertEqual(answer(Probe(self.wire), Store(code=MISSING)),
+                         {"epoch": None, "place": None, "reason": MISSING, "state": None})
         gone = {**self.wire, "bytes_b64": "", "owner_ok": False, "reason": "pin_missing"}
         self.assertEqual(answer(Probe(gone), Store(code=MISSING))["reason"], "pin_missing")   # the pin reasons come first
 
@@ -779,6 +908,7 @@ class OneBatch(unittest.TestCase):
                 "enrolled": (production_input(held), held),
                 "head": ({"org": org}, state),
                 "person-points": ({"org": org, "person": "alice"}, {**state, "person": "alice"}),
+                "place": ({"org": org, "id": org}, {**state, "id": org}),
                 "fold": ({**lineage, "org": org}, {**lineage, "org": org, "pin": self.wire}),
                 "genesis-check": (lineage, lineage), "genesis-aids": (aids, aids)}
 
@@ -802,7 +932,7 @@ class OneBatch(unittest.TestCase):
 
     # what one call of each command asks of the host: (probe reads, clock reads, store reads), exactly
     READS = {"check-act": (1, 1, 1), "recheck-act": (1, 0, 1), "enrolled": (1, 1, 1), "head": (1, 1, 1),
-             "person-points": (1, 1, 1),
+             "person-points": (1, 1, 1), "place": (1, 1, 1),
              "fold": (1, 0, 0), "genesis-check": (0, 0, 0), "genesis-aids": (0, 0, 0)}
 
     def test_every_command_asks_one_round_and_never_one_question_alone(self):
@@ -894,7 +1024,7 @@ class OneMemoPerCall(unittest.TestCase):
                    "compact": snapshot,
                    "fold": {**lineage, "org": w.id, "pin": probe_for(w.doc, w.id)},
                    "genesis-check": lineage, "genesis-aids": lineage, "check-act": {}, "recheck-act": {},
-                   "enrolled": {}, "head": {}, "person-points": {}}
+                   "enrolled": {}, "head": {}, "person-points": {}, "place": {}}
 
     def test_each_command_of_the_conformance_table_makes_one_memo_over_the_raw_verifier(self):
         _, values = self.values()

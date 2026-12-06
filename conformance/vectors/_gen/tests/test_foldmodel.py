@@ -92,6 +92,29 @@ class ModelReadsALinearChain(unittest.TestCase):
         model = foldmodel.Model(FX, c.acts, c.lineage)
         self.assertEqual(model.answer(c.root), state.fork_anchor(c.root, [one.id, two.id]))
 
+    def test_the_chain_of_a_fork_ends_at_the_fork_parent_and_accepted_has_none(self):   # FO-24, ACT-08
+        c = chain.Chain(FX)
+        first = c.device_add("alice2", AB)
+        c.device_add("bob2", AB)
+        side = c.device_add("alice3", AB, parent=None, ok=False, valid=True)
+        model = foldmodel.Model(FX, c.acts, c.lineage)
+        leaf = c.root
+        self.assertEqual(model.chain(leaf), [c.root])   # the fork parent is the root
+        self.assertIsNone(model.accepted(leaf))
+        resolve = c.resolve(BC, candidates=sorted((first.id, side.id)), choose=first.id, heads=[side.id], parent=None)
+        lifted = foldmodel.Model(FX, c.acts, c.lineage)
+        self.assertEqual(lifted.chain(leaf), lifted.accepted(leaf))
+        self.assertEqual(lifted.chain(leaf)[:2], [c.root, first.id])
+        self.assertNotIn(side.id, lifted.chain(leaf))
+        self.assertIsNotNone(resolve)
+
+    def test_the_chain_of_a_lineage_code_is_none(self):
+        c = chain.Chain(FX)
+        c.device_add("alice2", AB)
+        unsigned = [{"doc": c.lineage[0]["doc"], "sigs": []}]
+        model = foldmodel.Model(FX, c.acts, unsigned)
+        self.assertIsNone(model.chain(c.root))
+
     def test_a_pending_primary_is_no_child(self):   # FO-24, FO-22: one touch is no quorum
         c = chain.Chain(FX)
         c.device_add("alice2", AB)

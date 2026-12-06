@@ -385,6 +385,14 @@ class Model:
         code, closed = self.settle(leaf)
         return code if code is not None else closed.walk()
 
+    def chain(self, leaf):
+        """The positions of the accepted chain of the last epoch of `leaf`, root first (ACT-08), up to the fork parent
+        where the epoch ends at a fork (FO-24), or None where the answer is a code of the lineage."""
+        code, closed = self.settle(leaf)
+        if code is not None:
+            return None
+        return closed.follow()[0]
+
     def accepted(self, leaf):
         """The positions of the accepted chain of the last epoch of `leaf`, root first (ACT-08, VR-12), or None
         where the answer is a code of the lineage or a fork."""

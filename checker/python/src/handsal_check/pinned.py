@@ -2,7 +2,7 @@
 the state.
 
 `folded` runs the pin checks and folds the lineage; `tip` and `head` pick the node whose state is judged: the tip
-for `check-act` and `enrolled`, the act's own head for `recheck-act`. `fold` is `folded` and then `tip`: it runs
+for `check-act` and `enrolled`, the act's own head for `recheck-act`. `place` is where any id is, and `head` is its mapping. `fold` is `folded` and then `tip`: it runs
 the pin checks (a) to (h) (`pinfile.check`), folds the lineage (`epoch.fold_lineage`) and reads the state at the
 tip (`fold_out.view`). It returns `(pin, epochs, tip node)`, or raises Refused with the first failing code, a
 fold error and `fork` included. A verifier that cannot answer raises
@@ -12,7 +12,7 @@ rules together, for a command that answers under the view as `head` does.
 """
 from collections import namedtuple
 
-from . import epoch, errors, fold_out, pinfile, rules_time, tree
+from . import epoch, errors, fold_out, fork, pinfile, rules_time, tree
 
 VIEW_CODES = ("epoch_superseded", "fork", "view_in_future", "stale_view")   # in the order they take precedence
 ViewState = namedtuple("ViewState", "epoch node code")
@@ -58,24 +58,49 @@ def view_state(epochs, next_, now, synced_at):
     return ViewState(epoch_, node, None)
 
 
-def head(epochs, node_id):
-    """`(epoch, node)` of the position an act names as its `head` (ACT-08), or Refused `stale_view`.
+PLACES = ("chain", "earlier_epoch", "off_chain", "unknown")   # the order `place` decides them in
+Place = namedtuple("Place", "kind epoch node")
 
-    A head is a position in its own epoch, and the lineage proves which epoch that is. In the last epoch it is
-    a node of the accepted chain (a fork or later acts beyond it do not change its state, FO-16). In an earlier
-    epoch it is a node on the path to the head H of the change that follows, the only part of that epoch the
-    lineage continues from (GP-19). Any other id is no position the evidence proves: unknown, on a branch a
-    resolve discarded, past a fork parent or past H."""
-    node = fold_out.node_by_id(epochs, node_id)
-    if node is not None:
-        return epochs[-1], node
+
+def place(epochs, node_id):
+    """The `Place(kind, epoch, node)` of the id `node_id` in the folded lineage `epochs`: the one owner of what an id is
+    a position of. The kinds of `PLACES`, decided in that order:
+
+      chain          a node of the last epoch's accepted chain, position 0 (its root) included, up to the tip, and at
+                     a fork up to the fork parent (a fork or later acts beyond it do not change its state, FO-16)
+      earlier_epoch  a node on the path from the root of an earlier epoch to the head H of the change that follows,
+                     both included: the only part of that epoch the lineage continues from (GP-19)
+      off_chain      any other node of the last epoch's act tree: a fork candidate, a node below it, a node of a branch
+                     a current resolve discarded, at any depth
+      unknown        anything else, `epoch` and `node` None: no id of any document or act, a node of an earlier epoch
+                     off that path, or a receipt that is no node (a resolve, an endorsement)
+
+    A head (ACT-08) is a position in its own epoch and the lineage proves which: `head` is this function's mapping."""
+    last = epochs[-1]
+    last.build()
+    for node in fork.walk(last).chain:
+        if node.id == node_id:
+            return Place("chain", last, node)
     for earlier, following in zip(epochs, epochs[1:]):
         earlier.build()
         closing = earlier.nodes.get(following.doc["head"])
         for item in tree.path_from_root(closing):
             if item.id == node_id:
-                return earlier, item
-    raise errors.Refused("stale_view")
+                return Place("earlier_epoch", earlier, item)
+    node = last.nodes.get(node_id)
+    if node is not None:
+        return Place("off_chain", last, node)
+    return Place("unknown", None, None)
+
+
+def head(epochs, node_id):
+    """`(epoch, node)` of the position an act names as its `head` (ACT-08), or Refused `stale_view`: `place` says
+    where the id is, and only a position the evidence proves is one (`chain`, `earlier_epoch`). Any other id is
+    unknown, on a branch a resolve discarded, past a fork parent or past H."""
+    found = place(epochs, node_id)
+    if found.kind not in ("chain", "earlier_epoch"):
+        raise errors.Refused("stale_view")
+    return found.epoch, found.node
 
 
 def fold(probe, org, lineage, acts, profiles, allow_fixture, vitni, render_size, next_, store_reason=None):

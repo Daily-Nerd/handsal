@@ -533,7 +533,10 @@ fn a_dash_of_the_alphabet_is_never_taken_for_the_group_separator() {
 // supplies `org` or `profile`; the signer fills the profile it signs under.
 
 const PERSON_METHOD: &str = "local:handsal.person.decision";
-const PROFILE: &str = "uEiDxLzQ0o450Y-ImpJ_J8liSQPvD2QOkPsR2DQDWK6o5oA";
+/// The profile the signer fills is the current edition's production hash: read from the profile table, never copied.
+fn profile() -> &'static str {
+    handsal_core::profiles::Profiles::standard().current().production.as_str()
+}
 
 fn person_draft() -> String {
     format!(
@@ -566,7 +569,7 @@ fn a_person_draft_is_closed_and_refuses_org() {
     // closed: any key outside {body, expires_in_s, method} is refused, an org above all
     for (key, value) in [
         ("org", JValue::string(&hs("org"))),
-        ("profile", JValue::string(PROFILE)),
+        ("profile", JValue::string(profile())),
         ("head", j(&head())),
         ("parent", JValue::Null),
         ("ts", JValue::string(TS)),
@@ -580,7 +583,7 @@ fn a_person_draft_is_closed_and_refuses_org() {
 
     // the body is closed to {action, consumer, subject}: the caller never names the profile
     refused("schema_refused", Drafted::read(&body_with(&person_draft(), |b| {
-        b.insert("profile".into(), JValue::string(PROFILE));
+        b.insert("profile".into(), JValue::string(profile()));
     })));
     refused("schema_refused", Drafted::read(&body_with(&person_draft(), |b| {
         b.remove("subject");
@@ -616,7 +619,7 @@ fn person_emit_input(draft: &str, fixed_extra: &str, attachments: &str) -> JValu
 
 #[test]
 fn emit_takes_the_fixed_members_of_the_kind_of_draft() {
-    let profile = format!(r#","profile":"{}""#, PROFILE);
+    let profile = format!(r#","profile":"{}""#, profile());
     let attachments = r#"{"decision_b64":"UnVsaW5nIDAwMDE6IGtlZXAgdGhlIHJldHJ5IGxpbWl0IGF0IHRocmVlLgo="}"#;
     let out = commands::emit(&person_emit_input(&person_draft(), &profile, attachments)).unwrap();
     let hex = out.get("payload_hex").and_then(JValue::str).unwrap();

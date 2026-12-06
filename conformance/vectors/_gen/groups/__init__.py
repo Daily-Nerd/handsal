@@ -66,4 +66,5 @@ REGISTRY = (
     "prf",
     "psn",
     "ppt",
+    "plc",
 )

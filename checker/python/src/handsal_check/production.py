@@ -2,7 +2,7 @@
 
 The same pure core as the conformance build (`commands.table`), fed differently: the pin comes from the
 platform probe of this host (`host.host_probe`, called in process at the fixed pin path), `now` from the
-system clock, and, for `check-act`, `recheck-act`, `enrolled`, `head` and `person-points`, the chain (`acts`, `lineage`, `next`,
+system clock, and, for `check-act`, `recheck-act`, `enrolled`, `head`, `person-points` and `place`, the chain (`acts`, `lineage`, `next`,
 `synced_at`, the witness slot as `tip_statement`) from the user's store (`host.host_store`, CF-09), so an input
 that carries any of those keys is `malformed_input` (`recheck-act` takes no `next` or `synced_at`: it reads no
 view); the fixture profile is refused. A store that cannot be read is not an
@@ -15,11 +15,14 @@ The verifier is a `verifier.VitniBatch` at that path and the commands ask it thr
 `verify-batch` process per call, and the same bytes as one question at a time. `fill` is the `prepare` of the call,
 so a call that runs again over the real answers reads the pin, the clock and the store once.
 
-`sync` (CF-09) is wired here and nowhere else, and `version` (CF-03) is wired here and in the server build: the
-production table is the shared table plus those two, as its sentence in CF-08 says. `sync` takes the strategy itself, because the lock and
+`sync` (CF-09) and `local-keys` (CF-19) are wired here and nowhere else, and `version` (CF-03) is wired here and in the
+server build: the production table is the shared table plus those three, as its sentence in CF-08 says. `local-keys`
+reads no store and no clock and takes no input: it lists the pins through the probe and asks the signer, which is the
+`signer` argument of `build_commands` (`signer_port.SignerCli.installed()` in `COMMANDS`, the one place a signer is
+chosen), and a table built without one has the signer that never answers. `sync` takes the strategy itself, because the lock and
 the write must happen once around it: only its pure `decide` runs through `per_batch`. `fill` is the one caller of `store.load` (CF-08 S4).
 """
-from . import commands, core, host, profiles, render_genesis, store, sync, verifier, version
+from . import commands, core, host, localkeys, profiles, render_genesis, signer_port, store, sync, verifier, version
 
 BUILD = commands.Build(conformance=False, allow_fixture=False)
 
@@ -46,9 +49,9 @@ def fill_input(probe, clock, store_port):
 
 
 def build_commands(vitni, probe, clock, store_port, render_size=render_genesis.render_size,
-                   load_profiles=profiles.load):
-    """The command table of the production build over the verifier `vitni`, the pin `probe`, the `clock` and the
-    `store_port`."""
+                   load_profiles=profiles.load, signer=signer_port.Absent()):
+    """The command table of the production build over the verifier `vitni`, the pin `probe`, the `clock`, the
+    `store_port` and the `signer` that `local-keys` asks."""
 
     fill = fill_input(probe, clock, store_port)
 
@@ -59,10 +62,12 @@ def build_commands(vitni, probe, clock, store_port, render_size=render_genesis.r
     table = commands.table(BUILD, vitni, render_size, load_profiles, fill, strategy=commands.per_batch)
     table["sync"] = core.Command(sync_command, False)
     table["version"] = version.command(load_profiles)
+    table["local-keys"] = localkeys.command(probe, signer, load_profiles)
     return table
 
 
-COMMANDS = build_commands(verifier.VitniBatch.installed(), host.host_probe(), host.system_now, host.host_store())
+COMMANDS = build_commands(verifier.VitniBatch.installed(), host.host_probe(), host.system_now, host.host_store(),
+                          signer=signer_port.SignerCli.installed())
 
 
 def main(argv=None, stdin=None, stdout=None):

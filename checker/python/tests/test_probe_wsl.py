@@ -48,6 +48,12 @@ class WslProbe(unittest.TestCase):
         got = probe_wsl.WslProbe().read(other)
         self.assertEqual((got.org, got.filename), (other, org.pin_filename(other)))
 
+    def test_the_listing_is_unprotected_and_holds_no_pin_and_reads_nothing(self):
+        with mock.patch.object(os, "listdir", side_effect=AssertionError("listed a directory")), \
+                mock.patch.object(os, "lstat", side_effect=AssertionError("inspected a path")):
+            got = probe_wsl.WslProbe().list()
+        self.assertEqual(got, pinfile.Listing("pin_probe_unprotected", ()))
+
 
 if __name__ == "__main__":
     unittest.main()

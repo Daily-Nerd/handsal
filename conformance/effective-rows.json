@@ -4929,6 +4929,222 @@
         "catalog"
       ]
     },
+    "plc/chain-middle": {
+      "covers": "CF-18, ACT-08",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the org id",
+      "input": "`place` for the second primary over a chain of three",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/chain-position-zero": {
+      "covers": "CF-18, ACT-08",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the org id",
+      "input": "`place` for the hash of the original document over an empty chain",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/chain-tip": {
+      "covers": "CF-18, ACT-08",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the org id",
+      "input": "`place` for the tip over a chain of three",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/earlier-epoch-h": {
+      "covers": "CF-18, GP-19",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"earlier_epoch\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the org id",
+      "input": "`place` for the head of the change over two epochs",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/earlier-epoch-off-path-unknown": {
+      "covers": "CF-18, CF-14",
+      "expected": "`ok`; `{\"epoch\":null,\"place\":\"unknown\",\"reason\":\"ok\",\"state\":\"ok\"}`",
+      "input": "`place` for a node below the head of the change, held by the input, over two epochs",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/earlier-epoch-on-path": {
+      "covers": "CF-18, GP-19",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"earlier_epoch\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the org id",
+      "input": "`place` for a position strictly between the root and the head of the change, over two epochs",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/earlier-epoch-root": {
+      "covers": "CF-18, GP-19",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"earlier_epoch\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the org id",
+      "input": "`place` for the org id over two epochs pinned at the change",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/epoch-superseded": {
+      "covers": "CF-18, VR-12",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"epoch_superseded\"}` with E the org id",
+      "input": "`place` for the tip with `next` `yes`",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/epoch-superseded-with-fork": {
+      "covers": "CF-18, VR-12",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"epoch_superseded\"}` with E the org id",
+      "input": "`place` for the fork parent over an unresolved fork with `next` `yes`",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/fold-code-refused": {
+      "covers": "CF-18, VR-19",
+      "expected": "`genesis_unsigned`; `{\"epoch\":null,\"place\":null,\"reason\":\"genesis_unsigned\",\"state\":null}`",
+      "input": "`place` over a lineage whose original carries no signature",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/fork-before-stale-view": {
+      "covers": "CF-18, VR-12",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"fork\"}` with E the org id",
+      "input": "`place` for the fork parent over an unresolved fork with a stale view",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/fork-below-candidate-off-chain": {
+      "covers": "CF-18, FO-24",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"off_chain\",\"reason\":\"ok\",\"state\":\"fork\"}` with E the org id",
+      "input": "`place` for a node below a candidate over an unresolved fork",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/fork-candidate-off-chain": {
+      "covers": "CF-18, FO-24",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"off_chain\",\"reason\":\"ok\",\"state\":\"fork\"}` with E the org id",
+      "input": "`place` for a candidate over an unresolved fork",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/fork-parent-chain": {
+      "covers": "CF-18, FO-24",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"fork\"}` with E the org id",
+      "input": "`place` for the fork parent over an unresolved fork",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/id-input-missing": {
+      "covers": "CF-18, CF-03",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`place` over a chain of three with no `id`",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/id-malformed": {
+      "covers": "CF-18, CF-03",
+      "expected": "`{\"error\":\"malformed_input\"}`",
+      "input": "`place` over a chain of three with an `id` that is not a hash string",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/lineage-broken": {
+      "covers": "CF-18, GP-14",
+      "expected": "`lineage_broken`; `{\"epoch\":null,\"place\":null,\"reason\":\"lineage_broken\",\"state\":null}`",
+      "input": "`place` with an empty lineage",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/off-chain-nested-resolve-discarded": {
+      "covers": "CF-18, FO-25",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"off_chain\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the org id",
+      "input": "`place` for a node below a candidate that a nested current resolve discarded",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/off-chain-resolve-discarded": {
+      "covers": "CF-18, FO-25",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"off_chain\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the org id",
+      "input": "`place` for the candidate a current resolve discarded",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/pin-missing": {
+      "covers": "CF-18, GP-14",
+      "expected": "`pin_missing`; `{\"epoch\":null,\"place\":null,\"reason\":\"pin_missing\",\"state\":null}`",
+      "input": "`place` with a probe that finds no pin",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/stale-view": {
+      "covers": "CF-18, VR-12",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"stale_view\"}` with E the org id",
+      "input": "`place` for the tip with `synced_at` one second over the maximum age",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/two-epochs-last-epoch-id": {
+      "covers": "CF-18, GP-19",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"ok\"}` with E the hash of the change document",
+      "input": "`place` for a primary of the last epoch over two epochs",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/unknown-hash-of-another-document": {
+      "covers": "CF-18",
+      "expected": "`ok`; `{\"epoch\":null,\"place\":\"unknown\",\"reason\":\"ok\",\"state\":\"ok\"}`",
+      "input": "`place` for the hash of a change document that is not in the lineage",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/unknown-id": {
+      "covers": "CF-18",
+      "expected": "`ok`; `{\"epoch\":null,\"place\":\"unknown\",\"reason\":\"ok\",\"state\":\"ok\"}`",
+      "input": "`place` for a hash string no document and no act has",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/view-in-future": {
+      "covers": "CF-18, VR-12",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"view_in_future\"}` with E the org id",
+      "input": "`place` for the tip with `synced_at` more than the skew ahead",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/witness-missing": {
+      "covers": "CF-18, WT-04",
+      "expected": "`witness_missing`; `{\"epoch\":null,\"place\":null,\"reason\":\"witness_missing\",\"state\":null}`",
+      "input": "`place` over a chain of three of a relay organization with no tip statement",
+      "layers": [
+        "place"
+      ]
+    },
+    "plc/witness-not-run-on-stale-view": {
+      "covers": "CF-18, WT-04",
+      "expected": "`ok`; `{\"epoch\":E,\"place\":\"chain\",\"reason\":\"ok\",\"state\":\"stale_view\"}` with E the relay organization id",
+      "input": "`place` over a chain of three of a relay organization with no tip statement and a stale view",
+      "layers": [
+        "place"
+      ]
+    },
     "pol/change-removing-spare-refused": {
       "covers": "GP-02, GP-15",
       "expected": "`policy_unreachable`",

@@ -33,5 +33,12 @@
     "fixture": "uEiCBKvaBtYKfLTBy5LkApB3hRFUoUOn8EopmwoYA8X_ywQ",
     "bundle": "uEiBZ4nnf5ljzIzP6sqfCiI0Cu6SpoFzxEMkynYt2O5UWJA",
     "tag": "v0.7.0"
+  },
+  {
+    "label": "edition-6",
+    "production": "uEiC2b5_QGYdt6Zrxlj6d4msGICIYzlUFWmaluFx9ws71tw",
+    "fixture": "uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g",
+    "bundle": "uEiAJ4Cp0AsGTwndH6qwhZHf4YuRmBqQpOOSQ4Ihy4_NhSg",
+    "tag": "v0.8.0"
   }
 ]
