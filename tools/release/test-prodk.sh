@@ -92,6 +92,17 @@ for f in tools/release/test-prodk.sh tools/install/test-install.sh tools/install
     tools/release/test-build-linux-server.sh tools/release/test-build-vitni.sh tools/release/test-vuln-gate.sh tools/release/test-swift-reproducible.sh signer/apple/scripts/test.sh; do
     printf '#!/bin/sh\necho "%s ran: 1 checks, 0 failed"\n[ -z "${STUB_FAIL_SCRIPT:-}" ] || [ "${STUB_FAIL_SCRIPT}" != "$0" ] || exit 1\n' "$f" >"$repo/$f"
 done
+cat >>"$repo/signer/apple/scripts/test.sh" <<'SH'
+if [ -n "${STUB_GATE:-}" ]; then
+    i=0
+    while [ ! -e "$STUB_GATE/units-done" ]; do
+        i=$((i + 1))
+        [ "$i" -lt 600 ] || { echo "gate: the unit suites never finished" >&2; exit 3; }
+        sleep 0.05
+    done
+    : >"$STUB_GATE/swift-done"
+fi
+SH
 printf '[package]\n' >"$repo/signer/windows/Cargo.toml"
 printf '.venv/\n.build/\ntarget/\n' >"$repo/.gitignore"
 git -C "$repo" init -q && git -C "$repo" add -A && git -C "$repo" commit -q -m fixture
@@ -102,6 +113,24 @@ cat >"$stubs/uv" <<'SH'
 #!/bin/sh
 printf 'uv %s\n' "$*" >>"$STUB_LOG"
 args=" $* "
+# STUB_GATE: a directory of marker files that holds steps in the order that proves they ran side by side. A step
+# that waits for a later one cannot finish in a run that does one step after the other: it stops after 30 seconds.
+gate_wait() {
+    i=0
+    while [ ! -e "$1" ]; do
+        i=$((i + 1))
+        [ "$i" -lt 600 ] || { echo "gate: $1 never appeared" >&2; exit 3; }
+        sleep 0.05
+    done
+}
+if [ -n "${STUB_GATE:-}" ]; then
+    case $args in
+        *" sync "*) ;;
+        *" -s checker/python/tests "*) : >"$STUB_GATE/units-done" ;;
+        *tools/throwaway*) [ -e "$STUB_GATE/swift-done" ] || { echo "the throwaway suite ran before the Swift build" >&2; exit 1; } ;;
+        *" -t tools "*) case $args in *" -p "*) ;; *) gate_wait "$STUB_GATE/rust-done" ;; esac ;;
+    esac
+fi
 prod=$(ls "$PWD/conformance/vectors/prod" 2>/dev/null | wc -l | tr -d ' ')
 case $args in
     *" sync "*) exit 0 ;;
@@ -179,6 +208,7 @@ SH
 cat >"$stubs/cargo" <<'SH'
 #!/bin/sh
 printf 'cargo %s\n' "$*" >>"$STUB_LOG"
+[ -z "${STUB_GATE:-}" ] || : >"$STUB_GATE/rust-done"
 echo "test result: ok. 3 passed; 0 failed; 0 ignored"
 SH
 # git: the real one; it logs the subcommand so a test can prove the scripts only read
@@ -475,15 +505,12 @@ for step in tools-tests throwaway-tests checker-tests conformance-tests gen-test
 done
 check "each step has its own log" nonempty_step_log "$tmp/fp1/proof" tools-tests
 check "the throwaway suite runs in its own project" has_fixed 'uv run --project tools/throwaway python -I -m unittest discover -s tools/throwaway/tests -t tools/throwaway' "$log"
-check "the throwaway suite runs after the tools suite" before 'unittest discover -s tools/tests' 'unittest discover -s tools/throwaway/tests' "$log"
 check "the throwaway suite runs after the Swift build that leaves its software signer" before 'swift-tests ' 'throwaway-tests ' "$tmp/fp1/proof/summary.txt"
 check "the throwaway suite has its own log" nonempty_step_log "$tmp/fp1/proof" throwaway-tests
 check "the harness runs with both verifiers" has_fixed "--vitni $tmp/fp1/vitni/vitni-verify-go" "$log"
 check "the tag run of the checker harness reads the tags of the catalog" has "run.py --role checker --tags --impl" "$log"
 check "the tag run of the Swift signer reads the tags of the catalog" has "run.py --role signer --tags --impl .*apple/.build/debug/handsal-sign-conformance" "$log"
 check "the tag run of the Rust signer reads the tags of the catalog" has "run.py --role signer --tags --impl .*windows/target/debug/handsal-sign-conformance" "$log"
-check "the tag run of the checker is logged after the checker harness" same_text \
-    "$(before 'run.py --role checker --impl' 'run.py --role checker --tags --impl' "$log" && echo yes)" yes
 check "the harness runs with the TypeScript verifier" has_fixed "$tmp/fp1/vitni/src/ts/dist/cli.js" "$log"
 check "the final proof changes nothing in the tree" same_text "$("$real_git" -C "$repo" status --porcelain --untracked-files=no | wc -l | tr -d ' ')" 0
 
@@ -498,6 +525,39 @@ check "the harness over the default vector directory (it walks the prod files) i
     "$(grep -E 'run\.py --role (checker|signer) --impl' "$here/final-proof.sh" | grep -Ec '^ *(step|step_last|step_harness) indep ')" 0
 check "every summary line ends with the seconds of the step" same_text \
     "$(step_names "$tmp/fp1/proof" | wc -l | tr -d ' ')" "$(grep -Ec '(^| )[0-9]+s$' "$tmp/fp1/proof/summary.txt")"
+
+# --- independent steps run side by side; the summary is in the order of the script ---------------------------
+# The stand-ins hold the first step of the list until the Rust step, near its end, has run, and the Swift build until
+# the unit suites are done: a run that does one step after the other stops on its 30 second limit, and a throwaway
+# suite that does not wait for the Swift build fails its own stand-in.
+gate=$tmp/gate
+mkdir -p "$gate"
+mkproof "$tmp/fpg"
+STUB_GATE=$gate; export STUB_GATE
+proof_run "$tmp/fpg"
+unset STUB_GATE
+check "steps that wait for a later step still pass: the run is concurrent (out: $(tail -n 3 "$tmp/out" 2>/dev/null))" is_status 0
+check "the summary lists the steps in the order of the script although the first one finished last" same_text \
+    "$(step_names "$tmp/fpg/proof")" "$(script_steps 'indep|vec')"
+check "what the run prints is the summary, in the same order" same_text \
+    "$(grep -E '^[a-z0-9-]+ +(rc=|MISSING)' "$tmp/out" | cut -d' ' -f1)" "$(step_names "$tmp/fpg/proof")"
+check "the throwaway suite ran after the Swift build under concurrency" test -e "$gate/swift-done"
+check "the first step has the first log and the last step the last" same_text \
+    "$(ls "$tmp/fpg/proof" | grep -E '^[0-9][0-9]-.*\.log$' | sed -n '1p;$p' | tr '\n' ' ')" \
+    "01-tools-tests.log $(printf '%02d' "$(script_steps 'indep|vec' | wc -l | tr -d ' ')")-release-swift-twice.log "
+mkproof "$tmp/fps"
+FINAL_PROOF_JOBS=1; export FINAL_PROOF_JOBS
+proof_run "$tmp/fps"
+unset FINAL_PROOF_JOBS
+check "with one job the steps run one after the other and the summary is the same" same_text \
+    "$(step_names "$tmp/fps/proof")" "$(step_names "$tmp/fpg/proof")"
+mkproof "$tmp/fpf"
+STUB_FAIL_SCRIPT=tools/install/test-install.sh; export STUB_FAIL_SCRIPT
+proof_run "$tmp/fpf"
+unset STUB_FAIL_SCRIPT
+check "a step that fails beside the others fails the run" is_status 1
+check "and it keeps its log" nonempty_step_log "$tmp/fpf/proof" installer-tests
+check "and every other step still ran and reported" same_text "$(step_names "$tmp/fpf/proof")" "$(script_steps 'indep|vec')"
 
 rm -rf "$repo/conformance/vectors/prod"
 mkproof "$tmp/fpb"

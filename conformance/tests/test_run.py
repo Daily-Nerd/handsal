@@ -5,7 +5,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 import run
 
@@ -702,6 +704,82 @@ class EditionFailureEvidenceTests(unittest.TestCase):
         self.assertEqual((code, text), (0, "PASS cf/one\n1 vectors, 0 not passing\n[edition-1] PASS cf/one\n"
                                            "edition edition-1 (v1): bundle hash matches, 1 vectors, 0 not passing\n"
                                            "1 tag sets run\n"))
+
+
+class ConcurrentTagRunTests(unittest.TestCase):
+    """`--jobs`: the vector sets (the current one and each earlier edition) are independent, so they run at once. The
+    text is what a sequential run prints, in the order of the catalog, whichever set finishes first."""
+
+    def setUp(self):
+        self.repo = TagRepo(self)
+
+    def three_editions(self, drifted=False):
+        self.repo.edition("edition-1", "v1", {"cf/one": PASSING, "cf/shared": PASSING})
+        self.repo.edition("edition-2", "v2", {"cf/two": WRONG if drifted else PASSING, "cf/shared": PASSING})
+        self.repo.edition("edition-3", "v3", {"cf/three": PASSING})
+        self.repo.vectors({"cf/shared": PASSING})
+        self.repo.publish()
+
+    def test_concurrent_text_equals_sequential_text(self):
+        self.three_editions(drifted=True)
+        sequential = self.repo.run("--jobs", "1")
+        concurrent = self.repo.run("--jobs", "4")
+        self.assertEqual(sequential[0], 1, sequential[1])
+        self.assertEqual(concurrent, sequential)
+
+    def test_a_clean_concurrent_run_is_the_sequential_run(self):
+        self.three_editions()
+        sequential = self.repo.run("--jobs", "1")
+        self.assertEqual(sequential[0], 0, sequential[1])
+        self.assertEqual(self.repo.run("--jobs", "3"), sequential)
+
+    def test_the_text_keeps_the_catalog_order_when_the_last_edition_finishes_first(self):
+        self.three_editions()
+        sequential = self.repo.run("--jobs", "1")
+        last_done = threading.Event()
+        real = run._run_vectors
+
+        def held(vectors, impls, out, prefix=""):
+            if prefix == "[edition-1] ":
+                self.assertTrue(last_done.wait(30), "edition-3 did not run beside edition-1")
+            try:
+                return real(vectors, impls, out, prefix)
+            finally:
+                if prefix == "[edition-3] ":
+                    last_done.set()
+
+        with mock.patch.object(run, "_run_vectors", held):
+            concurrent = self.repo.run("--jobs", "4")
+        self.assertEqual(concurrent, sequential)
+        text = concurrent[1]
+        self.assertLess(text.index("[edition-1] PASS"), text.index("[edition-2] PASS"))
+        self.assertLess(text.index("[edition-2] PASS"), text.index("[edition-3] PASS"))
+
+    def test_a_failing_set_fails_the_run_and_its_evidence_is_kept(self):
+        self.three_editions(drifted=True)
+        code, text = self.repo.run("--jobs", "4")
+        self.assertEqual(code, 1, text)
+        self.assertIn("[edition-2] not passing: cf/two", text)
+        self.assertIn("[edition-2] ANCHOR-FAIL cf/two\n  expected: exit 0, " + WRONG, text)
+        self.assertIn("FAILED edition-2", text)
+        self.assertIn("[edition-3] PASS cf/three", text)
+        self.assertIn("3 tag sets run", text)
+
+    def test_an_error_in_a_set_ends_the_run_after_the_text_before_it_as_in_a_sequential_run(self):
+        self.three_editions()
+        rows = [dict(r) for r in self.repo.rows]
+        rows[1]["bundle"] = "u" + "0" * 63          # edition-2: its tag no longer matches the catalog
+        self.repo.publish(rows=rows)
+        sequential = self.repo.run("--jobs", "1")
+        concurrent = self.repo.run("--jobs", "4")
+        self.assertEqual(sequential[0], 2, sequential[1])
+        self.assertIn("[edition-1] PASS cf/one", sequential[1])
+        self.assertEqual(concurrent, sequential)
+
+    def test_a_jobs_value_below_one_is_refused(self):
+        self.three_editions()
+        for bad in ("0", "-1", "many"):
+            self.assertEqual(self.repo.run("--jobs", bad)[0], 2)
 
 
 class ServeTests(unittest.TestCase):

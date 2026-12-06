@@ -19,8 +19,9 @@
 # OUT is the output directory of tools/release/prodk.sh, or of tools/release/proof-verifiers.sh for a release that
 # signs nothing: where the verifiers were built (OUT/vitni). It must not hold the proof directory of the mode
 # already (status 2): a proof of an earlier run is never mixed with this one. Runs in the repo working tree and
-# changes nothing in it (build outputs stay in ignored build directories). No elevated rights, no password. About 18 to 28
-# minutes: two harness runs and the Swift and Rust suites take most of it.
+# changes nothing in it (build outputs stay in ignored build directories). No elevated rights, no password. The independent
+# steps run side by side (see the groups below), so the run takes about as long as its longest group. Each step prints
+# its line on standard error when it ends; standard output and summary.txt hold the lines in the order of the list.
 set -u
 
 pl_tool=final-proof
@@ -55,52 +56,112 @@ bad=0
 # or the bundle manifest). Under --after-draw a step of phase indep is not run: it ran, on the same tree, before
 # the draw. want PHASE: whether this run executes a step of that phase.
 want() { [ "$mode" != afterdraw ] || [ "$1" = vec ]; }
-# begin PHASE NAME: the log of the step, its number and its start time; fails when this run skips the step
-begin() {
-    want "$1" || return 1
-    name=$2
-    n=$((n + 1))
-    log=$proof/$(printf '%02d' "$n")-$name.log
-    t0=$(date +%s)
+
+# The steps are listed first and run after. Every step is in a group (`group NAME` sets the group of the steps that follow
+# it): the steps of one group run one after the other, in the order listed, and the groups run side by side. A group holds
+# what must not be split: steps that need what an earlier one leaves (the throwaway suite needs the software signer
+# the Swift build leaves) and steps that write one directory (the Swift build directory and the Rust target
+# directory each have one writer at a time). Each step writes its own log, and the summary is in the order of the list
+# whichever group finishes first. FINAL_PROOF_JOBS=N runs at most N groups at once; 1 runs the steps one after the
+# other, in the order listed.
+plan=$proof/.plan
+mkdir "$plan"
+: >"$plan/order"
+group=main
+groups=
+needed=
+group() {
+    group=$1
+    needed=
 }
-secs() { printf '%ss' "$(($(date +%s) - t0))"; }
-# step PHASE NAME CMD...: run CMD, log it; ok when the status is 0
+# needs PATH: the next step needs that build output, and reports it missing when it is not there when the step starts
+needs() { needed=$1; }
+# quote ARG: ARG as one word of shell text, for eval to read back
+quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+# enqueue KIND PHASE NAME EXPECTED CMD...: add a step to the list and to its group; fails when this run skips the step
+enqueue() {
+    kind=$1
+    phase=$2
+    qname=$3
+    qexpected=$4
+    shift 4
+    if ! want "$phase"; then
+        needed=
+        return 0
+    fi
+    n=$((n + 1))
+    id=$(printf '%02d' "$n")
+    {
+        printf 'kind=%s\nname=%s\nexpected=%s\nneeds=%s\nset --' "$kind" "$(quote "$qname")" "$(quote "$qexpected")" "$(quote "$needed")"
+        for arg in "$@"; do printf ' %s' "$(quote "$arg")"; done
+        printf '\n'
+    } >"$plan/$id.sh"
+    printf '%s\n' "$id" >>"$plan/order"
+    case " $groups " in *" $group "*) ;; *) groups="$groups $group" ;; esac
+    printf '%s\n' "$id" >>"$plan/group-$group"
+    needed=
+}
+# step PHASE NAME CMD...: ok when the status of CMD is 0
 step() {
-    begin "$1" "$2" || return 0
+    _phase=$1
+    _name=$2
     shift 2
-    "$@" >"$log" 2>&1
-    rc=$?
-    if [ "$rc" -eq 0 ]; then ok=ok; else ok="not ok"; bad=$((bad + 1)); fi
-    printf '%-26s rc=%s  %s  [%s]  %s\n' "$name" "$rc" "$(tail -n 1 "$log")" "$ok" "$(secs)" | tee -a "$summary"
+    enqueue step "$_phase" "$_name" - "$@"
 }
 # step_last PHASE NAME EXPECTED CMD...: ok when the last line of the output is exactly EXPECTED (the status may be 1)
 step_last() {
-    begin "$1" "$2" || return 0
-    expected=$3
+    _phase=$1
+    _name=$2
+    _expected=$3
     shift 3
-    "$@" >"$log" 2>&1
-    rc=$?
-    got=$(tail -n 1 "$log")
-    if [ "$got" = "$expected" ]; then ok=ok; else ok="not ok"; bad=$((bad + 1)); fi
-    printf '%-26s rc=%s  %s  [%s, expected: %s]  %s\n' "$name" "$rc" "$got" "$ok" "$expected" "$(secs)" | tee -a "$summary"
+    enqueue last "$_phase" "$_name" "$_expected" "$@"
 }
 # step_harness PHASE NAME CMD...: ok when the last line says no vector failed
 step_harness() {
-    begin "$1" "$2" || return 0
+    _phase=$1
+    _name=$2
     shift 2
-    "$@" >"$log" 2>&1
-    rc=$?
-    got=$(tail -n 1 "$log")
-    if printf '%s\n' "$got" | grep -Eq '^[0-9]+ vectors, 0 not passing$'; then ok=ok; else ok="not ok"; bad=$((bad + 1)); fi
-    printf '%-26s rc=%s  %s  [%s]  %s\n' "$name" "$rc" "$got" "$ok" "$(secs)" | tee -a "$summary"
-}
-# missing PHASE NAME PATH: a step that needs a build output that is not there
-missing() {
-    begin "$1" "$2" || return 0
-    bad=$((bad + 1))
-    say "$name       MISSING $3  [not ok]"
+    enqueue harness "$_phase" "$_name" - "$@"
 }
 say() { printf '%s\n' "$*" | tee -a "$summary"; }
+
+# run_step ID: run one listed step, log it, and leave its summary line in the plan (and, when it is not ok, a mark)
+run_step() {
+    _id=$1
+    . "$plan/$_id.sh"
+    log=$proof/$_id-$name.log
+    t0=$(date +%s)
+    if [ -n "$needs" ] && [ ! -x "$needs" ]; then
+        rc=-
+        got=
+        line=$(printf '%s       MISSING %s  [not ok]' "$name" "$needs")
+        ok=0
+    else
+        "$@" >"$log" 2>&1 </dev/null
+        rc=$?
+        got=$(tail -n 1 "$log")
+        ok=0
+        case $kind in
+            step) [ "$rc" -ne 0 ] || ok=1 ;;
+            last) [ "$got" != "$expected" ] || ok=1 ;;
+            harness) ! printf '%s\n' "$got" | grep -Eq '^[0-9]+ vectors, 0 not passing$' || ok=1 ;;
+        esac
+        secs=$(($(date +%s) - t0))s
+        verdict=ok
+        [ "$ok" -eq 1 ] || verdict="not ok"
+        case $kind in
+            last) line=$(printf '%-26s rc=%s  %s  [%s, expected: %s]  %s' "$name" "$rc" "$got" "$verdict" "$expected" "$secs") ;;
+            *) line=$(printf '%-26s rc=%s  %s  [%s]  %s' "$name" "$rc" "$got" "$verdict" "$secs") ;;
+        esac
+    fi
+    printf '%s\n' "$line" >"$plan/$_id.line"
+    [ "$ok" -eq 1 ] || : >"$plan/$_id.bad"
+    printf 'done  %s\n' "$line" >&2
+}
+# run_group NAME: the steps of the group, one after the other
+run_group() {
+    while read -r _next; do run_step "$_next"; done <"$plan/group-$1"
+}
 
 c=$repo/checker/python/.venv/bin/handsal-check-conformance
 head=$(git rev-parse HEAD)
@@ -113,12 +174,19 @@ esac
 say "date    $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 say ""
 $pl_uv sync --project checker/python >/dev/null 2>&1 || pl_die "uv sync of the checker failed"
+# the other projects are synced once here: steps that run side by side must not sync one environment at the same time
+for project in conformance/vectors/_gen tools/throwaway; do
+    $pl_uv sync --project "$project" >/dev/null 2>&1 || pl_die "uv sync of $project failed"
+done
 
+group tools
 step indep tools-tests $pl_uv run python -I -m unittest discover -s tools/tests -t tools
+group units
 step indep checker-tests $pl_uv run --project checker/python python -I -m unittest discover -s checker/python/tests -t checker/python
 step indep conformance-tests $pl_uv run --no-project python -I -m unittest discover -s conformance/tests -t conformance
 step indep gen-tests $pl_uv run --project conformance/vectors/_gen python -I -m unittest discover -s conformance/vectors/_gen/tests -t conformance/vectors/_gen
 step indep generate-check $pl_uv run --project conformance/vectors/_gen python -I conformance/vectors/_gen/generate.py --check --vitni-go "$pl_go" --vitni-ts "$pl_node $pl_cli"
+group vec
 step_last vec manifest-check "bundle manifest: ok" $pl_uv run python -I tools/manifest.py --check
 step_last vec repin-check "pins ok" $pl_uv run python -I tools/repin.py --check
 if [ "$mode" != before ]; then
@@ -134,28 +202,28 @@ step vec prod-read-vector-set $pl_uv run --project conformance/vectors/_gen pyth
 step vec catalog $pl_uv run python -I tools/check_catalog.py
 step_harness vec harness-checker $pl_uv run --no-project python -I conformance/run.py --role checker --impl "$c --vitni $pl_go" --impl "$c --vitni $pl_node --vitni $pl_cli"
 # the answers of every earlier tag, under the build being proved (CF-15): the same harness, each signer too (SG-17, RN-09)
+group tags
 step indep harness-checker-tags $pl_uv run --no-project python -I conformance/run.py --role checker --tags --impl "$c --vitni $pl_go" --impl "$c --vitni $pl_node --vitni $pl_cli"
 
 # the signers need their own builds; the Swift one is a debug build of the signer package
+group swift
 step indep swift-tests sh signer/apple/scripts/test.sh
 # the throwaway suite signs through the software signer this build leaves in signer/apple/.build/debug, so it runs after
 # the Swift build: before it, a Mac would take the signer_unavailable path and pass without signing
 step indep throwaway-tests $pl_uv run --project tools/throwaway python -I -m unittest discover -s tools/throwaway/tests -t tools/throwaway
 sign_swift=$repo/signer/apple/.build/debug/handsal-sign-conformance
-if [ -x "$sign_swift" ]; then
-    step_harness vec harness-signer-swift $pl_uv run --no-project python -I conformance/run.py --role signer --impl "$sign_swift"
-    step indep harness-signer-swift-tags $pl_uv run --no-project python -I conformance/run.py --role signer --tags --impl "$sign_swift"
-else
-    missing vec harness-signer-swift "$sign_swift"
-fi
+needs "$sign_swift"
+step_harness vec harness-signer-swift $pl_uv run --no-project python -I conformance/run.py --role signer --impl "$sign_swift"
+needs "$sign_swift"
+step indep harness-signer-swift-tags $pl_uv run --no-project python -I conformance/run.py --role signer --tags --impl "$sign_swift"
+group rust
 step indep rust-core-tests cargo test --manifest-path signer/windows/Cargo.toml
 sign_rust=$repo/signer/windows/target/debug/handsal-sign-conformance
-if [ -x "$sign_rust" ]; then
-    step_harness vec harness-signer-rust $pl_uv run --no-project python -I conformance/run.py --role signer --impl "$sign_rust"
-    step indep harness-signer-rust-tags $pl_uv run --no-project python -I conformance/run.py --role signer --tags --impl "$sign_rust"
-else
-    missing vec harness-signer-rust "$sign_rust"
-fi
+needs "$sign_rust"
+step_harness vec harness-signer-rust $pl_uv run --no-project python -I conformance/run.py --role signer --impl "$sign_rust"
+needs "$sign_rust"
+step indep harness-signer-rust-tags $pl_uv run --no-project python -I conformance/run.py --role signer --tags --impl "$sign_rust"
+group scripts
 step indep installer-tests sh tools/install/test-install.sh
 step indep installer-linux-tests sh tools/install/test-install-linux.sh
 step indep release-macos-tests sh tools/release/test-build-macos.sh
@@ -163,9 +231,39 @@ step indep release-linux-tests sh tools/release/test-build-linux-server.sh
 step indep release-vitni-tests sh tools/release/test-build-vitni.sh
 step indep release-gate-tests sh tools/release/test-vuln-gate.sh
 step indep prodk-script-tests sh tools/release/test-prodk.sh
+group hashes
 step indep release-hashes-twice sh -c "$pl_uv run python -I tools/artifact_hashes.py > $proof/h1.txt && $pl_uv run python -I tools/artifact_hashes.py > $proof/h2.txt && cmp $proof/h1.txt $proof/h2.txt && echo 'two builds print the same text'"
 # the claim that matters for a release: the real Swift binaries, built in two different directories, are the same bytes
+group swift-twice
 step indep release-swift-twice sh tools/release/test-swift-reproducible.sh
+
+# run the groups side by side, at most FINAL_PROOF_JOBS of them at once (all of them by default)
+set -- $groups
+jobs=${FINAL_PROOF_JOBS:-$#}
+case $jobs in
+    '' | *[!0-9]* | 0) pl_refuse "FINAL_PROOF_JOBS is not a whole number of 1 or more: $jobs" ;;
+esac
+if [ "$jobs" -eq 1 ]; then
+    while read -r id; do run_step "$id"; done <"$plan/order"
+else
+    running=
+    for l in $groups; do
+        set -- $running
+        if [ $# -ge "$jobs" ]; then
+            wait "$1"
+            shift
+            running="$*"
+        fi
+        run_group "$l" &
+        running="$running $!"
+    done
+    for pid in $running; do wait "$pid"; done
+fi
+# the summary: every step, in the order of the list
+while read -r id; do
+    say "$(cat "$plan/$id.line")"
+    if [ -e "$plan/$id.bad" ]; then bad=$((bad + 1)); fi
+done <"$plan/order"
 
 say ""
 say "steps $n, not ok $bad"
