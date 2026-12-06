@@ -5,15 +5,17 @@ stands for root, as `test_probe_posix` and `test_verifier` do. Three readers res
 executable of vitni), the pin probe (the pin file and its directories) and, later, the signer port.
 """
 import errno
+import inspect
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest import mock
 
-from handsal_check import adminpath, verifier
+from handsal_check import adminpath, signer_port, verifier
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "checker" / "python" / "src"
@@ -247,7 +249,7 @@ class CheckExecutable(Tree):
         the old verifier walk got wrong. The child is the only thing that can hang, so it carries the time limit."""
         os.unlink(self.file)
         os.mkfifo(self.file, 0o755)
-        code = ("import sys\nfrom handsal_check import adminpath, verifier\n"
+        code = ("import sys\nfrom handsal_check import adminpath, signer_port, verifier\n"
                 "args = (sys.argv[1],)\n"
                 "try:\n    adminpath.check_executable(*args, uid=int(sys.argv[2]), top=sys.argv[3])\n"
                 "except adminpath.NotAdmin as err:\n    print('adminpath', err.kind)\n"
@@ -316,6 +318,41 @@ class OneWalk(unittest.TestCase):
     def test_the_probe_and_the_verifier_call_the_owner(self):
         for name in ("probe_posix.py", "verifier.py"):
             self.assertIn("adminpath.", (SRC / "handsal_check" / name).read_text(encoding="utf-8"), name)
+
+    def test_one_check_serves_the_verifier_and_the_signer(self):
+        self.assertIs(inspect.signature(signer_port.SignerCli).parameters["owner_check"].default,
+                      adminpath.check_executable)
+        self.assertIs(inspect.signature(verifier.VitniCli).parameters["owner_check"].default,
+                      verifier.check_admin_owned)
+        self.assertIn("adminpath.check_executable(", inspect.getsource(verifier.check_admin_owned))
+        with tempfile.TemporaryDirectory() as holder:
+            top = os.path.realpath(holder)
+            os.chmod(top, 0o755)
+            os.mkdir(os.path.join(top, "bin"), 0o755)
+            path = os.path.join(top, "bin", "tool")
+            with open(path, "w", encoding="ascii") as handle:
+                handle.write("#!/bin/sh\n")
+            for label, damage in (("a group-writable file", lambda: os.chmod(path, 0o775)),
+                                  ("a file that does not execute", lambda: os.chmod(path, 0o644)),
+                                  ("a writable ancestor", lambda: os.chmod(os.path.dirname(path), 0o777)),
+                                  ("a second link", lambda: os.link(path, path + "2"))):
+                os.chmod(path, 0o755)
+                os.chmod(os.path.dirname(path), 0o755)
+                if os.path.exists(path + "2"):
+                    os.unlink(path + "2")
+                damage()
+                refused = []
+                for owner in (partial(verifier.check_admin_owned, uid=ME, top=top),
+                              partial(adminpath.check_executable, uid=ME, top=top)):
+                    try:
+                        owner(path)
+                        refused.append(False)
+                    except (verifier.VerifierUnavailable, adminpath.NotAdmin):
+                        refused.append(True)
+                self.assertEqual(refused, [True, True], label)
+                signer = signer_port.SignerCli(path, owner_check=partial(adminpath.check_executable, uid=ME, top=top))
+                with self.assertRaises(signer_port.SignerUnavailable, msg=label):
+                    signer.pubkey()
 
 
 if __name__ == "__main__":

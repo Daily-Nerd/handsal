@@ -9,8 +9,8 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src" / "handsal_check"
 
 # The modules that touch the host: the entry point and its arguments, the clock, the pin probe,
-# the vitni process, the administrator-owned walk, and the files compiled into the build.
-EDGE = {"adminpath.py", "conformance.py", "core.py", "coredata.py", "host.py", "probe_posix.py", "store_posix.py", "verifier.py"}
+# the vitni process, the signer process, the administrator-owned walk, and the files compiled into the build.
+EDGE = {"adminpath.py", "conformance.py", "core.py", "coredata.py", "host.py", "probe_posix.py", "signer_port.py", "store_posix.py", "verifier.py"}
 # What a pure module may import from the standard library: data structures, encodings, a pattern
 # matcher and calendar arithmetic. Nothing here reads state outside its arguments.
 PURE_STDLIB = {"base64", "binascii", "calendar", "collections", "hashlib", "json", "re"}
