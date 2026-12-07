@@ -283,6 +283,143 @@ class LimitationEntries(unittest.TestCase):
         self.assertLess(live_text().index("**L20."), live_text().index("**L21."))
 
 
+class HostRulesBelongToTheRelease(unittest.TestCase):
+    """S0.11. GP-22 I6 and its pointers: host rows are rules of the release, never of a document's edition."""
+
+    def i6(self):
+        text = live_requirements()["GP-22"]
+        self.assertIn("I6. ", text, "GP-22 has no I6")
+        return text[text.index("I6. "):]
+
+    def test_gp22_has_i6_with_the_three_parts(self):
+        text = self.i6()
+        for part in ("(a)", "(b)", "(c)"):
+            self.assertIn(part, text)
+        self.assertIn("Host rules belong to the release", text)
+        self.assertIn("`profile` of a document", text)
+        self.assertIn("`spec` of a pin", text)
+
+    def test_part_b_forbids_changing_what_i3_freezes(self):
+        text = self.i6()
+        part = text[text.index("(b)"):text.index("(c)")]
+        for needle in ("I3", "pin line", "pin file name", "render grammar"):
+            self.assertIn(needle, part)
+
+    def test_part_c_asks_a_later_edition_to_state_the_change_and_its_threat_delta(self):
+        text = self.i6()
+        part = text[text.index("(c)"):]
+        for needle in ("placeholder", "threat delta", "tests of the platform"):
+            self.assertIn(needle, part)
+
+    def test_gp23_i5_and_sg01_point_to_i6(self):
+        gp23 = live_requirements()["GP-23"]
+        self.assertIn("Host rows are not rules of an epoch", gp23)
+        self.assertIn("I6", gp23.split("I3. ")[0])
+        self.assertIn("(GP-22, I6)", live_requirements()["SG-01"])
+
+    def test_the_scenarios_of_i6_name_the_old_edition_on_a_new_build_and_the_guard(self):
+        scenarios = [l for l in live_requirements()["GP-22"].split("\n") if l.startswith("- S9:") or l.startswith("- S10:")]
+        self.assertEqual(len(scenarios), 2)
+        self.assertIn("older edition", scenarios[0])
+        self.assertIn("reads a profile", scenarios[1])
+
+
+class RegistryAndLimitationProse(unittest.TestCase):
+    """S0.12. KC-01 and KC-02 make no release claim; the head sentence and the two limitations exist."""
+
+    def test_kc01_and_kc02_do_not_say_the_first_release_is_macos_only(self):
+        for req_id in ("KC-01", "KC-02"):
+            self.assertNotIn("macOS only", live_requirements()[req_id], req_id)
+            self.assertNotIn("first release", live_requirements()[req_id].replace("registry of the first release", ""), req_id)
+
+    def test_kc02_names_the_evaluations_that_a_class_waits_for(self):
+        text = live_requirements()["KC-02"]
+        for needle in ("KC-11", "KC-12", "win-hello-hw", "class_unknown"):
+            self.assertIn(needle, text)
+
+    def test_kc01_says_what_the_registry_lists_without_a_release_claim(self):
+        text = live_requirements()["KC-01"]
+        self.assertIn("The registry lists the classes that have been evaluated and added", text)
+        self.assertIn("`class_unknown`", text)
+
+    def test_the_sg04_sentence_has_a_requirement_that_owns_it(self):
+        self.assertIn("(SG-19)", live_requirements()["SG-04"])
+        self.assertIn("machine without a store", live_requirements()["SG-19"])
+
+
+class PhoneRowsText(unittest.TestCase):
+    """S0.14. The phone rows are written in full, and a placeholder never shares a sentence with the writer."""
+
+    def phone_rows(self, req_id):
+        host_ids, phone_ids = host_lists()
+        _, rows = hs.split_rows(live_requirements()[req_id], host_ids)
+        return {h: rows[h] for h in phone_ids if h in rows}
+
+    def test_the_probe_and_writer_rows_of_both_phones_exist_and_cite_the_phone_requirements(self):
+        for req_id, needles in (("GP-10", ("GP-25", "GP-29")), ("GP-12", ("GP-27", "GP-29"))):
+            rows = self.phone_rows(req_id)
+            self.assertEqual(sorted(rows), ["android", "ios"], req_id)
+            for host, lines in rows.items():
+                for needle in needles:
+                    self.assertIn(needle, " ".join(lines), "%s row %s" % (req_id, host))
+
+    def test_a_placeholder_sentence_is_scoped_to_the_build_that_lacks_the_phone_rows(self):
+        for req_id in ("GP-10", "GP-12"):
+            for host, lines in self.phone_rows(req_id).items():
+                for sentence in hs.sentences("\n".join(lines)):
+                    placeholder = "pin_probe_unavailable" in sentence or "No pin writer exists" in sentence
+                    phone_rule = "GP-25" in sentence or "GP-27" in sentence
+                    if placeholder:
+                        self.assertIn("does not contain", sentence, "%s %s: %s" % (req_id, host, sentence))
+                    if phone_rule:
+                        self.assertIn("contains", sentence, "%s %s: %s" % (req_id, host, sentence))
+                        self.assertNotIn("does not contain", sentence, "%s %s: %s" % (req_id, host, sentence))
+                    self.assertFalse(placeholder and phone_rule,
+                                     "one sentence says placeholder and phone rule: %s %s" % (req_id, host))
+
+    def test_the_rows_of_the_other_rules_exist_for_both_phones(self):
+        for req_id in ("GP-21", "CF-05", "CF-09", "SG-07", "SG-14", "SG-15"):
+            self.assertEqual(sorted(self.phone_rows(req_id)), ["android", "ios"], req_id)
+
+    def test_the_store_rows_name_the_backup_exclusion(self):
+        for host, lines in self.phone_rows("CF-09").items():
+            self.assertIn("backup exclusion", " ".join(lines), host)
+
+    def test_the_pin_writer_row_of_gp21_says_uninstall_and_the_desktop_rows_say_administrator(self):
+        host_ids, _ = host_lists()
+        _, rows = hs.split_rows(live_requirements()["GP-21"], host_ids)
+        for host in ("macos", "windows"):
+            self.assertIn("An administrator deletes the pin by hand.", " ".join(rows[host]))
+        for host in ("ios", "android"):
+            self.assertIn("Uninstalling the app deletes the pin", " ".join(rows[host]))
+
+
+class DisplayAndHostWording(unittest.TestCase):
+    """S0.9 and S0.10. The render view contract, and the wording that follows the probe table."""
+
+    def test_the_render_view_contract_is_in_the_body_of_sg07(self):
+        text = live_requirements()["SG-07"]
+        for needle in ("It MUST NOT re-wrap, reflow, trim, truncate or normalize them", "scrolls vertically",
+                       "Line 1 of the render goes unmodified into the OS prompt text",
+                       "shown before the biometric prompt", "`no_display`", "product decision"):
+            self.assertIn(needle, text)
+
+    def test_the_per_class_carriage_statement_is_not_in_the_body(self):
+        host_ids, _ = host_lists()
+        body, _ = hs.split_rows(live_requirements()["SG-07"], host_ids)
+        self.assertNotIn("Face ID", "\n".join(body))
+        self.assertNotIn("BiometricPrompt", "\n".join(body))
+
+    def test_cf08_names_the_probe_of_the_host(self):
+        self.assertIn("call the probe of the host in-process (GP-14)", live_requirements()["CF-08"])
+        self.assertNotIn("the platform probe in-process at the fixed pin path", live_requirements()["CF-08"])
+
+    def test_pin_read_is_windows_only_and_gp13_names_the_pin_writer_of_the_host(self):
+        self.assertIn("`pin-read` exists on the Windows host only", live_requirements()["SG-01"])
+        self.assertNotIn("administrator-written", live_requirements()["GP-13"])
+        self.assertIn("pin writer of its host (GP-12)", live_requirements()["GP-13"])
+
+
 class HostDefinition(unittest.TestCase):
     """S0.5. The closed host list is defined once, in section 2.1, with the default answer for a host not on it."""
 
