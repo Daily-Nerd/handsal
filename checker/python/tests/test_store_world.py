@@ -17,7 +17,7 @@ PINNED_SEEDS = 50
 # The digest covers the documents and the receipt ids of the stores, which hash the profile of the current core, so it
 # moves with every edit of a core file and is pinned again then (the shape of the fifty stores, the count of acts and
 # documents and the methods of each, is the same on the parent: that is what "what they were" means).
-PINNED_DIGEST = "256203c81fb23fe304b1ad89249ea0ad55ee3b4513b16df191c7cbae9556b011"
+PINNED_DIGEST = "5edeac1666f170ded0cd8f3be2b802cf4c4d2d0b03fc7b042f5348c40fd95478"
 PINNED_SHAPE = "e58894ae3d56970b78876367251725e8c7e8a44fe8bf597c9ef2306cd721d0dd"
 SEEDS_WITH_OVERRIDES = 500
 OPENED_SEEDS = 40

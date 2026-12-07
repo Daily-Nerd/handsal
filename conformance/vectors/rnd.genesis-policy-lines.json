@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"Change example (AqBV CvGn ALQn): +0/-0 dev, 0 mem, policy NEW\",\"text\":\"Change example (AqBV CvGn ALQn): +0/-0 dev, 0 mem, policy NEW\\nMethod: local:handsal.genesis.sign\\nOrg: BpFv T6pw t6fs\\nSigner: alice key E5ua 1p9O mQf5\\nOrg name: example\\nProfile: uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g\\nPrevious: BpFv T6pw t6fs\\nHead: uEiBpFvT6pwt6fsVAMK9tE_dWYp9Z54z2e6Tm0bVkQyn19Q\\nPolicy:\\n  Roles: maintainer,member\\n  Rule chain.resolve: 3 of maintainer\\n  Rule device.remove: 3 of maintainer\\n  Rule genesis.change: 3 of maintainer\\n  Rule member.add: 2 of maintainer\\n  Class apple-se-bio: biometric_only\\n  Clock skew: 300 s\\n  Max validity: 604800 s\\n  Max view age: 86400 s\\n  Relays: r.example\\n  Witness: none\\nUnchanged: 4 devices, 4 members\\nSigned at: 2026-11-08T10:00:00Z\\nHead: BpFv T6pw t6fs\\n\"}",
+  "anchor": "{\"first_line\":\"Change example (BsLv yCKQ kpgN): +0/-0 dev, 0 mem, policy NEW\",\"text\":\"Change example (BsLv yCKQ kpgN): +0/-0 dev, 0 mem, policy NEW\\nMethod: local:handsal.genesis.sign\\nOrg: DlqU RlZ7 PEpp\\nSigner: alice key E5ua 1p9O mQf5\\nOrg name: example\\nProfile: uEiCgjvYFkZCkvmJi3OY4SC0VfauNpBWZDtR_lQjCn8NzIg\\nPrevious: DlqU RlZ7 PEpp\\nHead: uEiDlqURlZ7PEpptQskQIT5E-0Yy8vdyrCH5YU1o1nxTTmw\\nPolicy:\\n  Roles: maintainer,member\\n  Rule chain.resolve: 3 of maintainer\\n  Rule device.remove: 3 of maintainer\\n  Rule genesis.change: 3 of maintainer\\n  Rule member.add: 2 of maintainer\\n  Class apple-se-bio: biometric_only\\n  Clock skew: 300 s\\n  Max validity: 604800 s\\n  Max view age: 86400 s\\n  Relays: r.example\\n  Witness: none\\nUnchanged: 4 devices, 4 members\\nSigned at: 2026-11-08T10:00:00Z\\nHead: DlqU RlZ7 PEpp\\n\"}",
   "command": "render",
   "input": {
     "attachments": {
@@ -62,7 +62,7 @@
             }
           }
         ],
-        "head": "uEiBpFvT6pwt6fsVAMK9tE_dWYp9Z54z2e6Tm0bVkQyn19Q",
+        "head": "uEiDlqURlZ7PEpptQskQIT5E-0Yy8vdyrCH5YU1o1nxTTmw",
         "members": [
           {
             "id": "alice",
@@ -82,7 +82,7 @@
           }
         ],
         "name": "example",
-        "org": "uEiBpFvT6pwt6fsVAMK9tE_dWYp9Z54z2e6Tm0bVkQyn19Q",
+        "org": "uEiDlqURlZ7PEpptQskQIT5E-0Yy8vdyrCH5YU1o1nxTTmw",
         "policy": {
           "classes": [
             {
@@ -133,8 +133,8 @@
             "mode": "none"
           }
         },
-        "prev": "uEiBpFvT6pwt6fsVAMK9tE_dWYp9Z54z2e6Tm0bVkQyn19Q",
-        "profile": "uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g",
+        "prev": "uEiDlqURlZ7PEpptQskQIT5E-0Yy8vdyrCH5YU1o1nxTTmw",
+        "profile": "uEiCgjvYFkZCkvmJi3OY4SC0VfauNpBWZDtR_lQjCn8NzIg",
         "v": "handsal-genesis/1"
       },
       "previous": {
@@ -267,7 +267,7 @@
           }
         },
         "prev": null,
-        "profile": "uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g",
+        "profile": "uEiCgjvYFkZCkvmJi3OY4SC0VfauNpBWZDtR_lQjCn8NzIg",
         "v": "handsal-genesis/1"
       }
     },
@@ -286,17 +286,17 @@
         "dev.handsal/act": {
           "body": {},
           "head": {
-            "id": "uEiBpFvT6pwt6fsVAMK9tE_dWYp9Z54z2e6Tm0bVkQyn19Q",
+            "id": "uEiDlqURlZ7PEpptQskQIT5E-0Yy8vdyrCH5YU1o1nxTTmw",
             "kind": "chain"
           },
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiBpFvT6pwt6fsVAMK9tE_dWYp9Z54z2e6Tm0bVkQyn19Q"
+          "org": "uEiDlqURlZ7PEpptQskQIT5E-0Yy8vdyrCH5YU1o1nxTTmw"
         }
       },
-      "inputs_hash": "uEiAqBVCvGnALQnaSysARaGWhBSAbGaf0v40npav2p_RDJg",
+      "inputs_hash": "uEiBsLvyCKQkpgNtbTL6_7Q-Bn9lWzKzqCwM8F0ZgLVGsRQ",
       "log_policy": "best_effort",
       "method": "local:handsal.genesis.sign",
-      "nonce": "uEiCLqsfpPKNtQdLvmOSACF-DsZ9Lq0I0WJ8Qvdu3KNsMOA",
+      "nonce": "uEiDXR9CtMSxFk8hmfljpjjWOUf_P2sozcD6S_NLVIwJcJw",
       "outputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,

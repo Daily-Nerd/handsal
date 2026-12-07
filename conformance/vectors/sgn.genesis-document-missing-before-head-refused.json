@@ -7,15 +7,15 @@
     "draft": {
       "body": {},
       "head": {
-        "id": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g",
+        "id": "uEiABguXhvHnQy-F2__OcCS_nAQl-BPSei9ubC1Fx0LRYhw",
         "kind": "chain"
       },
       "method": "local:handsal.genesis.sign",
-      "org": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g"
+      "org": "uEiABguXhvHnQy-F2__OcCS_nAQl-BPSei9ubC1Fx0LRYhw"
     },
     "fixed": {
       "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-      "nonce": "uEiDD7NQZYtf5jPDqlmpSYnxdgpkYq4ltHcgiTJvXmjajuw",
+      "nonce": "uEiD-1Ly5pR6238xsI5EdN8lRQbI6AoYzezKGAgpj4ziyzQ",
       "performer": "alice",
       "ts": "2026-11-08T10:00:00Z"
     }
