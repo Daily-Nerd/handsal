@@ -568,7 +568,7 @@ The fold result is the state of the pinned (last) epoch. Earlier epochs are read
 
 ### GP-10 Pin location
 
-The pin MUST live where only the host's pin writer (GP-12) can write it and the agent's user can only read it. Each row below names where the pin lives and which checks make `owner_ok` true on that host, and GP-14 is the probe that runs them.
+The pin MUST live where only the principal of the host's pin writer (GP-12) can write it and the agent's user can only read it. Each row below names where the pin lives and which checks make `owner_ok` true on that host, and GP-14 is the probe that runs them.
 - macos: `/Library/Application Support/handsal/orgs/<hex64>.pin`. The directories `handsal` and `orgs` are `root:wheel 0755`. Check (in-process, standard library only): open with `O_NOFOLLOW`; `fstat` the descriptor: a regular file, `st_uid == 0`, `mode & 0o022 == 0`, `st_nlink == 1`; `lstat` every ancestor up to `/`: not a symlink, `st_uid == 0`, `mode & 0o022 == 0`.
 - windows: `C:\ProgramData\handsal\orgs\<hex64>.pin`. The directories carry a protected DACL: owner Administrators (S-1-5-32-544); SYSTEM and Administrators full control; Users (S-1-5-32-545) read and execute only. Ownership is checked only on the Windows side, by `handsal-sign.exe pin-read` (GP-11) or the Windows-side checker (GP-17). A WSL2 checker MUST NOT decide ownership from drvfs mode bits, from a copy inside the WSL filesystem, or through the `\\wsl$` share.
 - wsl2: The probe returns `{owner_ok:false, reason:"pin_probe_unprotected"}`, and no WSL2-side code decides ownership (GP-17).
