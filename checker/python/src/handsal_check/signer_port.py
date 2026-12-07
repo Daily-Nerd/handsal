@@ -9,7 +9,7 @@ The checker never holds a key and never reads the signer's key file: the signer 
               verifier): the file and every ancestor administrator-owned, so a user-writable signer is never run
   spawn       `[path, "pubkey"]` with an empty environment, no input (`/dev/null`) and a time limit, so nothing of the
               caller's reaches the signer and nothing waits on a person (SG-03: no prompt, no display channel)
-  output      exit 0: one line and its LF, at most `MAX_LINE` bytes, the object `{agree, class, kid, sign}` and nothing
+  output      exit 0: one JCS line and its LF, at most `MAX_LINE` bytes, the object `{agree, class, kid, sign}` and nothing
               else; the two points are `{x, y}` of canonical 32-byte base64url, the class is a class id; the checker
               takes the thumbprint of `sign` (ACT-11) and refuses a `kid` that differs
   key_unavailable  exit 3 and exactly `{"error":"key_unavailable"}` and its LF: the same fact the signer states, so it
@@ -19,6 +19,7 @@ The checker never holds a key and never reads the signer's key file: the signer 
 
 The standard library and this package only.
 """
+import json
 import subprocess
 import sys
 
@@ -59,6 +60,8 @@ def _answer(stdout):
     if (type(obj) is not dict or set(obj) != _KEYS or not _point_ok(obj["agree"]) or not _point_ok(obj["sign"])
             or not schema.is_class_id(obj["class"]) or not schema.is_kid(obj["kid"])):
         raise _unavailable("signer output is not the object of SG-03")
+    if stdout[:-1] != json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("ascii"):
+        raise _unavailable("signer output is not one JCS line")
     if obj["kid"] != encoding.thumbprint(obj["sign"]["x"], obj["sign"]["y"]):
         raise _unavailable("signer kid is not the thumbprint of its signing key")
     return obj
