@@ -68,3 +68,15 @@ def parse(table):
 
 def load(path=TABLE):
     return parse(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def outcome(call):
+    """What `call()` gives, in the names of the table: `('object', obj)`, `('key_unavailable', None)` or
+    `('signer_unavailable', None)`. Any other exception is a defect and goes on."""
+    from handsal_check import signer_port
+    try:
+        return "object", call()
+    except signer_port.KeyUnavailable:
+        return "key_unavailable", None
+    except signer_port.SignerUnavailable:
+        return "signer_unavailable", None

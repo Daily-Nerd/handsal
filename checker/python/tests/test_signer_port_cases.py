@@ -28,12 +28,7 @@ def through_the_port(case):
     """`('object', obj)`, `('key_unavailable', None)` or `('signer_unavailable', None)` for `case`."""
     port = signer_port.SignerCli(PATH, owner_check=lambda path: None)
     with mock.patch.object(signer_port.subprocess, "run", spawned(case)):
-        try:
-            return "object", port.pubkey()
-        except signer_port.KeyUnavailable:
-            return "key_unavailable", None
-        except signer_port.SignerUnavailable:
-            return "signer_unavailable", None
+        return table.outcome(port.pubkey)
 
 
 class Table(unittest.TestCase):
