@@ -167,11 +167,120 @@ class RoleTable(unittest.TestCase):
             for req_id in role.ids:
                 self.assertTrue(req_id in live_requirements(), "%s of role %s is not in the profile" % (req_id, role.name))
 
+    def test_every_final_id_is_an_active_requirement_with_a_heading(self):
+        data = json.loads((ROOT / "spec" / "requirements.json").read_text(encoding="utf-8"))
+        active = {r["id"] for r in data["active"]}
+        for placeholder, final in hs.FINAL_IDS.items():
+            self.assertTrue(final in active, "%s -> %s is not an active id" % (placeholder, final))
+            self.assertTrue(final in live_requirements(), "%s -> %s has no heading in the profile" % (placeholder, final))
+
+    def test_a_final_id_is_used_once_and_never_reused(self):
+        finals = list(hs.FINAL_IDS.values())
+        self.assertEqual(len(finals), len(set(finals)))
+        old = old_requirements()
+        for placeholder, final in hs.FINAL_IDS.items():
+            if placeholder != "CF-new-4":
+                self.assertFalse(final in old, "%s was issued before the change" % final)
+
+    def test_every_new_placeholder_family_matches_its_final_family(self):
+        for placeholder, final in hs.FINAL_IDS.items():
+            self.assertEqual(placeholder.split("-")[0], final.split("-")[0], placeholder)
+
     def test_every_home_has_a_row_for_every_host(self):
         # the roles that carry host rows name their home requirement
         for role in hs.ROLES:
             if role.home is not None:
                 self.assertIn(role.home, role.ids)
+
+
+class NewRequirements(unittest.TestCase):
+    """S0.12 and S0.13 and S0.14, the text that is new: the signer port, the phone signer, the phone pin, the classes."""
+
+    def req(self, req_id):
+        return live_requirements()[req_id]
+
+    def scenarios(self, req_id):
+        return [line for line in self.req(req_id).split("\n") if re.match(r"^- S\d+: ", line)]
+
+    def test_every_new_requirement_has_scenarios_and_codes_or_none(self):
+        for placeholder, final in hs.FINAL_IDS.items():
+            if final == "CF-19":
+                continue
+            self.assertGreaterEqual(len(self.scenarios(final)), 1, "%s has no scenario" % final)
+
+    def test_the_signer_port_names_the_tests_of_the_desktop_behaviour_and_they_exist(self):
+        refs = []
+        for req_id in ("CF-20", "CF-21"):
+            refs += re.findall(r"T: ([^\n]+)", self.req(req_id))
+        names = [r.strip() for chunk in refs for r in chunk.split(",")]
+        self.assertGreaterEqual(len(names), 4, names)
+        for ref in names:
+            path, name = ref.split("::")
+            text = (ROOT / path).read_text(encoding="utf-8")
+            self.assertRegex(text, r"def %s\(" % re.escape(name), ref)
+
+    def test_the_port_offers_the_command_list_and_no_raw_signing_call(self):
+        text = self.req("CF-20")
+        self.assertIn("The port offers the commands of SG-01 and no other.", text)
+        self.assertIn("No call signs raw bytes", text)
+
+    def test_the_in_process_adapter_cannot_return_unparsed_output_and_the_build_selects_it(self):
+        text = self.req("CF-22")
+        self.assertIn("cannot return", " ".join(self.scenarios("CF-22")))
+        self.assertIn("The build selects the adapter. No flag does.", text)
+
+    def test_the_phone_pin_has_a_tag_a_generation_a_ceremony_and_a_presence_path(self):
+        self.assertIn("handsal-pin-tag/1", self.req("GP-25"))
+        self.assertIn("`pin_owner`", self.req("GP-25"))
+        self.assertEqual(len(re.findall(r"(?m)^\d+\. ", self.req("GP-27"))), 6)
+        self.assertIn("No entry point takes raw pin bytes and none takes a path.", self.req("GP-27"))
+        self.assertIn("generation", self.req("GP-28"))
+        self.assertIn("never taken with the signing key", self.req("GP-30"))
+
+    def test_the_backup_exclusion_covers_pin_tag_store_and_key_blobs(self):
+        text = self.req("GP-26")
+        for needle in ("pin", "tag", "per-machine store", "key blob", "backup"):
+            self.assertIn(needle, text)
+
+    def test_the_class_evaluation_has_seven_criteria_and_the_ios_rule_is_class_follows_properties(self):
+        self.assertEqual(len(re.findall(r"(?m)^\d+\. ", self.req("KC-11"))), 7)
+        self.assertIn("A property is never edited into an existing entry", self.req("KC-12"))
+        self.assertIn("A class never enters as `pending-spike`", self.req("KC-11"))
+
+    def test_no_new_requirement_introduces_a_reason_code(self):
+        sec11 = live_text().split("## 11. Reason codes", 1)[1].split("## 12.", 1)[0]
+        codes = set(re.findall(r"`([a-z][a-z0-9_]+)`", sec11))
+        for _placeholder, final in hs.FINAL_IDS.items():
+            line = [l for l in self.req(final).split("\n") if l.startswith("Reason codes:")]
+            for l in line:
+                for code in re.findall(r"`([a-z][a-z0-9_]+)`", l):
+                    self.assertTrue(code in codes, "%s names %s, which section 11 does not index" % (final, code))
+
+
+class LimitationEntries(unittest.TestCase):
+    """S0.12. L20 and L21 are two entries, with the restore caveat in L20."""
+
+    def entry(self, number):
+        found = re.search(r"(?ms)^- \*\*L%d\..*?(?=^- \*\*L\d+\.|^## )" % number, live_text())
+        self.assertIsNotNone(found, "L%d is missing" % number)
+        return found.group(0)
+
+    def test_l20_exists_with_the_restore_caveat(self):
+        text = self.entry(20)
+        self.assertIn("rooted or jailbroken", text)
+        self.assertIn("restore", text)
+        self.assertIn("GP-28", text)
+        self.assertNotIn("publisher", text)
+
+    def test_l21_is_its_own_entry_about_the_store_and_the_publisher_signature(self):
+        text = self.entry(21)
+        self.assertIn("publisher signature", text)
+        self.assertIn("L14", text)
+        self.assertNotIn("rooted", text)
+
+    def test_the_two_entries_are_distinct_and_follow_l19(self):
+        self.assertLess(live_text().index("**L19."), live_text().index("**L20."))
+        self.assertLess(live_text().index("**L20."), live_text().index("**L21."))
 
 
 class HostDefinition(unittest.TestCase):
@@ -255,6 +364,10 @@ class AdministratorOnlyInDesktopRows(unittest.TestCase):
     def test_no_body_and_no_phone_row_of_a_role_says_administrator(self):
         host_ids, phone_ids = host_lists()
         for role in hs.ROLES:
+            if role.home is None:
+                # `local-keys` has no host rows: its steps are checked by NoHostBranchInTheText, and what it says of
+                # the spawn adapter (CF-21, an owner check) is desktop text by CF-21's own scope
+                continue
             for where, text in self.outside_desktop(role, host_ids, phone_ids):
                 found = [s for s in hs.sentences(text) if self.PATTERN.search(s)]
                 self.assertEqual(found, [], "%s (role %s)" % (where, role.name))

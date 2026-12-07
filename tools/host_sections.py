@@ -18,7 +18,7 @@ and so is a leading label of at most 48 characters that ends in a colon and hold
 of a sentence (`macOS: ...` in a paragraph) is a label too, and is dropped the same way, so that a sentence that moves
 from a paragraph into a row of its host is the same sentence. Whitespace is collapsed to single
 spaces. A line is cut after a full stop, a question mark or an exclamation mark that is followed by a space and then
-a capital letter, a backtick, a quote, an opening parenthesis or a digit. Nothing else cuts: a colon, a semicolon and
+a capital letter, a backtick, a quote, an opening parenthesis, a digit or a host label (`macOS: `). Nothing else cuts: a colon, a semicolon and
 a full stop inside a path or a code span stay inside their sentence.
 """
 import json
@@ -30,6 +30,32 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # The reviewed list of sentences that do not survive verbatim (owner sign-off, `reviewed_by`).
 REWORD_LIST = ROOT / "tools" / "host-reword-list.json"
+
+# Placeholder id of the change -> the id it was given. A placeholder never becomes an id by accident: it is here.
+# Existing ids keep their role (HT-new-1..4, 6); `HT-new-5` became GP-22 I6; `HT-new-7` is a structural test.
+# `CF-new-4` is CF-19 itself (modified): the other seven CF placeholders give CF-20 to CF-26.
+FINAL_IDS = {
+    "GP-new-1": "GP-25",
+    "GP-new-2": "GP-26",
+    "GP-new-3": "GP-27",
+    "GP-new-4": "GP-28",
+    "GP-new-5": "GP-29",
+    "GP-new-6": "GP-30",
+    "KC-new-1": "KC-10",
+    "KC-new-2": "KC-11",
+    "KC-new-3": "KC-12",
+    "CF-new-1": "CF-20",
+    "CF-new-2": "CF-21",
+    "CF-new-3": "CF-22",
+    "CF-new-4": "CF-19",
+    "CF-new-5": "CF-23",
+    "CF-new-6": "CF-24",
+    "CF-new-7": "CF-25",
+    "CF-new-8": "CF-26",
+    "SG-new-1": "SG-18",
+    "SG-new-2": "SG-19",
+}
+
 
 class Role:
     """One host-trust role: the requirement ids that carry it and how each id relates to the host rows.
@@ -54,7 +80,7 @@ ROLES = (
     Role("helper-trust", "HT-new-3", ("SG-14", "SG-15", "CF-05"), home="SG-14"),
     Role("display", "HT-new-4", ("SG-07",), home="SG-07"),
     Role("store-location", "HT-new-6", ("CF-09",), home="CF-09"),
-    Role("local-keys", "CF-new-4", ("CF-19",)),
+    Role("local-keys", "CF-new-4", ("CF-19", "CF-20", "CF-21"), host_only={"CF-21": ("desktop",)}),
 )
 
 # The requirement ids section 3 of the spec delta lists as modified: every one belongs to a role above.
@@ -166,7 +192,7 @@ def split_rows(req_text, host_ids):
 
 _LABEL = re.compile(r"^(?:- |\d+\. )(?:[^`:\n]{1,48}:\s+)?")
 _HOST_LABEL = re.compile(r"^(?:macOS|Windows|WSL2|Linux|iOS|Android|macos|windows|wsl2|linux-server|ios|android):\s+")
-_CUT = re.compile(r"(?<=[.?!])\s+(?=[A-Z`\"(\d])")
+_CUT = re.compile(r"(?<=[.?!])\s+(?=[A-Z`\"(\d]|(?:macOS|iOS|macos|ios|android|wsl2|windows|linux-server): )")
 
 
 def sentences(text):

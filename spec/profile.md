@@ -424,6 +424,42 @@ Why: reading what was sealed to a device is not a human decision, so it needs no
 - S2: GIVEN a signer with a bound key WHEN it signs THEN the signature verifies under `sign` and under no other key of the device, and what `agree` returns is a derived key, never a signature. T: signer/apple/Tests/HandsalCoreTests/AgreeTests.swift::aSignatureNeverVerifiesUnderTheAgreementKey
 - S3: GIVEN `keygen` on the Secure Enclave WHEN the two keys are made THEN `sign` carries the biometry flag and `agree` carries private key use only, and an agreement runs with no finger. T: signer/apple/Tests/HandsalCoreTests/AgreeTests.swift::theAgreementKeyIsCreatedWithoutPresence, signer/apple/Tests/HandsalCoreTests/SecureEnclaveTests.swift::theSecureEnclaveAgreementKeyWorksWithNoPresence
 
+### KC-10 The `android-keystore-bio` class
+
+A key made by the Android signer is a key of the class `android-keystore-bio`: ES256, `hardware_bound` true, `per_signature_user_verification` true, `user_verification` `biometric_only`, `status` `active`. The class states the floor the Android signer can guarantee: a key in a trusted execution environment or better. A key in a stronger secure element is the same class, and a class that requires the stronger element is added only when a policy has to require that difference. The key is non-exportable, every signature needs a fresh strong biometric with no device credential, and enrolling a new biometric invalidates it (SG-11). The agreement key has no class property (KC-09).
+
+The entry is added by data only (KC-01), and only after the evaluation of KC-11 reports. Until the registry of an edition holds the entry, a genesis that lists the id is `class_unknown` and a `device.add` that carries it is not on the chain. An organization accepts the class by a genesis change under an edition that lists it (GP-23, I5).
+
+- S1: GIVEN a document of an edition whose registry lacks the class and a genesis that accepts `android-keystore-bio` WHEN folded THEN `class_unknown`. V: cls/unknown-class-genesis
+- S2: GIVEN the registry of an edition that carries the class and a role holder whose device has it WHEN folded THEN KC-08 is satisfied, because the class is `biometric_only`. O: the owner, on a device, with the registry of the edition that adds the entry
+- S3: GIVEN the registry at a tag WHEN the tag check runs THEN the entry is `active`, never `pending-spike`. T: tools/tests/test_catalog.py::test_the_final_check_refuses_a_registry_class_that_is_pending_the_spike
+
+### KC-11 A phone class enters only after an evaluation
+
+The class `android-keystore-bio` is added to the registry only after a device evaluation reports, and only with an outcome that KC-02 allows: `active` with `user_verification` `biometric_only`, or the class stays out. A class never enters as `pending-spike`. The evaluation covers each criterion below on a named set of devices and operating system releases, and records that set:
+1. the signing key is generated and used inside secure hardware (a trusted execution environment at least, a secure element recorded where present), is non-exportable, and its key information reports the security level;
+2. every signature needs a fresh strong biometric, per operation with no validity window, and the key parameters allow no device credential;
+3. enrolling a new biometric invalidates the key (SG-11), and a device with no strong biometric cannot hold the key (`key_unavailable`, SG-08);
+4. the platform signature converts to raw R||S and normalizes to low S (SG-06), and the result verifies under vitni;
+5. the agreement key supports ECDH on P-256 without per-use presence (KC-09), and the operating system release from which it exists is recorded, not assumed;
+6. line 1 carriage: how much of line 1 (at most 80 bytes, RN-03) the platform prompt shows, so that RN-11 has its statement for the class;
+7. no device in the set lets the key be used with a device credential or without a fresh strong biometric. If one does, the class stays out and no exception for a device is written into any rule.
+
+The result is recorded in an evaluation note that the registry entry cites. The entry follows the note, never the other way round. The same criteria 1 to 6, translated for the platform, apply to a class for iOS keys (KC-12).
+
+- S1: GIVEN an evaluation that finds a device where the key is usable without a fresh strong biometric WHEN the class is decided THEN the class stays out of the registry. O: the owner, on devices
+- S2: GIVEN a registry that holds a class with status `pending-spike` WHEN folded THEN `class_pending`, and the tag check refuses a tagged registry that holds one. T: checker/python/tests/test_policy.py::test_pending_class_cannot_be_listed, tools/tests/test_catalog.py::test_the_final_check_refuses_a_registry_class_that_is_pending_the_spike
+- S3: GIVEN the evaluation note WHEN the registry entry is added THEN the note exists and has an answer for each of the criteria 1 to 7. O: the owner, at the tag
+
+### KC-12 A class states the properties its key has
+
+The class of a key states the properties the key really has, including how the platform prompt carries line 1 (RN-11: where a platform prompt cannot carry line 1, that is stated for that class). Keys of the iOS signer therefore have their own registry entry (an id such as `ios-se-bio`), with the properties of a Secure Enclave key made with `[.privateKeyUsage, .biometryCurrentSet]` and `ThisDeviceOnly` accessibility, unless a device evaluation shows every property identical to `apple-se-bio`, the carriage of line 1 in the biometric sheet included. Only then do iOS keys report `apple-se-bio` and no entry is added. The decision is made from the evaluation. Until it reports, the own entry is the default. A property is never edited into an existing entry: `apple-se-bio` keeps its meaning. The criteria 1 to 6 of KC-11 apply, translated for the platform (a Secure Enclave key, `.biometryCurrentSet`, a new `LAContext` for every call, SG-05).
+
+- S1: GIVEN an evaluation that shows the biometric sheet carries line 1 differently from the macOS prompt WHEN the registry is written THEN iOS has its own entry. O: the owner, on devices
+- S2: GIVEN an evaluation that shows every property identical WHEN the registry is written THEN iOS keys report `apple-se-bio` and no iOS entry exists. O: the owner, on devices
+- S3: GIVEN an iOS signer WHEN `version` and `pubkey` are asked THEN `class` is the id the registry holds for it, never a free string. O: the owner, on devices
+- S4: GIVEN an organization on an edition without the iOS entry and a genesis that lists it WHEN folded THEN `class_unknown`. V: cls/unknown-class-genesis
+
 ## 5. Genesis and pin
 
 ### GP-01 Genesis document
@@ -798,6 +834,90 @@ Why: a change names the profile that evaluates every later epoch. A quorum has n
 - S11: GIVEN a catalog of three editions, a lineage P1 original and a change to P3 WHEN folded THEN the P3 epoch: a change may name any newer supported edition and need not name the current one or the next. V: prf/change-p1-to-p3-ok. T: checker/python/tests/test_profile_set.py::test_a_change_may_name_any_newer_edition_not_only_the_next_or_the_current
 - S12: GIVEN two adjacent editions WHEN their GP-02 policy bounds are compared THEN no bound of the newer one is narrower than the older one's. T: checker/python/tests/test_profile_set.py::test_policy_bounds_never_narrow_between_adjacent_editions
 - S13: GIVEN a device or a policy that the older edition accepts under KC-03, KC-08 or the carry rules of GP-20 WHEN the newer edition evaluates it THEN it accepts it. T: checker/python/tests/test_profile_set.py::test_kc03_kc08_and_the_carry_rules_accept_in_the_next_edition_what_the_previous_accepted
+
+### GP-25 Phone pin storage and its integrity tag
+
+On a phone host the pin is a file in app-private storage, together with an integrity tag, in one directory for each organization, `pins/<hex64>/`. The directory holds exactly `<hex64>.pin` (the bytes of GP-05, unchanged, so the probe's `filename` is true and GP-23 I3 holds) and `tag`. The tag is one JCS line `{"gen":G,"sig":S,"v":"handsal-pin-tag/1"}`. It is made by a key of the app that is bound to the device and non-exportable (hardware-backed: the Secure Enclave with `ThisDeviceOnly` accessibility on iOS, the Android Keystore on Android), one key for each organization and each generation G (GP-28). The tag key is a different key from the signing key and from the agreement key (KC-09), and the signing key takes no part in the pin ceremony (SG-01 holds).
+
+The tag is a signature over the message `"handsal-pin-tag/1" || 0x00 || filename || 0x00 || G as 8 bytes, big endian || the pin bytes`. The pin bytes hold `genesis`, `org` and `spec`, so the tag covers the pinned genesis, the organization and the edition. The tag key needs a fresh biometric when the tag is made, once, at the ceremony (GP-27 step 4), and the prompt of that use shows `Pin <org12> at <genesis12>`, the value that step 2 of the ceremony showed. A read needs no presence: it verifies the tag with the public key alone.
+
+The phone probe of GP-10 reads the file and the tag, verifies the tag under the key of the generation that the tag names, and returns the object of GP-14. `owner_ok` is true only when the tag verifies for those bytes, that file name and that generation, and that generation is the current one (GP-28). An absent file is `pin_missing`. A tag that is absent or does not verify, a file moved to another path, a pin whose organization is not the one in the tag, and a generation whose key is gone are `owner_ok:false` with `pin_owner`, because the question is the one a desktop ownership failure answers: could something other than this device's writer have put these bytes here? The pin stays data (GP-14): it has no member for a key (GP-05), and the pure core consumes it as before.
+
+Reason codes: `pin_owner`, `pin_missing`, `pin_malformed`.
+
+- S1: GIVEN a pin file edited by anything without access to the tag key WHEN probed THEN `owner_ok:false`, `pin_owner`. V: enr/pin-owner. O: the owner, on a device
+- S2: GIVEN a pin file copied to the name or the path of another organization WHEN probed THEN `owner_ok:false`, `pin_owner`. O: the owner, on a device
+- S3: GIVEN a valid file and tag WHEN probed THEN `owner_ok:true`, and the object equals the one a desktop probe returns for the same pin bytes. O: the owner, on a device
+- S4: GIVEN no file WHEN probed THEN `pin_missing`. V: enr/pin-missing
+- S5: GIVEN the tag key WHEN its attributes are read THEN it is hardware-backed, non-exportable, gated by a fresh biometric for its one use, and distinct from the signing key and the agreement key. O: the owner, on a device
+- S6: GIVEN a valid file and tag WHEN probed with no biometric presence THEN the tag verifies by the public key alone and `owner_ok:true`. O: the owner, on a device
+
+### GP-26 No backup and no transfer
+
+The pin, its tag, the per-machine store and every key blob that the signer keeps on a phone are excluded from every operating system backup and cloud sync. The signing key and the tag keys are bound to the device (iOS `ThisDeviceOnly` accessibility; on Android `allowBackup` false and data extraction rules that exclude them). A restore onto the same device or another one therefore finds no pin, no store and no key, and the person enrols again with a new device key and a new ceremony. Uninstalling the app deletes them. That is the operating system removing data, and GP-21 still holds that no component of this profile deletes a pin: the phone rows of GP-21 say so.
+
+Why: a pin put back from a backup would be a rollback or a transfer. The exclusion makes both unrepresentable, instead of detecting them after the fact.
+
+Reason codes: none new. A restored phone answers `pin_missing`, and its signer answers `key_unavailable` (SG-08).
+
+- S1: GIVEN a phone with a pin, a store and a key WHEN a backup is made and restored on the same device or another one THEN no pin, no store and no key blob is present, the probe answers `pin_missing` and the signer answers `key_unavailable`. O: the owner, on a device, backup then restore
+- S2: GIVEN the app manifest and the key attributes WHEN inspected THEN every pin, tag, store and key-blob item carries the exclusion. O: the owner, at build time (the manifest and key attribute check of the phone signer)
+
+### GP-27 The in-app ceremony writer
+
+The pin writer of a phone host is the enrollment ceremony inside the app. It runs these steps in order, and a failure at any step writes nothing:
+1. the full genesis render is shown (RN-08, RN-10) in the render view of SG-07;
+2. hash12 of the exact pin line is shown, for comparison with line 1 of the `genesis.sign` prompt each signer saw (GP-12);
+3. GP-21 steps 0 to 3 run in process, with the same meaning as on a desktop host: the lock is taken; the checker's `genesis-check` runs on `{acts, lineage}` and, unless it returns `valid:true`, the answer is `pin_invalid` and the returned `pin` is the only content written; the path is derived from that pin's `org` only; an existing file must be a well-formed pin for that organization (`pin_malformed`) and the new lineage must contain the document whose hash is the existing file's `genesis` (`pin_rollback`);
+4. a fresh biometric is taken once, by the single use of the tag key that makes the tag (GP-25, GP-30), and nothing else asks for it;
+5. the new pin and its tag are put in place together and atomically (GP-28), so the path holds the old pair or the new pair, never a partial one, and every I/O failure is `internal`;
+6. the writer returns the output line of GP-21, `{"inner_reason","reason","written"}`, with the same fields and codes, and the in-process form returns it as a typed result.
+
+The writer accepts only the `pin` that its own `genesis-check` returned. No entry point takes raw pin bytes and none takes a path. A biometric that is declined, or that is not of the enrolled set, writes nothing and returns the refusal of SG-08, not a pin code.
+
+Reason codes: `pin_invalid`, `pin_malformed`, `pin_rollback`, `internal`, `malformed_input`, `unparseable_input`.
+
+- S1: GIVEN a `genesis-check` answer that is not `valid:true` WHEN the ceremony runs THEN `pin_invalid` and no file or tag changes. O: the owner, on a device
+- S2: GIVEN a malformed file at the derived path WHEN the ceremony runs THEN `pin_malformed` and nothing is written. O: the owner, on a device
+- S3: GIVEN a pin of another organization at the derived path WHEN the ceremony runs THEN `pin_malformed` and nothing is written. O: the owner, on a device
+- S4: GIVEN an existing pin whose genesis is not in the new lineage WHEN the ceremony runs THEN `pin_rollback` and nothing is written. O: the owner, on a device
+- S5: GIVEN the lock held by another run WHEN the ceremony runs THEN `internal` and nothing is written. O: the owner, on a device
+- S6: GIVEN a biometric that is declined, or a different set of enrolled biometrics, WHEN the ceremony reaches step 4 THEN nothing is written and the answer is the biometric refusal of SG-08. O: the owner, on a device
+- S7: GIVEN the writer's surface WHEN inspected THEN no entry point accepts raw pin bytes or a path. O: the surface test of the phone writer, run by the owner
+
+### GP-28 The generation marker
+
+The tag of GP-25 names a generation G. The tag key of a generation is made by the writer, used once to make the tag, and kept only for its public key. A pin is replaced by making generation G+1 under a new key, putting the new pair in place, and then deleting the key of G. The marker is the key store: a replacement of files cannot bring back a key that was deleted. A pair that names a generation whose key is gone does not verify, so a valid older pair put back over a newer one is `owner_ok:false`, `pin_owner` (GP-25). The marker only increases (GP-21: the pin moves along one lineage).
+
+Replacing the pair. The writer builds the next pair complete in a directory beside the current one, flushes it, and swaps the two directories in one atomic call (an exchange of the two names where the host has one, a plain rename when no directory exists yet), then removes the old directory. A reader ignores every name that is not 64 lowercase hex digits.
+
+A crash. Under the lock the writer removes only what it made itself: any next directory, and any tag key of the organization whose generation differs from the file's. It never edits, re-tags or repairs an existing pin (GP-21). A crash after the swap and before the old key is deleted leaves the key of the older generation until the next run. Only something that can write the app's own storage can use that window, which is L20.
+
+Reason codes: `pin_owner` (existing).
+
+- S1: GIVEN an older valid pair put back over a newer pin WHEN probed THEN `owner_ok:false`, `pin_owner`. O: the owner, on a device
+- S2: GIVEN a ceremony that advances the pin WHEN it completes THEN the generation is greater than before and the next probe passes. O: the owner, on a device
+- S3: GIVEN a crash after any one write call of the writer WHEN the writer runs again THEN the path holds the old pair or the new pair, never a mixed one, and the leftovers of the crash are removed. O: the fault-injection test of the phone writer, run by the owner
+
+### GP-29 Which build answers by the phone rows
+
+The phone rows of GP-10 and GP-12 describe the phone probe (GP-25) and the in-app ceremony writer (GP-27). A build that contains them answers by them. A build that does not contain them, such as an app that holds the signer and no checker, answers by the placeholder that the same rows state: its probe returns `{owner_ok:false, reason:"pin_probe_unavailable"}`, it has no pin writer, and no part of it reports a machine enrolled.
+
+Reason codes: `pin_probe_unavailable` (existing).
+
+- S1: GIVEN an app build with the signer and no checker WHEN `enrolled` is asked of it THEN this build does not answer it, because it has no checker and no probe, and no part of the app reports a machine enrolled. O: the owner, on a device
+- S2: GIVEN a build with the phone probe WHEN `enrolled` runs against a pin that the ceremony wrote THEN the probe object is `owner_ok:true` and the pure core decides as on a desktop host. O: the owner, on a device
+
+### GP-30 The presence path signs nothing outside an act draft
+
+The fresh biometric of the in-app ceremony (GP-27 step 4) is never taken with the signing key, and no signature of the signing key leaves the signer except over an act draft (SG-01, SG-04). It is taken by the single use of the tag key (GP-25), whose message is fixed by the writer from the `pin` that its own `genesis-check` returned, is separated from every other message by the constant `handsal-pin-tag/1`, and is never chosen by a caller. The tag key is a third key with a third job: it is in the `keys` map of no state, so nothing it signs verifies as an act. Its output goes to the probe and to nothing else. The presence proof is local: it binds the person to the ceremony decision and carries nothing onto the wire.
+
+Why: a biometric check that no key use depends on is skipped by any code path that does not call it. A key use is not.
+
+Reason codes: none new.
+
+- S1: GIVEN the ceremony WHEN it takes the biometric THEN no signature of the signing key leaves the signer other than over an act draft. O: the surface test of the signer command list (SG-01), run by the owner
+- S2: GIVEN a code path of the app that skips the ceremony screens WHEN it tries to write a pin THEN no valid tag exists, because the tag needs the biometric use of the tag key. O: the owner, on a device
 
 ## 6. Fold
 

@@ -536,3 +536,69 @@ Why: a host that must say which device this machine is, to ask `enrolled`, has t
 - S8: GIVEN a signer whose key is no device of the organization WHEN `local-keys` runs THEN the pair is listed and `enrolled` for it answers `local_key_unknown`; GIVEN the signer answers another key at the next call THEN the next answer carries it. T: checker/python/tests/test_localkeys.py::test_the_answer_follows_the_signer_and_enrolled_decides_membership
 - S9: GIVEN the conformance build or the server build WHEN `local-keys` runs THEN `unsupported_command`; GIVEN a Windows host or a WSL2 host THEN the code of its probe, before anything is read. T: checker/python/tests/test_server.py::test_the_server_has_no_local_keys, checker/python/tests/test_builds.py::test_the_conformance_build_has_no_local_keys, checker/python/tests/test_localkeys.py::test_a_host_that_is_not_macos_answers_its_probe_code
 - S10: GIVEN the verifier of CF-05 and the signer of this requirement WHEN each checks that its executable is administrator-owned THEN one rule decides both, the chain of GP-10. T: checker/python/tests/test_admin_owned.py::test_one_check_serves_the_verifier_and_the_signer
+
+### CF-20 The signer port
+
+A caller reaches the installed signer through one port, whichever adapter carries the call (CF-21, CF-22). The port is the contract of the answer, and an adapter only moves bytes. The call is `pubkey` of the signer (SG-03). The answer must be exactly the object of SG-03, `{agree, class, kid, sign}`. The checker takes the thumbprint of `sign` (ACT-11) and requires that it equals `kid`. `key_unavailable` from the signer (exit 3, SG-08) is `key_unavailable` here, the same fact. Anything else is `signer_unavailable`, never a skip and never a partial list: a signer that is missing, a check that fails, a spawn error, a timeout, an exit code other than 0 and 3, output that is no such object, a `kid` that is not the thumbprint of `sign`.
+
+The port offers the commands of SG-01 and no other. No call signs raw bytes and no call takes a signing context (SG-04), on any host and for good.
+
+Reason codes: `key_unavailable`, `signer_unavailable`.
+
+- S1: GIVEN a signer whose `kid` is not the thumbprint of its `sign` WHEN the port is called THEN `signer_unavailable`. T: checker/python/tests/test_localkeys.py::test_a_kid_that_is_not_the_thumbprint_of_sign_is_signer_unavailable
+- S2: GIVEN a signer with no key WHEN the port is called THEN `key_unavailable`. T: checker/python/tests/test_localkeys.py::test_key_unavailable_passes_through
+- S3: GIVEN an adapter WHEN its surface is read THEN it offers the commands of SG-01 and no call that signs raw bytes or takes a signing context. O: the port surface tests of the implementation that adds an adapter, run by the owner
+
+### CF-21 The spawn adapter
+
+The spawn adapter is the adapter of the desktop hosts. The checker runs `pubkey` of the signer at its fixed path (SG-14) and at no other, with an empty environment, no input and a time limit, and checks the file and every ancestor before each spawn as CF-05 checks vitni: owned by an administrator, not writable by group or others. A failed check, a spawn error, a timeout and an exit code other than 0 and 3 are `signer_unavailable` (CF-20).
+
+Reason codes: `signer_unavailable`, `key_unavailable`.
+
+- S1: GIVEN a signer that fails the owner check WHEN `local-keys` runs THEN `signer_unavailable` and nothing is spawned. T: checker/python/tests/test_localkeys.py::test_a_signer_that_fails_the_owner_check_is_signer_unavailable_and_is_not_spawned
+- S2: GIVEN a call WHEN the signer is spawned THEN its environment is empty. T: checker/python/tests/test_localkeys.py::test_the_signer_runs_with_an_empty_environment_and_the_call_reads_no_store_and_no_clock
+
+### CF-22 The in-process adapter
+
+The in-process adapter calls the signer as a library inside the app. It returns a parsed object of the shape of SG-03 or a typed error, and nothing else: its call surface has no result that is a string or raw bytes. It maps the exit codes of SG-08 to the typed error one to one (`key_unavailable`, `no_display`, `render_refused`, `biometric_unavailable` and the others), so the same reason reaches the caller as on a desktop host. It applies the thumbprint check of CF-20 before it returns. It has no file ownership step, because there is no file to check (SG-14, phone rows), and no environment to empty, because there is none. The build selects the adapter. No flag does.
+
+Reason codes: as CF-20.
+
+- S1: GIVEN an in-process signer whose answer has a `kid` that is not the thumbprint of its `sign` WHEN called THEN `signer_unavailable`. O: the port tests of the phone signer, run by the owner
+- S2: GIVEN an exit code with no mapping WHEN returned THEN `signer_unavailable`, never a default success. O: the port tests of the phone signer, run by the owner
+- S3: GIVEN the adapter's surface WHEN inspected THEN it cannot return unparsed output. O: the port surface test of the phone signer, run by the owner
+
+### CF-23 The Rust checker core answers as the reference checker does
+
+The Rust checker core produces, for every conformance vector of every checker command it implements, the same output bytes as the reference checker (CF-05). The vectors are the oracle. A disagreement is a defect of the Rust core unless the vector is wrong, and a wrong vector is fixed in the vector set by the generator (CF-06), never by an exception in one implementation. The claim covers the pure commands `fold`, `genesis-check`, `check-act`, `enrolled`, `head`, `place`, `person-points`, `genesis-aids` and `recheck-act` as CF-03 defines them, and `sync` for the store; the order of reason codes inside a step (GP-15 and the fold order), so that the first failing code agrees; and the error forms and the framing of CF-03. A command that a build of the core does not carry answers `unsupported_command`, never a silent skip.
+
+Reason codes: as the reference.
+
+- S1: GIVEN the full vector set WHEN the conformance build of the Rust core runs it THEN every vector passes with the output of the reference checker. O: the harness run with both implementations, full log kept, run by the owner
+- S2: GIVEN a case that the vector set does not cover WHEN a difference between the Rust core and the reference is found THEN the gap is closed by a new vector (CF-07), not by a test of one implementation. O: the owner, at review
+- S3: GIVEN a build that does not carry a command WHEN it is asked THEN `unsupported_command`. O: the harness run with the Rust core, run by the owner
+
+### CF-24 Build kinds of the Rust core
+
+The Rust core follows CF-08. A conformance build takes explicit inputs (`pin`, `now` and the store's content) and has no store. A production build reads the pin through the host's probe in process, reads the clock itself, reads the store from the place of its host row (CF-09), and takes neither `pin` nor `now`. `local-keys` and `sync` exist in the production build only. The production build refuses the fixture profile (GP-18, CF-08). The core is a library, and an app and the Windows binary are thin adapters over it.
+
+Reason codes: `unsupported_command`, `fixture_profile`, `malformed_input`.
+
+- S1: GIVEN the production build and a call that carries `pin` or `now` WHEN run THEN `malformed_input`. O: the production tests of the Rust core, run by the owner
+- S2: GIVEN the conformance build WHEN `local-keys` runs THEN `unsupported_command`. O: the build tests of the Rust core, run by the owner
+- S3: GIVEN the production build and a lineage under the fixture profile WHEN `genesis-check` runs THEN `fixture_profile`. O: the production tests of the Rust core, run by the owner
+
+### CF-25 vitni as a library
+
+The checker verifies ES256 only through the `Verifier` interface (CF-05, VR-03). On a phone host the Rust core asks vitni `verify` in process, as a library, with the semantics of vitni CONTRACT.md unchanged (sections 7 and 8). A verifier that cannot answer (the library is missing, an error, a timeout) is `verifier_unavailable`, never a skip. vitni is used unchanged: this profile adds no algorithm and no wire form for it.
+
+Reason codes: `verifier_unavailable`.
+
+- S1: GIVEN the in-process verifier WHEN it fails to answer THEN `verifier_unavailable`. O: the verifier tests of the phone checker, run by the owner
+- S2: GIVEN the vector set WHEN verified through the library verifier THEN the results equal those through the spawned verifier. O: the harness run with both verifiers, run by the owner
+
+### CF-26 A Windows probe is one more adapter
+
+The ports of the Rust core that read the pin and verify a signature are shaped so that the Windows probe of GP-11 and the Windows verifier are adapters of the same ports. No part of the core assumes a phone. A Windows class, a Windows `local-keys` and a Windows release are outside this requirement and are added by an edition of their own (KC-01).
+
+- S1: GIVEN the port definitions of the core WHEN read against GP-11 THEN a Windows probe adapter fits without a change of a port signature. O: the owner, at review
