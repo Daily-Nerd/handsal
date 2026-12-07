@@ -13,7 +13,7 @@ the same contract, chosen by the build, never by a flag or an input.
 
 `SpawnTransport(path)` is the call shape of the verifier's (CF-05):
 
-  path        fixed per platform (`SignerCli.installed`: the macOS directory of `adminpath.BIN`), never read from the
+  path        fixed per host by the host table (`host.signer_path`, `SignerCli.installed`), never read from the
               environment or looked up on PATH; a test hands its own to the constructor, the one injection point
   owner check before every spawn, `adminpath.check_executable` by default (the one GP-10 owner, shared with the
               verifier): the file and every ancestor administrator-owned, so a user-writable signer is never run
@@ -37,20 +37,18 @@ import abc
 import enum
 import json
 import subprocess
-import sys
 from typing import NamedTuple
 
-from . import adminpath, encoding, ijson, schema
+from . import adminpath, encoding, host, ijson, schema
 
 TIMEOUT_S = 10
 MAX_LINE = 4096
-SIGNER_NAME = "handsal-sign"
 _KEYS = {"agree", "class", "kid", "sign"}
 _KEY_UNAVAILABLE = b'{"error":"key_unavailable"}\n'
 
 
 class Command(enum.Enum):
-    """The commands every signer has (SG-01). `pin-read` is Windows only and has no member here."""
+    """The commands every signer has (SG-01). `pin-read` is one host's command, not every signer's, and has no member here."""
     VERSION = "version"
     KEYGEN = "keygen"
     PUBKEY = "pubkey"
@@ -190,8 +188,7 @@ class SignerCli(SignerPort):
 
     @classmethod
     def installed(cls, platform=None):
-        """The signer at the SG-14 path of `platform`: macOS only (it holds the Secure Enclave key); anywhere else the
-        port never answers, and `local-keys` has already refused for the probe's reason."""
-        if (platform or sys.platform) == "darwin":
-            return cls(adminpath.BIN["darwin"] + "/" + SIGNER_NAME)
-        return Absent()
+        """The signer the host table fixes for `platform` (the running host when none is given), or the port that never
+        answers for a host the table gives no signer: `local-keys` has already refused for the probe's reason."""
+        path = host.signer_path(platform) if platform is not None else host.host_signer_path()
+        return cls(path) if path else Absent()

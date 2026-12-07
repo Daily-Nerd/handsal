@@ -21,12 +21,12 @@ SPEC = Path(__file__).resolve().parents[3] / "spec" / "profile-part3.md"
 
 
 def sg01_commands():
-    """The commands of SG-01 that every build has: its first sentence, less a command marked `Windows only`."""
+    """The commands of SG-01 that every build has: its first sentence, less a command that its parenthesis limits ("only")."""
     text = SPEC.read_text(encoding="utf-8")
     found = re.search(r"^### SG-01 .*?\n\n(.*?)\n", text, re.M | re.S)
     sentence = re.match(r"`handsal-sign <command>`: (.*?)\. ", found[1], re.S)[1]
-    names = re.findall(r"`([a-z][a-z-]*)`( \(Windows only)?", sentence)
-    return {name for name, windows_only in names if not windows_only}
+    names = re.findall(r"`([a-z][a-z-]*)`( \([^)]*only)?", sentence)
+    return {name for name, limited in names if not limited}
 
 
 class InMemory(signer_port.SignerTransport):
@@ -46,7 +46,7 @@ class Surface(unittest.TestCase):
         wanted = sg01_commands()
         self.assertTrue(wanted >= {"version", "keygen", "pubkey", "emit", "render", "sign", "agree"}, wanted)
         self.assertEqual({member.value for member in signer_port.Command}, wanted)
-        self.assertNotIn("pin-read", {member.value for member in signer_port.Command})   # Windows only
+        self.assertNotIn("pin-read", {member.value for member in signer_port.Command})   # one host's command
         for member in signer_port.Command:
             self.assertEqual(member.name.lower(), member.value.replace("-", "_"))
 

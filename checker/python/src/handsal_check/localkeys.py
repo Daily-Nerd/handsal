@@ -4,8 +4,8 @@ Input `{}` exactly: any other object, and any value that is no object, is `malfo
 command reads no store, no clock and no lineage, and takes no pin from the input: the pins come from the platform
 probe (`probe.list`) and the key from the signer port. In order, the first failure wins:
 
-  1. the probe's listing: a host that is not macOS answers its probe code and nothing else runs; `orgs` checked as GP-10,
-     else `pin_owner`; no pin is `pin_missing`
+  1. the probe's listing: a host whose probe cannot list answers the probe's own code and nothing else runs; the listing
+     is checked as GP-10 says, else `pin_owner`; no pin is `pin_missing`
   2. each pin in file-name order: `owner_ok` false gives the probe's reason, then `pinfile.parse` (`pin_malformed`), then
      `pinfile.alone`, the one owner of the pin checks that need no lineage (`pin_org_mismatch` where the name is not the
      one of the pin's own org, `profile_mismatch`, `fixture_profile`). The first bad pin refuses the whole answer: a list
