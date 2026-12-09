@@ -8,18 +8,18 @@
       "body": {},
       "expires_in_s": "3600",
       "head": {
-        "id": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g",
+        "id": "uEiDLlUviN8_5Qk5nJs4QiXnVzQjX0HxTaN6j8NShfrF1iQ",
         "kind": "chain"
       },
       "method": "local:handsal.request.approve",
-      "org": "uEiBNLTtRnrnGfLFC5mgu_09J63bBfs1NLbQxvtA6RoR33g",
+      "org": "uEiDLlUviN8_5Qk5nJs4QiXnVzQjX0HxTaN6j8NShfrF1iQ",
       "recipient": "bob",
       "relay": "r.example",
       "request_id": "req-00000001"
     },
     "fixed": {
       "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-      "nonce": "uEiB8GJBfpbn7lOLoQ-pQv2jdy2cKSkJ7w759XXnHlt0pQg",
+      "nonce": "uEiBUv5NIoGQFlkURpTQ4Tpdid4UsS9W8v3N_Z4I92FfB2g",
       "performer": "alice",
       "ts": "2026-11-08T11:59:00Z"
     }

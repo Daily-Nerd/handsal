@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"SOLO notes: ratify ruling ruling-0001 (Db8H b-EF xgR4, 44B)\",\"text\":\"SOLO notes: ratify ruling ruling-0001 (Db8H b-EF xgR4, 44B)\\nMethod: local:handsal.person.decision\\nScope: one person, no organization\\nSigner: alice key E5ua 1p9O mQf5\\nConsumer: notes\\nAction: ratify ruling\\nSubject: ruling-0001\\nProfile: uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g\\nDecision hash: Db8H b-EF xgR4\\n----- decision (44 bytes, sha256 Db8H b-EF xgR4) -----\\n| Ruling 0001: keep the retry limit at three.\\n----- end -----\\nSigned at: 2026-11-08T11:59:00Z\\nExpires: 2026-11-08T12:59:00Z\\n\"}",
+  "anchor": "{\"first_line\":\"SOLO notes: ratify ruling ruling-0001 (Db8H b-EF xgR4, 44B)\",\"text\":\"SOLO notes: ratify ruling ruling-0001 (Db8H b-EF xgR4, 44B)\\nMethod: local:handsal.person.decision\\nScope: one person, no organization\\nSigner: alice key E5ua 1p9O mQf5\\nConsumer: notes\\nAction: ratify ruling\\nSubject: ruling-0001\\nProfile: uEiCamUdqYgV1j8W7F5t2hd_-oE2-9EkA4lkMfyOO72heKw\\nDecision hash: Db8H b-EF xgR4\\n----- decision (44 bytes, sha256 Db8H b-EF xgR4) -----\\n| Ruling 0001: keep the retry limit at three.\\n----- end -----\\nSigned at: 2026-11-08T11:59:00Z\\nExpires: 2026-11-08T12:59:00Z\\n\"}",
   "command": "render",
   "input": {
     "attachments": {
@@ -21,7 +21,7 @@
           "body": {
             "action": "ratify ruling",
             "consumer": "notes",
-            "profile": "uEiD3e966QulLcDe0FH52Pu7CDznF8Z-yX_0Smno1zrUH4g",
+            "profile": "uEiCamUdqYgV1j8W7F5t2hd_-oE2-9EkA4lkMfyOO72heKw",
             "subject": "ruling-0001"
           },
           "expires": "2026-11-08T12:59:00Z",
@@ -31,7 +31,7 @@
       "inputs_hash": "uEiDb8Hb-EFxgR4rnl-xpnhxuw2qFZ75B3Wz8zQbgw3l3dA",
       "log_policy": "best_effort",
       "method": "local:handsal.person.decision",
-      "nonce": "uEiBpa03_2zjJuCpEGApRAbqg7-3zYNUFkDD-PesZ7sYaJA",
+      "nonce": "uEiDjYuDTYaGxdi_C5vtbGmQE7iIGkEN4wtZAKRI6cG2LAg",
       "outputs_hash": "uEiCvt7Y7Wv72t2Yn9gANqIOqILLgr35s_LlwILr4pLIKHQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,
