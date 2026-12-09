@@ -180,5 +180,84 @@ class Guard(unittest.TestCase):
         self.assertEqual(importers, ROOTS)
 
 
+# GP-22 I6: host rules belong to the release. The code that applies them (the pin probe, the store location, the helper
+# and verifier trust, the signer port) is read with the release's own rules and never asks which edition a document or a
+# pin names, so it reads no profile: it imports neither the edition set nor the registry, calls no pin parser and names
+# no `profile`, `spec` or edition. The modules are named here; `test_a_module_of_a_host_shape_is_named` fails for a new
+# probe or store module that is not.
+HOST_MODULES = {"adminpath.py", "host.py", "probe_posix.py", "probe_wsl.py", "signer_port.py", "store_posix.py",
+                "verifier.py"}
+HOST_SHAPES = ("probe*.py", "store_*.py", "*_posix.py", "*_windows.py", "*_wsl.py", "*_tagged.py", "signer*.py", "helper*.py",
+               "display*.py", "pin_*.py")
+HOST_MAY_NOT_IMPORT = {"profiles", "registry", "policy", "epoch", "resolve", "fold", "state", "genesis", "pinned"}
+PIN_TYPES_ONLY = {"Listing", "Probe", "MAX_BYTES"}   # what a probe takes from `pinfile`: its types, never its parser
+PROFILE_WORDS = {"profile", "profiles", "spec", "edition", "editions", "registry", "fixture"}
+
+
+def host_violations(source):
+    """What `source`, the text of a host module, does that GP-22 I6 forbids: a list of short messages."""
+    found = []
+
+    def add(message):
+        if message not in found:
+            found.append(message)
+
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom):
+            module = (node.module or "").split(".")[-1]
+            names = {alias.name for alias in node.names}
+            if module in HOST_MAY_NOT_IMPORT or (module == "" and names & HOST_MAY_NOT_IMPORT):
+                add("imports %s" % sorted((names & HOST_MAY_NOT_IMPORT) or {module})[0])
+            if module == "pinfile" and names - PIN_TYPES_ONLY:
+                add("takes %s from pinfile" % sorted(names - PIN_TYPES_ONLY)[0])
+            if module == "" and "pinfile" in names:
+                add("imports pinfile whole")
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[-1] in HOST_MAY_NOT_IMPORT | {"pinfile"}:
+                    add("imports %s" % alias.name)
+        elif isinstance(node, (ast.Name, ast.Attribute, ast.arg, ast.keyword)):
+            word = node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else \
+                node.arg
+            if word in PROFILE_WORDS:
+                add("names %s" % word)
+        elif isinstance(node, ast.Constant) and type(node.value) is str and node.value in PROFILE_WORDS:
+            add("writes the key %r" % node.value)
+    return found
+
+
+class HostGuard(unittest.TestCase):
+    def test_the_guard_sees_what_it_forbids(self):
+        """Red first: every planted line is a violation of I6."""
+        planted = {
+            "from . import profiles\n": "imports profiles",
+            "from .profiles import ProfileSet\n": "imports profiles",
+            "from .registry import lookup_class\n": "imports registry",
+            "from . import pinfile\n": "imports pinfile whole",
+            "from .pinfile import parse\n": "takes parse from pinfile",
+            "import handsal_check.profiles\n": "imports handsal_check.profiles",
+            "pin = pinfile.parse(raw)\nok = pin.spec == x\n": "names spec",
+            "ok = document['profile'] == x\n": "writes the key 'profile'",
+            "def read(profile):\n    return profile\n": "names profile",
+            "read(spec=x)\n": "names spec",
+            "ok = entry.fixture\n": "names fixture",
+        }
+        for source, expected in planted.items():
+            self.assertIn(expected, host_violations(source), source)
+        self.assertEqual(host_violations("from .pinfile import Listing, Probe, MAX_BYTES\nfrom . import adminpath\n"), [])
+
+    def test_no_host_module_reads_a_profile(self):
+        for name in sorted(HOST_MODULES):
+            self.assertEqual(host_violations((SRC / name).read_text(encoding="utf-8")), [], name)
+
+    def test_a_module_of_a_host_shape_is_named(self):
+        """A new probe, store, helper or display module cannot dodge the guard by being left off the list."""
+        for shape in HOST_SHAPES:
+            for path in sorted(SRC.glob(shape)):
+                self.assertIn(path.name, HOST_MODULES, "%s has the shape of a host module" % path.name)
+        for name in HOST_MODULES:
+            self.assertTrue((SRC / name).is_file(), name)
+
+
 if __name__ == "__main__":
     unittest.main()
