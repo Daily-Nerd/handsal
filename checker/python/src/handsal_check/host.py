@@ -8,6 +8,9 @@ to its command table; a test passes recorders, and no flag or input reaches them
   others   `Unavailable`: the checker has no Windows path (GP-11), and GP-10 names no other platform,
            so the pin cannot be read and the reason is `pin_probe_unavailable`
 
+The signer (SG-14) is the same kind of fact: `signer_path` is the one table of which host has a signer and where it is, so
+`signer_port` and `local-keys` carry no host name.
+
 The store port (CF-09) is picked the same way: `select_store`, macOS the user's `store_posix.PosixStore`, every
 other host `UnavailableStore`.
 
@@ -18,7 +21,7 @@ import platform
 import sys
 import time
 
-from . import errors, org as org_ids
+from . import adminpath, errors, org as org_ids
 from .pinfile import Listing, Probe
 from .probe_posix import PosixProbe
 from .probe_wsl import WslProbe
@@ -67,6 +70,22 @@ def select_store(sys_platform):
     if sys_platform == "darwin":
         return PosixStore()
     return UnavailableStore()
+
+
+SIGNER_NAME = "handsal-sign"
+# The hosts that hold a signer key and the fixed path of its signer (SG-14): macOS, the Secure Enclave. Every other host
+# has none, so its signer never answers.
+SIGNER_PATH = {"darwin": adminpath.BIN["darwin"] + "/" + SIGNER_NAME}
+
+
+def signer_path(sys_platform):
+    """The fixed path of the signer of the host named by `sys.platform`, or None for a host that has no signer."""
+    return SIGNER_PATH.get(sys_platform)
+
+
+def host_signer_path():
+    """The signer path of the machine this process runs on."""
+    return signer_path(sys.platform)
 
 
 def host_store():

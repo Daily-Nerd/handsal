@@ -2728,10 +2728,10 @@ public struct Profiles: Sendable {
         "conformance/fixtures/keys.json": "uEiBTiMULo39V4bRDRi3Ub4BtQBxK0PVHKjYu0K5uhaorUg",
         "spec/profile-checks.md": "uEiD9SrEj-9l_Qo-bBbdfpB-_GVZZ735ErHeOiaqaRgClNw",
         "spec/profile-display.md": "uEiD2tHmOKJp0YDIqtO1U0RARs6BZDn6Ns56uTv9Y_yYDMQ",
-        "spec/profile-interfaces.md": "uEiAa8Ran5ThuYCvUNmimwBuQYK63ssmE2I2-b8f_zdYK5w",
-        "spec/profile-part3.md": "uEiC1PF29RjEEE3ldlwI7QD6ZrMC_oXQbF4ademE8r-EgDg",
+        "spec/profile-interfaces.md": "uEiBGF_rK81aplj8H7aO6CG9KRjAyZYVo52AbXoxeBOT3Yw",
+        "spec/profile-part3.md": "uEiATq1fHbTtx4l3oAd28BUnMQNVbrUBD7aCFXYRqmZ4FNw",
         "spec/profile-tests.md": "uEiD-2MVh9OfdgB3dW36Ql1us0o3Kn1tFVsC_moDwe-5ymg",
-        "spec/profile.md": "uEiBfqCkALy8SNT6zG_KPNiEX9mAA6cWZlIKVBtX4vTerbw",
+        "spec/profile.md": "uEiCrtwjqR7Hdr6apSgp_3wq0OlTQgB3_TdIu82rH6arvRQ",
         "spec/registry.json": "uEiCvbWlsAopv5Na07xZpWPwNTUPVhvl6dv2Mj8gWq_JQoQ",
     ]
 

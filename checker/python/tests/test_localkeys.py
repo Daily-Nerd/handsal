@@ -5,12 +5,16 @@ signer is a double: a shell script in a temporary root that stands for `/`, owne
 for root), handed to `signer_port.SignerCli` through the constructor with its owner check bound to that root. No
 test runs the installed signer. The pins are real files in the same root, read by the real `PosixProbe`.
 """
+import ast
 import json
 import os
+import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from functools import partial
+from pathlib import Path
 from unittest import mock
 
 from handsal_check import adminpath, encoding, errors, host, localkeys, org, pinfile, probe_posix, profiles, signer_port, store
@@ -408,6 +412,91 @@ class Output(Machine):
         got = self.run_with()
         self.assertEqual(sorted(got), ["keys", "reason"])
         self.assertTrue(got["keys"])
+
+
+LOCALKEYS = Path(__file__).resolve().parents[1] / "src" / "handsal_check" / "localkeys.py"
+# the names of a host or an operating system, as a word: no step of `local-keys` may name one (the probe table does)
+HOST_WORDS = re.compile(r"\b(darwin|macos|mac os|win32|windows|linux|wsl2?|posix|ios|android|freebsd\d*)\b", re.I)
+# the standard library modules that name the host
+HOST_MODULES = {"sys", "os", "platform", "sysconfig", "ctypes"}
+
+
+def host_names_in(source):
+    """What `source` says about the host: an import of a module that names it, a read of `.platform` or `.name`, a string that is
+    a host name (a docstring counts: a step that is described by an operating system is a step that branches on one)."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += ["imports %s" % alias.name for alias in node.names if alias.name.split(".")[0] in HOST_MODULES]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and (node.module or "").split(".")[0] in HOST_MODULES:
+            found.append("imports %s" % node.module)
+        elif isinstance(node, ast.Attribute) and node.attr in {"platform", "uname", "system"}:
+            found.append("reads .%s" % node.attr)
+        elif isinstance(node, ast.Constant) and type(node.value) is str:
+            found += ["names %r" % word[0] for word in HOST_WORDS.finditer(node.value)]
+    return found
+
+
+class NoPlatformBranch(unittest.TestCase):
+    """CF-19 step 1 is the probe's own code and step 2 lists through the probe: no step names an operating system."""
+
+    def test_the_scan_sees_what_it_forbids(self):
+        planted = {
+            "import sys\n": "imports sys",
+            "from os import path\n": "imports os",
+            "ok = sys.platform == 'x'\n": "reads .platform",
+            "ok = platform.system()\n": "reads .system",
+            "x = 'darwin'\n": "names 'darwin'",
+            '"""A host that is not macOS answers."""\n': "names 'macOS'",
+            "x = 'WSL2'\n": "names 'WSL2'",
+        }
+        for source, expected in planted.items():
+            self.assertIn(expected, host_names_in(source), source)
+        self.assertEqual(host_names_in("from . import core\nx = 'the probe lists'\n"), [])
+
+    def test_local_keys_names_no_operating_system_in_any_step(self):
+        self.assertEqual(host_names_in(LOCALKEYS.read_text(encoding="utf-8")), [])
+
+
+class ProbeTable(Machine):
+    """Every host answers through its own probe, and `local-keys` stops there: the signer is never asked and no pin is read."""
+
+    HOSTS = (
+        ("win32", "10", "pin_probe_unavailable"),
+        ("linux", "5.15.0-microsoft-standard-WSL2", "pin_probe_unprotected"),
+        ("ios", "25.0", "pin_probe_unavailable"),
+        ("android", "14", "pin_probe_unavailable"),
+        ("linux", "6.1.0", "pin_probe_unavailable"),
+        ("freebsd14", "14.0", "pin_probe_unavailable"),
+        ("a host nobody listed", "1", "pin_probe_unavailable"),
+    )
+
+    def test_each_host_answers_the_code_of_its_probe_and_nothing_else_runs(self):
+        self.good()
+        never = mock.Mock(spec=signer_port.SignerPort)
+        for name, release, code in self.HOSTS:
+            probe = mock.Mock(wraps=host.select_probe(name, release))
+            got = localkeys.run({}, probe, never, lambda: self.fail("no profile is read before the probe answers"))
+            self.assertEqual(got, {"keys": None, "reason": code}, name)
+            probe.read.assert_not_called()
+        never.pubkey.assert_not_called()
+        self.assertEqual(self.spawns(), 0)
+
+    def test_the_host_table_gives_the_signer_path_of_the_one_host_that_holds_a_key(self):
+        self.assertEqual(host.signer_path("darwin"), adminpath.BIN["darwin"] + "/handsal-sign")
+        for name, _, _ in self.HOSTS:
+            self.assertIsNone(host.signer_path(name), name)
+        self.assertEqual(host.host_signer_path(), host.signer_path(sys.platform))
+
+    def test_the_port_asks_the_host_table_and_names_no_platform_itself(self):
+        with mock.patch.object(host, "signer_path", return_value="/elsewhere/handsal-sign") as table:
+            self.assertEqual(signer_port.SignerCli.installed("anything").path, "/elsewhere/handsal-sign")
+        table.assert_called_once_with("anything")
+        with mock.patch.object(host, "signer_path", return_value=None):
+            with self.assertRaises(signer_port.SignerUnavailable):
+                signer_port.SignerCli.installed("anything").pubkey()
+        port_source = (LOCALKEYS.parent / "signer_port.py").read_text(encoding="utf-8")
+        self.assertEqual(host_names_in(port_source), [])
 
 
 if __name__ == "__main__":
