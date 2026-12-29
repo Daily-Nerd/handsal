@@ -17,9 +17,46 @@ fn manifest() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Source with its `//` comments cut: a comment may explain the rule it obeys.
+/// Source with its `//` comments cut: a comment may explain the rule it obeys. Two slashes inside a string or a raw
+/// string are text and cut nothing. A block comment is left in, which can only make the guard stricter.
 fn code_of(source: &str) -> String {
-    source.lines().map(|line| line.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n")
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let end = match chars[i] {
+            '/' if chars.get(i + 1) == Some(&'/') => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            '"' => string_end(&chars, i),
+            // a quoted double quote opens no string
+            '\'' if chars.get(i + 1) == Some(&'"') && chars.get(i + 2) == Some(&'\'') => i + 3,
+            _ => i + 1,
+        };
+        out.extend(&chars[i..end]);
+        i = end;
+    }
+    out
+}
+
+/// The index after the string literal whose opening quote is at `open`.
+fn string_end(chars: &[char], open: usize) -> usize {
+    let hashes = chars[..open].iter().rev().take_while(|&&c| c == '#').count();
+    let raw = open > hashes && chars[open - hashes - 1] == 'r';
+    let mut i = open + 1;
+    while i < chars.len() {
+        if !raw && chars[i] == '\\' {
+            i += 2;
+        } else if chars[i] == '"' && (!raw || chars[i + 1..].iter().take(hashes).filter(|&&c| c == '#').count() == hashes) {
+            return i + 1;
+        } else {
+            i += 1;
+        }
+    }
+    chars.len()
 }
 
 /// The identifiers and words of `source`, lowercase.
@@ -91,6 +128,17 @@ fn the_guard_sees_what_it_forbids() {
     for (source, word) in planted {
         assert!(violations(source).iter().any(|found| found == word || found.contains(word)), "{source}");
     }
+    // two slashes inside a string open no comment, whatever follows them
+    for source in [
+        "let u = \"http://x\"; let p = profile;\n",
+        "let u = \"a\\\"//b\"; let p = profile;\n",
+        "let u = r\"C:\\\"; let v = \"//\"; let p = profile;\n",
+        "let u = r#\"a\"//b\"#; let p = profile;\n",
+        "let q = '\"'; let u = \"//\"; let p = profile;\n",
+    ] {
+        assert!(violations(source).iter().any(|found| found == "profile"), "{source}");
+    }
+    assert!(violations("let u = \"x\"; // the profile is not read here\n").is_empty());
     // a comment may name what the code does not touch
     assert!(violations("// the profile is not read here\nlet x = 1;\n").is_empty());
     assert!(violations("use std::io::Read;\nfn move_bytes(line: &[u8]) {}\n").is_empty());

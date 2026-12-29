@@ -1,7 +1,7 @@
 """Signer port: every `(exit, line)` of the shared case table gives its typed result.
 
-The table is `conformance/fixtures/signer-port-cases.json`, read through `signer_port_table`; the Rust contract tests
-read the same file. Here each case is handed to the port as the answer of a spawned signer, so the cases are proved
+The table is `conformance/fixtures/signer-port-cases.json`, read through `signer_port_table`. These are the only tests
+that read it today; a signer port in another language is to read the same file. Here each case is handed to the port as the answer of a spawned signer, so the cases are proved
 against the one contract layer that every adapter goes through. No expected value is written in this file: the table
 owns the cases and the results, the port owns the object, and the object of a case that must be accepted is the line
 read back.

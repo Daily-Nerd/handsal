@@ -15,6 +15,7 @@ epoch through its `Profile`, never a branch on a hash, a position or a label; a 
 (authority, the carry) is written once with the epochs it reads named, as GP-19 and GP-20 say.
 """
 import ast
+import re
 import json
 import unittest
 from pathlib import Path
@@ -189,7 +190,16 @@ HOST_MODULES = {"adminpath.py", "host.py", "probe_posix.py", "probe_wsl.py", "si
                 "verifier.py"}
 HOST_SHAPES = ("probe*.py", "store_*.py", "*_posix.py", "*_windows.py", "*_wsl.py", "*_tagged.py", "signer*.py", "helper*.py",
                "display*.py", "pin_*.py")
-HOST_MAY_NOT_IMPORT = {"profiles", "registry", "policy", "epoch", "resolve", "fold", "state", "genesis", "pinned"}
+# What a host module may import, and nothing else: the standard library modules that host code uses, and the modules of
+# the package that read no profile. A new import is added here by a person who has looked at what it can reach. The guard
+# reads static imports and names. It does not prove what an allowed module does in turn, what a value that a caller hands
+# in holds, or anything about a name that the code puts together at run time.
+HOST_MAY_IMPORT_STDLIB = {"abc", "calendar", "collections", "contextlib", "enum", "errno", "fcntl", "hashlib", "json", "os",
+                          "platform", "pwd", "re", "stat", "subprocess", "sys", "time", "typing"}
+HOST_MAY_IMPORT_LOCAL = {"adminpath", "encoding", "errors", "host", "ijson", "org", "pinfile", "probe_posix", "probe_wsl",
+                         "schema", "store_posix"}
+DYNAMIC_IMPORT = {"__import__", "__builtins__", "eval", "exec"}
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 PIN_TYPES_ONLY = {"Listing", "Probe", "MAX_BYTES"}   # what a probe takes from `pinfile`: its types, never its parser
 PROFILE_WORDS = {"profile", "profiles", "spec", "edition", "editions", "registry", "fixture"}
 
@@ -202,27 +212,38 @@ def host_violations(source):
         if message not in found:
             found.append(message)
 
+    def profile_word(word):
+        return any(part in PROFILE_WORDS for part in word.lower().split("_"))
+
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom):
-            module = (node.module or "").split(".")[-1]
             names = {alias.name for alias in node.names}
-            if module in HOST_MAY_NOT_IMPORT or (module == "" and names & HOST_MAY_NOT_IMPORT):
-                add("imports %s" % sorted((names & HOST_MAY_NOT_IMPORT) or {module})[0])
-            if module == "pinfile" and names - PIN_TYPES_ONLY:
+            if node.level == 0:
+                if node.module not in HOST_MAY_IMPORT_STDLIB:
+                    add("imports %s" % node.module)
+                continue
+            if node.level > 1:
+                add("imports from outside the package")
+                continue
+            for module in ([node.module] if node.module else sorted(names)):
+                if module not in HOST_MAY_IMPORT_LOCAL:
+                    add("imports %s" % module)
+            if node.module == "pinfile" and names - PIN_TYPES_ONLY:
                 add("takes %s from pinfile" % sorted(names - PIN_TYPES_ONLY)[0])
-            if module == "" and "pinfile" in names:
+            if node.module is None and "pinfile" in names:
                 add("imports pinfile whole")
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name.split(".")[-1] in HOST_MAY_NOT_IMPORT | {"pinfile"}:
+                if alias.name not in HOST_MAY_IMPORT_STDLIB:
                     add("imports %s" % alias.name)
         elif isinstance(node, (ast.Name, ast.Attribute, ast.arg, ast.keyword)):
             word = node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else \
                 node.arg
-            if word in PROFILE_WORDS:
+            if word in DYNAMIC_IMPORT or (word and profile_word(word)):
                 add("names %s" % word)
-        elif isinstance(node, ast.Constant) and type(node.value) is str and node.value in PROFILE_WORDS:
-            add("writes the key %r" % node.value)
+        elif isinstance(node, ast.Constant) and type(node.value) is str:
+            if _IDENTIFIER.match(node.value) and profile_word(node.value):
+                add("writes the key %r" % node.value)
     return found
 
 
@@ -245,6 +266,21 @@ class HostGuard(unittest.TestCase):
         for source, expected in planted.items():
             self.assertIn(expected, host_violations(source), source)
         self.assertEqual(host_violations("from .pinfile import Listing, Probe, MAX_BYTES\nfrom . import adminpath\n"), [])
+
+    def test_the_guard_sees_an_import_that_is_not_on_the_list(self):
+        """Ways to a profile that name none: a module that reads one, a dynamic import, an absolute spelling."""
+        planted = {
+            "from .store import read\n": "imports store",
+            "from . import core\ncore.current_profile()\n": "imports core",
+            "import importlib\nimportlib.import_module(name)\n": "imports importlib",
+            "__import__(name)\n": "names __import__",
+            "from handsal_check import profiles\n": "imports handsal_check",
+            "from .. import anything\n": "imports from outside the package",
+            "ok = doc.get('spec_hash') == x\n": "writes the key 'spec_hash'",
+            "ok = doc.current_profile\n": "names current_profile",
+        }
+        for source, expected in planted.items():
+            self.assertIn(expected, host_violations(source), source)
 
     def test_no_host_module_reads_a_profile(self):
         for name in sorted(HOST_MODULES):
