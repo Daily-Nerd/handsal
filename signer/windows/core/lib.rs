@@ -6,6 +6,7 @@ pub mod acts;
 pub mod agree;
 pub mod cli;
 pub mod commands;
+pub mod der;
 pub mod devicekey;
 pub mod draft;
 pub mod emit;

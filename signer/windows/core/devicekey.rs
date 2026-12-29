@@ -15,6 +15,8 @@ use crate::value::JValue;
 pub type U256 = [u64; 4];
 
 pub const P: U256 = [0xffff_ffff_ffff_ffff, 0x0000_0000_ffff_ffff, 0x0000_0000_0000_0000, 0xffff_ffff_0000_0001];
+/// The group order: the bound of a private scalar and of each half of a signature.
+pub const N: U256 = [0xf3b9_cac2_fc63_2551, 0xbce6_faad_a717_9e84, 0xffff_ffff_ffff_ffff, 0xffff_ffff_0000_0000];
 const B: U256 = [0x3bce_3c3e_27d2_604b, 0x651d_06b0_cc53_b0f6, 0xb3eb_bd55_7698_86bc, 0x5ac6_35d8_aa3a_93e7];
 
 pub fn from_be(bytes: &[u8]) -> U256 {
@@ -48,7 +50,7 @@ fn add(a: &U256, b: &U256) -> (U256, bool) {
     (out, carry)
 }
 
-fn sub(a: &U256, b: &U256) -> (U256, bool) {
+pub(crate) fn sub(a: &U256, b: &U256) -> (U256, bool) {
     let mut out = [0u64; 4];
     let mut borrow = false;
     for i in 0..4 {
