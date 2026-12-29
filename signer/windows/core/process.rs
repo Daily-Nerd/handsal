@@ -27,11 +27,11 @@ pub fn run_process(command_line: impl FnOnce(&[String], ReadStdin) -> Outcome) -
     // An argument that is not UTF-8 can match no command; it becomes one that never does.
     let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.into_string().unwrap_or_else(|_| "\u{fffd}".to_string())).collect();
     let outcome = command_line(&args, &mut read_stdin_bounded);
-    let mut line = outcome.line;
-    line.push(b'\n');
+    let exit = outcome.exit;
+    let line = outcome.framed();
     let mut out = std::io::stdout().lock();
     if out.write_all(&line).and_then(|_| out.flush()).is_err() {
         std::process::exit(5);
     }
-    std::process::exit(outcome.exit)
+    std::process::exit(exit)
 }

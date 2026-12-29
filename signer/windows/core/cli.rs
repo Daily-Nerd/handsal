@@ -158,6 +158,15 @@ pub struct Outcome {
     pub line: Vec<u8>,
 }
 
+impl Outcome {
+    /// The bytes of stdout: the line and its closing LF.
+    pub fn framed(self) -> Vec<u8> {
+        let mut line = self.line;
+        line.push(b'\n');
+        line
+    }
+}
+
 /// stdin, read once and only when the command needs it. A failed read is `internal`.
 pub type ReadStdin<'a> = &'a mut dyn FnMut() -> Checked<Vec<u8>>;
 
@@ -177,7 +186,7 @@ const REFUSED_INPUT: [&str; 9] = [
 const SCHEMA_LIKE: [&str; 7] =
     ["schema", "body_schema", "malformed_input", "genesis_schema", "payload_not_canonical_subset", "payload_too_large", "jws_shape"];
 
-fn error_line(code: &str) -> Vec<u8> {
+pub(crate) fn error_line(code: &str) -> Vec<u8> {
     format!("{{\"error\":\"{}\"}}", code).into_bytes()
 }
 
@@ -185,20 +194,31 @@ fn error(code: &str, exit: i32) -> Outcome {
     Outcome { exit, line: error_line(code) }
 }
 
+/// The codes of SG-08 with their exit codes: the one table, for the signer that states a code and for the port that
+/// reads one.
+pub(crate) fn sg08(code: &str) -> Option<(&'static str, i32)> {
+    let others = [
+        ("user_cancel", 1),
+        ("key_unavailable", 3),
+        ("no_display", 4),
+        ("prompt_refused", 4),
+        ("biometric_unavailable", 4),
+        ("internal", 5),
+    ];
+    REFUSED_INPUT.into_iter().map(|refused| (refused, 2)).chain(others).find(|(listed, _)| *listed == code)
+}
+
 /// SG-08: the exit code of a refusal. A code nobody listed is `internal`, exit 5.
 pub fn outcome_for(refusal: Refusal) -> Outcome {
     let code = refusal.code;
-    if REFUSED_INPUT.contains(&code) {
-        return error(code, 2);
+    if let Some((code, exit)) = sg08(code) {
+        return error(code, exit);
     }
     if SCHEMA_LIKE.contains(&code) {
         return error("schema_refused", 2);
     }
     match code {
         "method_unknown" => error("unsupported_method", 2),
-        "user_cancel" => error(code, 1),
-        "key_unavailable" => error(code, 3),
-        "no_display" | "prompt_refused" | "biometric_unavailable" => error(code, 4),
         _ => error("internal", 5),
     }
 }

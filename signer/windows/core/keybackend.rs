@@ -43,7 +43,7 @@ fn point_value(point: &Point65) -> JValue {
 
 impl KeyMaterial {
     pub fn kid(&self) -> String {
-        encoding::thumbprint(&coordinate(&self.sign[1..33]), &coordinate(&self.sign[33..]))
+        kid_of(&self.sign)
     }
 
     pub fn sign_value(&self) -> JValue {
@@ -56,16 +56,25 @@ impl KeyMaterial {
 
     /// The `{agree, class, kid, sign}` result of `keygen` and `pubkey` (SG-03).
     pub fn result(&self) -> JValue {
-        JValue::Object(
-            [
-                ("agree".to_string(), self.agree_value()),
-                ("class".to_string(), JValue::string(&self.class)),
-                ("kid".to_string(), JValue::String(self.kid())),
-                ("sign".to_string(), self.sign_value()),
-            ]
-            .into(),
-        )
+        key_object(&self.class, &self.sign, &self.agree)
     }
+}
+
+fn kid_of(sign: &Point65) -> String {
+    encoding::thumbprint(&coordinate(&sign[1..33]), &coordinate(&sign[33..]))
+}
+
+/// The object of SG-03 for a class and two public points.
+pub(crate) fn key_object(class: &str, sign: &Point65, agree: &Point65) -> JValue {
+    JValue::Object(
+        [
+            ("agree".to_string(), point_value(agree)),
+            ("class".to_string(), JValue::string(class)),
+            ("kid".to_string(), JValue::String(kid_of(sign))),
+            ("sign".to_string(), point_value(sign)),
+        ]
+        .into(),
+    )
 }
 
 /// One signature the core asks for.
