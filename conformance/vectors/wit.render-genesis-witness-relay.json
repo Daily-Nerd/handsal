@@ -1,5 +1,5 @@
 {
-  "anchor": "{\"first_line\":\"Change example (A4Hq xVEt UCd9): +0/-0 dev, 0 mem, policy NEW\",\"text\":\"Change example (A4Hq xVEt UCd9): +0/-0 dev, 0 mem, policy NEW\\nMethod: local:handsal.genesis.sign\\nOrg: DLlU viN8 _5Qk\\nSigner: alice key E5ua 1p9O mQf5\\nOrg name: example\\nProfile: uEiCamUdqYgV1j8W7F5t2hd_-oE2-9EkA4lkMfyOO72heKw\\nPrevious: DLlU viN8 _5Qk\\nHead: uEiDLlUviN8_5Qk5nJs4QiXnVzQjX0HxTaN6j8NShfrF1iQ\\nPolicy:\\n  Roles: maintainer,member\\n  Rule chain.resolve: 2 of maintainer\\n  Rule device.remove: 2 of maintainer\\n  Rule genesis.change: 2 of maintainer\\n  Rule member.add: 2 of maintainer\\n  Class apple-se-bio: biometric_only\\n  Clock skew: 300 s\\n  Max validity: 604800 s\\n  Max view age: 86400 s\\n  Relays: r.example\\n  Witness: relay\\n  Relay key: hpdEKF8aS-kmoBoDRnTRYJ0W8mpf9bGBA1oQ_buFYaA\\n  Max tip age: 3600 s\\nUnchanged: 3 devices, 3 members\\nSigned at: 2026-11-08T10:00:00Z\\nHead: DLlU viN8 _5Qk\\n\"}",
+  "anchor": "{\"first_line\":\"Change example (ASZQ HKxz MpgP): +0/-0 dev, 0 mem, policy NEW\",\"text\":\"Change example (ASZQ HKxz MpgP): +0/-0 dev, 0 mem, policy NEW\\nMethod: local:handsal.genesis.sign\\nOrg: Broc -pay Y-NX\\nSigner: alice key E5ua 1p9O mQf5\\nOrg name: example\\nProfile: uEiAyz0fGOJ34asL9gzNaQrSDFNd8EC0SBYL85VKBun2vpg\\nPrevious: Broc -pay Y-NX\\nHead: uEiBroc-payY-NXG0XYRRhui7JgVoS4RX5VKHGOJxa2hpOQ\\nPolicy:\\n  Roles: maintainer,member\\n  Rule chain.resolve: 2 of maintainer\\n  Rule device.remove: 2 of maintainer\\n  Rule genesis.change: 2 of maintainer\\n  Rule member.add: 2 of maintainer\\n  Class apple-se-bio: biometric_only\\n  Clock skew: 300 s\\n  Max validity: 604800 s\\n  Max view age: 86400 s\\n  Relays: r.example\\n  Witness: relay\\n  Relay key: hpdEKF8aS-kmoBoDRnTRYJ0W8mpf9bGBA1oQ_buFYaA\\n  Max tip age: 3600 s\\nUnchanged: 3 devices, 3 members\\nSigned at: 2026-11-08T10:00:00Z\\nHead: Broc -pay Y-NX\\n\"}",
   "command": "render",
   "input": {
     "attachments": {
@@ -48,7 +48,7 @@
             }
           }
         ],
-        "head": "uEiDLlUviN8_5Qk5nJs4QiXnVzQjX0HxTaN6j8NShfrF1iQ",
+        "head": "uEiBroc-payY-NXG0XYRRhui7JgVoS4RX5VKHGOJxa2hpOQ",
         "members": [
           {
             "id": "alice",
@@ -64,7 +64,7 @@
           }
         ],
         "name": "example",
-        "org": "uEiDLlUviN8_5Qk5nJs4QiXnVzQjX0HxTaN6j8NShfrF1iQ",
+        "org": "uEiBroc-payY-NXG0XYRRhui7JgVoS4RX5VKHGOJxa2hpOQ",
         "policy": {
           "classes": [
             {
@@ -123,8 +123,8 @@
             }
           }
         },
-        "prev": "uEiDLlUviN8_5Qk5nJs4QiXnVzQjX0HxTaN6j8NShfrF1iQ",
-        "profile": "uEiCamUdqYgV1j8W7F5t2hd_-oE2-9EkA4lkMfyOO72heKw",
+        "prev": "uEiBroc-payY-NXG0XYRRhui7JgVoS4RX5VKHGOJxa2hpOQ",
+        "profile": "uEiAyz0fGOJ34asL9gzNaQrSDFNd8EC0SBYL85VKBun2vpg",
         "v": "handsal-genesis/1"
       },
       "previous": {
@@ -239,7 +239,7 @@
           }
         },
         "prev": null,
-        "profile": "uEiCamUdqYgV1j8W7F5t2hd_-oE2-9EkA4lkMfyOO72heKw",
+        "profile": "uEiAyz0fGOJ34asL9gzNaQrSDFNd8EC0SBYL85VKBun2vpg",
         "v": "handsal-genesis/1"
       }
     },
@@ -258,17 +258,17 @@
         "dev.handsal/act": {
           "body": {},
           "head": {
-            "id": "uEiDLlUviN8_5Qk5nJs4QiXnVzQjX0HxTaN6j8NShfrF1iQ",
+            "id": "uEiBroc-payY-NXG0XYRRhui7JgVoS4RX5VKHGOJxa2hpOQ",
             "kind": "chain"
           },
           "kid": "E5ua1p9OmQf5slKxgDSGQT1dJ-UuJ49b_T2ouEqyrrI",
-          "org": "uEiDLlUviN8_5Qk5nJs4QiXnVzQjX0HxTaN6j8NShfrF1iQ"
+          "org": "uEiBroc-payY-NXG0XYRRhui7JgVoS4RX5VKHGOJxa2hpOQ"
         }
       },
-      "inputs_hash": "uEiA4HqxVEtUCd9TatBgjNNtu8uj18UWlio1eQC-U1lhAzA",
+      "inputs_hash": "uEiASZQHKxzMpgPGP8VCEOPmgVUZ2T4xR91B_SJDXIzlZrw",
       "log_policy": "best_effort",
       "method": "local:handsal.genesis.sign",
-      "nonce": "uEiAZi6Eic6OO86uLoqBpGQ9wnXfq8zGGR0Duh_NEaSiPYA",
+      "nonce": "uEiAPODQ3j4YU7FIFxtxP_ln8N8zE1l-Fy40BbzUi2F5tyw",
       "outputs_hash": "uEiDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VQ",
       "parent_performer_id": null,
       "parent_receipt_hash": null,
