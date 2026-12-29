@@ -193,8 +193,8 @@ The production build keeps one store per organization and user: the view of the 
 
 Location. Each row below names where the store of its host lives and the permissions of that place.
 - macos: `<home>/Library/Application Support/handsal-check/<hex64>.store`, `hex64` as in GP-05 and `<home>` the home directory of the process's real uid from the directory service, never `$HOME` or any other environment variable. The directory is mode 0700 and the file 0600, both owned by that uid. The lock `<hex64>.lock` and the temporary file `<hex64>.tmp` live in the same directory.
-- windows: `<LocalAppData>\handsal-check\<hex64>.store`, `<LocalAppData>` the known folder of the process token (`FOLDERID_LocalAppData`), never `%LOCALAPPDATA%`. The Windows-side checker (GP-17 item 2) owns that store. Until the Windows gate exists (GP-11) Windows and WSL2 have no store.
-- wsl2: A WSL2 consumer runs `/mnt/c/Program Files/handsal/handsal-check sync` and pipes acts on stdin; the WSL2-side checker never writes a store, because its probe is `pin_probe_unprotected` and `sync` checks the pin before it touches a path.
+- windows: `<LocalAppData>\handsal-check\<hex64>.store`, `<LocalAppData>` the known folder of the process token (`FOLDERID_LocalAppData`), never `%LOCALAPPDATA%`. The Windows-side checker (GP-17 item 2) owns that store. A WSL2 consumer runs `/mnt/c/Program Files/handsal/handsal-check sync` and pipes acts on stdin; the WSL2-side checker never writes a store, because its probe is `pin_probe_unprotected` and `sync` checks the pin before it touches a path. Until the Windows gate exists (GP-11) Windows and WSL2 have no store.
+- wsl2: A WSL2 host has no store of its own: the windows row says how a WSL2 consumer reaches `sync` (GP-17).
 - linux-server: The server build has no store (CF-10).
 - ios: In a build that contains a checker (GP-29), the store is one file `<hex64>.store` in the app-private directory, which carries the backup exclusion (GP-26). A build with no checker has no store.
 - android: In a build that contains a checker (GP-29), the store is one file `<hex64>.store` in the app-private directory, which carries the backup exclusion (GP-26). A build with no checker has no store.
@@ -530,8 +530,8 @@ Why: a host that is shown an id by another machine needs to know whether it is o
 Output, one line of JCS and its LF: `{"keys":[{"device_kid":K,"org":O},...],"reason":"ok"}`, one pair for every pinned organization, K the same in each, the pairs sorted by O in byte order. A refusal is `{"keys":null,"reason":R}`: a refusal is never an empty list.
 
 Steps, first failure wins:
-1. the code that the pin probe of the host gives when it cannot list pins, from the probe table of GP-10 (`pin_probe_unavailable` or `pin_probe_unprotected`, GP-14, GP-17), and nothing else runs;
-2. the pins, listed through the probe's `list` (GP-14). The directory `orgs` is checked as GP-10 checks it, every ancestor to `/` included, else `pin_owner`; no pin is `pin_missing`. A name in it is a pin exactly when it is 64 lowercase hex digits and `.pin`; every other name, the lock of the pin helper included, is no pin and is ignored. Each pin is read as GP-10 reads one and checked as GP-05 checks its name and bytes: `pin_owner`, `pin_malformed`, `pin_org_mismatch` where the name is not the one of its `org`, `profile_mismatch` where its `spec` is no profile of the supported set, `fixture_profile` where it is a fixture profile (GP-18). The pins are taken in file-name order and the first that fails refuses the whole answer with its code: a list that lacks an organization looks like a complete one, so it is never given;
+1. the code that the pin probe of the host gives when it cannot list pins, as GP-17 and the rows of GP-10 give it (`pin_probe_unavailable` or `pin_probe_unprotected`, GP-14), and nothing else runs;
+2. the pins, listed through the probe's `list` (GP-14). On a desktop host the directory `orgs` is checked as GP-10 checks it, every ancestor to `/` included, else `pin_owner`; on every host, no pin is `pin_missing`. A name in it is a pin exactly when it is 64 lowercase hex digits and `.pin`; every other name, the lock of the pin helper included, is no pin and is ignored. Each pin is read as GP-10 reads one and checked as GP-05 checks its name and bytes: `pin_owner`, `pin_malformed`, `pin_org_mismatch` where the name is not the one of its `org`, `profile_mismatch` where its `spec` is no profile of the supported set, `fixture_profile` where it is a fixture profile (GP-18). The pins are taken in file-name order and the first that fails refuses the whole answer with its code: a list that lacks an organization looks like a complete one, so it is never given;
 3. the signer, through the signer port (CF-20). Its adapter is the one of the host (CF-21, CF-22).
 
 The pins come first, so a machine with no pin never runs the signer, and no step shows a prompt: `pubkey` shows none and needs no display channel (SG-03). The command asks no signer but the installed one and writes nothing: no file, cache or ceremony output holds a pair, and two calls differ only where the signer or the pins did. K is the key of this machine's signer. It does not say that K is a device of O, which `enrolled` answers (`local_key_unknown` until the organization adds it), and neither command proves that a person is present (GP-13).
@@ -553,7 +553,7 @@ Why: a host that must say which device this machine is, to ask `enrolled`, has t
 
 A caller reaches the installed signer through one port, whichever adapter carries the call (CF-21, CF-22). The port is the contract of the answer, and an adapter only moves bytes. The call is `pubkey` of the signer (SG-03). The answer must be exactly the object of SG-03, `{agree, class, kid, sign}`. The checker takes the thumbprint of `sign` (ACT-11) and requires that it equals `kid`. `key_unavailable` from the signer (exit 3, SG-08) is `key_unavailable` here, the same fact. Anything else is `signer_unavailable`, never a skip and never a partial list: a signer that is missing, a check that fails, a spawn error, a timeout, an exit code other than 0 and 3, output that is no such object, a `kid` that is not the thumbprint of `sign`.
 
-The port offers the commands of SG-01 and no other. No call signs raw bytes and no call takes a signing context (SG-04), on any host and for good.
+The port offers the commands of SG-01 and no other. It checks the answer of every command the same way: the framing, then at exit 0 the closed object of the command, or an SG-08 code that matches the exit code as a refusal with that code, and anything else is `signer_unavailable`. No call signs raw bytes and no call takes a signing context (SG-04), on any host and for good.
 
 Reason codes: `key_unavailable`, `signer_unavailable`.
 
@@ -572,13 +572,13 @@ Reason codes: `signer_unavailable`, `key_unavailable`.
 
 ### CF-22 The in-process adapter
 
-The in-process adapter calls the signer as a library inside the app. It returns a parsed object of the shape of SG-03 or a typed error, and nothing else: its call surface has no result that is a string or raw bytes. It maps the exit codes of SG-08 to the typed error one to one (`key_unavailable`, `no_display`, `render_refused`, `biometric_unavailable` and the others), so the same reason reaches the caller as on a desktop host. It applies the thumbprint check of CF-20 before it returns. It has no file ownership step, because there is no file to check (SG-14, phone rows), and no environment to empty, because there is none. The build selects the adapter. No flag does.
+The in-process adapter calls the signer as a library inside the app, through the entry point that the signer binary calls, with the same command and the same input bytes. It returns the exit code and the bytes of the line that the binary would have written, unjudged, and nothing else: it cannot return a parsed object. The port (CF-20) checks that answer as it checks the answer of a spawned signer (the framing, the closed object, the exit code and the thumbprint), so the same reason reaches the caller as on a desktop host. The app reaches the signer through the port only and receives the typed result of the port: no unparsed output leaves the port. The adapter has no file ownership step, because there is no file to check (SG-14, phone rows), and no environment to empty, because there is none. The build selects the adapter. No flag does.
 
 Reason codes: as CF-20.
 
-- S1: GIVEN an in-process signer whose answer has a `kid` that is not the thumbprint of its `sign` WHEN called THEN `signer_unavailable`. O: the port tests of the phone signer, run by the owner
-- S2: GIVEN an exit code with no mapping WHEN returned THEN `signer_unavailable`, never a default success. O: the port tests of the phone signer, run by the owner
-- S3: GIVEN the adapter's surface WHEN inspected THEN it cannot return unparsed output. O: the port surface test of the phone signer, run by the owner
+- S1: GIVEN an in-process signer whose answer has a `kid` that is not the thumbprint of its `sign` WHEN the port is called over this adapter THEN `signer_unavailable`. O: the port tests of the phone signer, run by the owner
+- S2: GIVEN an exit code with no mapping WHEN the adapter returns it THEN the port answers `signer_unavailable`, never a success. O: the port tests of the phone signer, run by the owner
+- S3: GIVEN the surfaces of the adapter and of the port WHEN inspected THEN the adapter gives an exit code and a line and no parsed value, and the app can get no answer of the signer that the port has not checked. O: the port surface test of the phone signer, run by the owner
 
 ### CF-23 The Rust checker core answers as the reference checker does
 

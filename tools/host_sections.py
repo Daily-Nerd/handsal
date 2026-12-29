@@ -4,12 +4,19 @@ A host-trust rule has one body and one row per host (spec section 2.1, "host"). 
 three things that `tools/tests/test_host_sections.py` and nothing else needs:
 
 * `ROLES`, the map from a role (pin probe, pin writer, helper trust, display channel, store location, `local-keys`)
-  to the requirement ids that carry it, and `FINAL_IDS`, the map from the placeholder ids of the change to the ids
-  that were assigned. A requirement-to-role fact is written here once.
+  to the requirement ids that carry it. A requirement-to-role fact is written here once.
 * the parser: the text of one requirement, its rows and its host list. The host list is read from the spec
   (section 2.1), never listed a second time.
-* the sentence extractor and the survival check: every sentence of the text a release froze for a role must appear
-  verbatim in the desktop text of the same role in the live spec, or on the reviewed reword list.
+* the sentence extractor and the survival check. It holds one claim, that nothing changed for a desktop host: every
+  sentence of the text a release froze for a role is in the desktop text of the same role in the live spec for the same
+  hosts it spoke of, and every sentence of that desktop text that the frozen text does not have is accounted for. What
+  does not hold by itself is on the reviewed list (`host-reword-list.json`).
+
+A sentence speaks of one host when its line is labelled with it (`macOS:`, `- Windows:`), when it is in that host's
+row, or when it is in a requirement that is one host's alone; otherwise it speaks of every desktop host. The check does
+not read host names in the running text of a sentence, and it compares sentences, not their order. A citation (`V:`,
+`T:`, `O:`, `P:`, `C:`) says where a claim is tested and states no rule: a frozen one must still be in the text of its
+role, and neither its place nor a new one is judged.
 
 Sentence boundaries (documented here because the survival check is only as good as they are). The text is read line
 by line, a line being a paragraph, a bullet or a numbered step. A leading bullet marker or step number is dropped,
@@ -31,30 +38,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # The reviewed list of sentences that do not survive verbatim (owner sign-off, `reviewed_by`).
 REWORD_LIST = ROOT / "tools" / "host-reword-list.json"
 
-# Placeholder id of the change -> the id it was given. A placeholder never becomes an id by accident: it is here.
-# Existing ids keep their role (HT-new-1..4, 6); `HT-new-5` became GP-22 I6; `HT-new-7` is a structural test.
-# `CF-new-4` is CF-19 itself (modified): the other seven CF placeholders give CF-20 to CF-26.
-FINAL_IDS = {
-    "GP-new-1": "GP-25",
-    "GP-new-2": "GP-26",
-    "GP-new-3": "GP-27",
-    "GP-new-4": "GP-28",
-    "GP-new-5": "GP-29",
-    "GP-new-6": "GP-30",
-    "KC-new-1": "KC-10",
-    "KC-new-2": "KC-11",
-    "KC-new-3": "KC-12",
-    "CF-new-1": "CF-20",
-    "CF-new-2": "CF-21",
-    "CF-new-3": "CF-22",
-    "CF-new-4": "CF-19",
-    "CF-new-5": "CF-23",
-    "CF-new-6": "CF-24",
-    "CF-new-7": "CF-25",
-    "CF-new-8": "CF-26",
-    "SG-new-1": "SG-18",
-    "SG-new-2": "SG-19",
-}
+# The requirement ids this restructure issued. CF-19 is not among them: it existed and is in MODIFIED_IDS.
+NEW_IDS = ("GP-25", "GP-26", "GP-27", "GP-28", "GP-29", "GP-30", "KC-10", "KC-11", "KC-12", "CF-20", "CF-21", "CF-22",
+           "CF-23", "CF-24", "CF-25", "CF-26", "SG-18", "SG-19")
 
 
 class Role:
@@ -65,22 +51,21 @@ class Role:
     `host_only`  ids whose whole text is the row of the named hosts ("desktop" means every desktop host)
     """
 
-    def __init__(self, name, ht, ids, home=None, host_only=None):
+    def __init__(self, name, ids, home=None, host_only=None):
         self.name = name
-        self.ht = ht
         self.ids = tuple(ids)
         self.home = home
         self.host_only = dict(host_only or {})
 
 
 ROLES = (
-    Role("pin-probe", "HT-new-1", ("GP-10", "GP-11", "GP-14", "GP-17"), home="GP-10",
+    Role("pin-probe", ("GP-10", "GP-11", "GP-14", "GP-17"), home="GP-10",
          host_only={"GP-11": ("windows",), "GP-17": ("wsl2",)}),
-    Role("pin-writer", "HT-new-2", ("GP-12", "GP-21"), home="GP-12"),
-    Role("helper-trust", "HT-new-3", ("SG-14", "SG-15", "CF-05"), home="SG-14"),
-    Role("display", "HT-new-4", ("SG-07",), home="SG-07"),
-    Role("store-location", "HT-new-6", ("CF-09",), home="CF-09"),
-    Role("local-keys", "CF-new-4", ("CF-19", "CF-20", "CF-21"), host_only={"CF-21": ("desktop",)}),
+    Role("pin-writer", ("GP-12", "GP-21"), home="GP-12"),
+    Role("helper-trust", ("SG-14", "SG-15", "CF-05"), home="SG-14"),
+    Role("display", ("SG-07",), home="SG-07"),
+    Role("store-location", ("CF-09",), home="CF-09"),
+    Role("local-keys", ("CF-19", "CF-20", "CF-21"), host_only={"CF-21": ("desktop",)}),
 )
 
 # The requirement ids section 3 of the spec delta lists as modified: every one belongs to a role above.
@@ -195,50 +180,66 @@ _HOST_LABEL = re.compile(r"^(?:macOS|Windows|WSL2|Linux|iOS|Android|macos|window
 _CUT = re.compile(r"(?<=[.?!])\s+(?=[A-Z`\"(\d]|(?:macOS|iOS|macos|ios|android|wsl2|windows|linux-server): )")
 
 
-def sentences(text):
-    """The sentences of a text, by the boundaries in the module docstring."""
+_SCOPE_LABEL = re.compile(r"^(?:- |\d+\. )?(macOS|Windows|WSL2|Linux|iOS|Android|macos|windows|wsl2|linux-server|ios|android)"
+                          r"(?: \([^)`]*\))?:\s+")
+_HOST_OF_LABEL = {"macos": "macos", "windows": "windows", "wsl2": "wsl2", "linux": "linux-server",
+                  "linux-server": "linux-server", "ios": "ios", "android": "android"}
+EVERY = "every"
+_CITATION = re.compile(r"^[VTOPC]: ")
+
+
+def scoped_sentences(text, default=EVERY):
+    """(host, sentence) of a text, by the boundaries in the module docstring. A host label holds to the end of its
+    line; a sentence under no label speaks of `default`."""
     out = []
     for line in text.split("\n"):
         line = re.sub(r"\s+", " ", line).strip()
         if not line or line.startswith("#"):
             continue
+        label = _SCOPE_LABEL.match(line)
+        scope = _HOST_OF_LABEL[label.group(1).lower()] if label else default
         line = _LABEL.sub("", line, count=1)
         for piece in _CUT.split(line):
-            piece = _HOST_LABEL.sub("", piece.strip(), count=1)
+            piece = piece.strip()
+            label = _SCOPE_LABEL.match(piece)
+            if label:
+                scope = _HOST_OF_LABEL[label.group(1).lower()]
+            piece = _HOST_LABEL.sub("", piece, count=1)
             if piece:
-                out.append(piece)
+                out.append((scope, piece))
     return out
+
+
+def sentences(text):
+    """The sentences of a text."""
+    return [sentence for _host, sentence in scoped_sentences(text)]
 
 
 def normal(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def desktop_text(role, texts, host_ids, phone_ids):
-    """The text of a role that a desktop reader has: each id's body and rows of desktop hosts. An id that is a row
-    of desktop hosts counts whole. Rows of a phone host are left out, so a sentence cannot survive in one."""
-    pieces = []
+def _own_host(role, req_id):
+    """The host a whole requirement belongs to, or EVERY."""
+    only = role.host_only.get(req_id, ())
+    return only[0] if len(only) == 1 and only[0] != "desktop" else EVERY
+
+
+def desktop_places(role, texts, host_ids, phone_ids):
+    """(place, host, sentence) of the text of a role that a desktop reader has. A place is a requirement id (its body,
+    or its whole text where it is one host's) or `<id>:<host>` (a row). Phone rows are no desktop text."""
+    found = []
     for req_id in role.ids:
-        if req_id not in texts:
-            continue
-        if req_id in role.host_only:
-            if set(role.host_only[req_id]) & set(phone_ids):
-                continue
-            pieces.append(texts[req_id])
+        if req_id not in texts or set(role.host_only.get(req_id, ())) & set(phone_ids):
             continue
         body, rows = split_rows(texts[req_id], host_ids)
-        pieces.append("\n".join(body))
+        found += [(req_id, h, s) for h, s in scoped_sentences("\n".join(body), _own_host(role, req_id))]
         for host, lines in rows.items():
             if host not in phone_ids:
-                pieces.append("\n".join(lines))
-    return "\n".join(pieces)
-
-
-def in_pool(new, pool_joined):
-    """A reworded sentence may be split over the body and the rows of its role: `new` holds the fragments, joined by
-    ' || ', and every fragment must be in the desktop text of the role, word for word."""
-    fragments = [normal(f) for f in new.split(" || ")]
-    return all(f and f in pool_joined for f in fragments)
+                first = lines[0][len("- %s: " % host):]
+                found += [("%s:%s" % (req_id, host), host, s)
+                          for _h, s in scoped_sentences("\n".join([first] + lines[1:]))]
+    return found
 
 
 def load_rewords(path=REWORD_LIST):
@@ -247,45 +248,83 @@ def load_rewords(path=REWORD_LIST):
 
 
 def survival(old_texts, new_texts, host_ids, phone_ids, rewords, ids=SURVIVAL_IDS):
-    """The result of the survival check, as two lists.
+    """The result of the survival check, as three lists.
 
-    missing  (id, sentence) of the old text that is neither in the desktop text of its role nor reworded on the list
-    stale    reword entries that are wrong: `old` is no sentence of the old text, `old` equals `new`, or `new` is not in
-             the desktop text of the role (a listed rewording that is not the text)
+    missing   (id, sentence) of the old text that the desktop text does not keep for the same hosts, and that no entry
+              accounts for
+    stale     (text, why) of each entry that is wrong: it names an old sentence that is not one, a sentence that is not
+              at the place it says, a place of another host than the one the old sentence spoke of, or a change that
+              did not happen
+    unlisted  (place, sentence) of the desktop text that the old text does not have and no entry names
+
+    An entry is `{old, new, ...}`: `new` is a list of `[place, text]`; `old` is empty for a sentence that is new.
     """
-    missing = []
-    stale = []
-    needed = set()
-    pools = {}
-    by_old = {normal(e["old"]): e for e in rewords}
+    desktop = {h for h in host_ids if h not in phone_ids}
+
+    def whole(hosts_of):
+        return {EVERY} if EVERY in hosts_of or desktop <= hosts_of else hosts_of
+
+    old_of = {}   # role name -> {sentence: (id, hosts it spoke of)}
+    new_of = {}   # role name -> [(place, host, sentence)]
     for req_id in ids:
         role = role_of(req_id)
         if role is None:
             raise LookupError("%s is in no role" % req_id)
-        if role.name not in pools:
-            pool = desktop_text(role, new_texts, host_ids, phone_ids)
-            pools[role.name] = (set(sentences(pool)), normal(" ".join(sentences(pool))))
-        pool_sentences, pool_joined = pools[role.name]
-        for sentence in sentences(old_texts[req_id]):
-            if sentence in pool_sentences:
-                continue
-            entry = by_old.get(sentence)
-            if entry is not None and in_pool(entry["new"], pool_joined):
-                needed.add(sentence)
-                continue
-            missing.append((req_id, sentence))
-    old_sentences = {s for req_id in ids for s in sentences(old_texts[req_id])}
+        found = old_of.setdefault(role.name, {})
+        for host, sentence in scoped_sentences(old_texts[req_id], _own_host(role, req_id)):
+            found.setdefault(sentence, (req_id, set()))[1].add(host)
+        if role.name not in new_of:
+            new_of[role.name] = desktop_places(role, new_texts, host_ids, phone_ids)
+
+    missing, stale, unlisted = [], [], []
+    listed = set()   # (place, sentence) an entry accounts for
+    accounted = {}   # (role name, old sentence) -> its entry holds
     for entry in rewords:
         old = normal(entry["old"])
-        new = normal(entry["new"])
-        if old not in old_sentences:
-            stale.append((old, "old is no sentence of the old text"))
-        elif old == new:
-            stale.append((old, "old equals new"))
-        else:
-            role = role_of(next(i for i in ids if old in sentences(old_texts[i])))
-            if not in_pool(entry["new"], pools[role.name][1]):
-                stale.append((old, "new is not in the text of the role"))
-            elif old in {s for s in pools[role.name][0]}:
-                stale.append((old, "the old sentence is still in the text, so it is not reworded"))
-    return missing, stale
+        named = [(place, s) for place, text in entry["new"] for s in sentences(text)]
+        listed.update(named)
+        label = old or normal(entry["new"][0][1])
+        roles = {role_of(place.split(":")[0]).name for place, _s in named}
+        if len(roles) != 1:
+            stale.append((label, "an entry names the places of one role"))
+            continue
+        name = roles.pop()
+        places = {(place, s): host for place, host, s in new_of[name]}
+        absent = [pair for pair in named if pair not in places]
+        if absent:
+            stale.append((label, "not in the text at %s: %r" % absent[0]))
+            continue
+        if not old:
+            if any(s in old_of[name] for _place, s in named):
+                stale.append((label, "listed as new, and the old text has it"))
+            continue
+        if old not in old_of[name]:
+            stale.append((label, "old is no sentence of the old text"))
+            continue
+        was = whole(old_of[name][old][1])
+        now = {places[pair] for pair in named}
+        if was != {EVERY} and whole(now) != was:
+            stale.append((label, "a sentence of %s is given to %s" % (sorted(was), sorted(now))))
+            continue
+        still = {(place, s) for place, s in places if s == old}
+        if not still <= set(named):
+            stale.append((label, "the old sentence is also in a place the entry does not name"))
+            continue
+        if all(s == old for _place, s in named) and whole(now) == was:
+            stale.append((label, "nothing changed"))
+            continue
+        accounted[(name, old)] = True
+
+    for name, found in old_of.items():
+        for sentence, (req_id, was) in found.items():
+            now = {host for _place, host, s in new_of[name] if s == sentence}
+            if _CITATION.match(sentence):
+                if not now:
+                    missing.append((req_id, sentence))
+                continue
+            if (name, sentence) not in accounted and whole(now) != whole(was):
+                missing.append((req_id, sentence))
+    for name, places in new_of.items():
+        unlisted += [(place, s) for place, _host, s in places if s not in old_of[name] and (place, s) not in listed
+                     and not _CITATION.match(s)]
+    return missing, stale, unlisted

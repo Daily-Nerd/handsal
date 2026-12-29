@@ -2,111 +2,849 @@
   "entries": [
     {
       "old": "The pin MUST live where only an administrator principal can write it and the agent's user can only read it.",
-      "new": "The pin MUST live where only the principal of the host's pin writer (GP-12) can write it and the agent's user can only read it.",
+      "new": [
+        [
+          "GP-10",
+          "The pin MUST live where only the principal of the host's pin writer (GP-12) can write it and the agent's user can only read it."
+        ]
+      ],
       "reason": "The rule is stated for every host. The administrator principal of the old sentence is who writes the pin on macOS and Windows, and the macos and windows rows keep their administrator text. The body names the principal, not the program: on a desktop host any administrator process can write there, not only the helper.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "On both platforms the pin helper owns monotonicity, directory creation and the pin's attributes (GP-21).",
-      "new": "The pin writer of the host owns monotonicity, directory creation and the pin's attributes (GP-21).",
+      "new": [
+        [
+          "GP-12",
+          "The pin writer of the host owns monotonicity, directory creation and the pin's attributes (GP-21)."
+        ]
+      ],
       "reason": "Said of the pin writer of any host that has one, not of the two desktop helpers. The second sentence is unchanged.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "Reading the pin and checking its ownership is one impure probe per platform (GP-10 on macOS, GP-11 on Windows).",
-      "new": "Reading the pin and checking its ownership is one impure probe per host. || The rows of GP-10 are the probe table: they give, for every host, where the pin lives and which checks make `owner_ok` true (GP-11 is the Windows check, GP-17 is WSL2 and a host with no probe).",
+      "new": [
+        [
+          "GP-14",
+          "Reading the pin and checking its ownership is one impure probe per host."
+        ],
+        [
+          "GP-14",
+          "The rows of GP-10 are the probe table: they give, for every host, where the pin lives and which checks make `owner_ok` true (GP-11 is the Windows check, and GP-17 gives the answer of the checker on each desktop host)."
+        ]
+      ],
       "reason": "The two named platforms become the probe table of GP-10, which has a row for every host. The macOS and Windows checks are unchanged.",
-      "reviewed_by": "Kibukx 2026-12-06"
+      "reviewed_by": ""
     },
     {
       "old": "The pin helper is one binary per platform at an exact administrator path (SG-14): `/Library/Application Support/handsal/bin/handsal-pin` on macOS, run as `/usr/bin/sudo -k \"/Library/Application Support/handsal/bin/handsal-pin\"`, and `C:\\Program Files\\handsal\\handsal-pin.exe` on Windows, started elevated (UAC).",
-      "new": "The pin helper is one binary at an exact administrator path (SG-14): `/Library/Application Support/handsal/bin/handsal-pin`, run as `/usr/bin/sudo -k \"/Library/Application Support/handsal/bin/handsal-pin\"`. || The pin helper is one binary at an exact administrator path (SG-14): `C:\\Program Files\\handsal\\handsal-pin.exe`, started elevated (UAC).",
+      "new": [
+        [
+          "GP-21:macos",
+          "The pin helper is one binary at an exact administrator path (SG-14): `/Library/Application Support/handsal/bin/handsal-pin`, run as `/usr/bin/sudo -k \"/Library/Application Support/handsal/bin/handsal-pin\"`."
+        ],
+        [
+          "GP-21:windows",
+          "The pin helper is one binary at an exact administrator path (SG-14): `C:\\Program Files\\handsal\\handsal-pin.exe`, started elevated (UAC)."
+        ]
+      ],
       "reason": "One sentence about two helpers becomes one sentence for each desktop host, each in its own row. The paths, the sudo form and the elevation are unchanged.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "Both implement this rule identically: the same input bytes, checks, output line and exit codes.",
-      "new": "The pin writer of a host implements this rule identically: the same input bytes, checks, output line and exit codes.",
+      "new": [
+        [
+          "GP-21",
+          "The pin writer of a host implements this rule identically: the same input bytes, checks, output line and exit codes."
+        ]
+      ],
       "reason": "Said of the pin writer of a host, so that the rule has one body. The next sentence, Only the channel differs, is unchanged.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "What the helper creates has the GP-10 attributes: on macOS `root:wheel 0755`, set by `fchown` and `fchmod` independent of umask; on Windows owner Administrators with a protected DACL, SYSTEM and Administrators full control, Users read and execute.",
-      "new": "What the helper creates has the GP-10 attributes of its host row. || What the helper creates has `root:wheel 0755`, set by `fchown` and `fchmod` independent of umask. || What the helper creates has owner Administrators with a protected DACL, SYSTEM and Administrators full control, Users read and execute.",
+      "new": [
+        [
+          "GP-21",
+          "What the helper creates has the GP-10 attributes of its host row."
+        ],
+        [
+          "GP-21:macos",
+          "What the helper creates has `root:wheel 0755`, set by `fchown` and `fchmod` independent of umask."
+        ],
+        [
+          "GP-21:windows",
+          "What the helper creates has owner Administrators with a protected DACL, SYSTEM and Administrators full control, Users read and execute."
+        ]
+      ],
       "reason": "One sentence about two hosts is split into the shared part and one sentence in each desktop row. No attribute changed.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "When present, it checks them with the reader's own checks (GP-10 `lstat` chain on macOS; GP-11 owner, protected DACL, ACE limits and the `C:\\ProgramData` `FILE_DELETE_CHILD` rule on Windows) and refuses any mismatch with `pin_owner`, writing nothing.",
-      "new": "When present, it checks them with the reader's own checks (GP-10, and GP-11 on Windows) and refuses any mismatch with `pin_owner`, writing nothing. || It checks it with the GP-10 `lstat` chain. || It checks it with GP-11 owner, protected DACL, ACE limits and the `C:\\ProgramData` `FILE_DELETE_CHILD` rule.",
+      "new": [
+        [
+          "GP-21",
+          "When present, it checks them with the reader's own checks (GP-10, and GP-11 on Windows) and refuses any mismatch with `pin_owner`, writing nothing."
+        ],
+        [
+          "GP-21:macos",
+          "It checks it with the GP-10 `lstat` chain."
+        ],
+        [
+          "GP-21:windows",
+          "It checks it with GP-11 owner, protected DACL, ACE limits and the `C:\\ProgramData` `FILE_DELETE_CHILD` rule."
+        ]
+      ],
       "reason": "The check of each host moves into its row, and the shared sentence keeps the refusal. The checks are the same.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "A temporary file is created exclusively in `orgs` (macOS `O_CREAT|O_EXCL|O_NOFOLLOW`; Windows `CREATE_NEW` with an explicit security descriptor) and given the reader's attributes before the rename: on macOS owner `root:wheel`, mode `0644` by `fchown` and `fchmod`, one link; on Windows owner Administrators and the protected GP-10 DACL, set at creation and never inherited.",
-      "new": "A temporary file is created exclusively in `orgs` and given the reader's attributes before the rename. || The temporary file is created with `O_CREAT|O_EXCL|O_NOFOLLOW` and has owner `root:wheel`, mode `0644` by `fchown` and `fchmod`, one link. || The temporary file is created with `CREATE_NEW` with an explicit security descriptor and has owner Administrators and the protected GP-10 DACL, set at creation and never inherited.",
+      "new": [
+        [
+          "GP-21:macos",
+          "A temporary file is created exclusively in `orgs` and given the reader's attributes before the rename."
+        ],
+        [
+          "GP-21:windows",
+          "A temporary file is created exclusively in `orgs` and given the reader's attributes before the rename."
+        ],
+        [
+          "GP-21:macos",
+          "The temporary file is created with `O_CREAT|O_EXCL|O_NOFOLLOW` and has owner `root:wheel`, mode `0644` by `fchown` and `fchmod`, one link."
+        ],
+        [
+          "GP-21:windows",
+          "The temporary file is created with `CREATE_NEW` with an explicit security descriptor and has owner Administrators and the protected GP-10 DACL, set at creation and never inherited."
+        ]
+      ],
       "reason": "The host specifics of one sentence move into the macos and windows rows. The flags and attributes are the same.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "It is flushed, then renamed over the path (macOS `rename` plus `fsync` of `orgs`; Windows `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH`).",
-      "new": "It is flushed, then renamed over the path. || The rename is `rename` plus `fsync` of `orgs`. || The rename is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH`.",
+      "new": [
+        [
+          "GP-21:macos",
+          "It is flushed, then renamed over the path."
+        ],
+        [
+          "GP-21:windows",
+          "It is flushed, then renamed over the path."
+        ],
+        [
+          "GP-21:macos",
+          "The rename is `rename` plus `fsync` of `orgs`."
+        ],
+        [
+          "GP-21:windows",
+          "The rename is `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH`."
+        ]
+      ],
       "reason": "The rename of each host moves into its row. The calls are the same.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "After the directory check and before step 1 the helper opens `handsal/pin.lock`, created like a pin file when absent, and takes an exclusive lock held until after the rename (macOS `flock(LOCK_EX|LOCK_NB)` on a descriptor opened with `O_NOFOLLOW`; Windows a handle opened with share mode 0).",
-      "new": "After the directory check and before step 1 the helper opens `handsal/pin.lock`, created like a pin file when absent, and takes an exclusive lock held until after the rename. || The lock is `flock(LOCK_EX|LOCK_NB)` on a descriptor opened with `O_NOFOLLOW`. || The lock is a handle opened with share mode 0.",
+      "new": [
+        [
+          "GP-21",
+          "After the directory check and before step 1 the helper takes an exclusive lock held until after the rename."
+        ],
+        [
+          "GP-21:macos",
+          "The helper opens `handsal/pin.lock` for that lock, created like a pin file when absent."
+        ],
+        [
+          "GP-21:windows",
+          "The helper opens `handsal/pin.lock` for that lock, created like a pin file when absent."
+        ],
+        [
+          "GP-21:macos",
+          "The lock is `flock(LOCK_EX|LOCK_NB)` on a descriptor opened with `O_NOFOLLOW`."
+        ],
+        [
+          "GP-21:windows",
+          "The lock is a handle opened with share mode 0."
+        ]
+      ],
       "reason": "The lock call of each host moves into its row. The calls are the same.",
-      "reviewed_by": "Kibukx 2026-12-06"
+      "reviewed_by": ""
     },
     {
       "old": "A downgrade, or recovery of a machine pinned to a lineage it must leave, needs an administrator to delete the pin by hand outside any ceremony.",
-      "new": "A downgrade, or recovery of a machine pinned to a lineage it must leave, needs the pin to be deleted by hand outside any ceremony, as the row of the host says. || An administrator deletes the pin by hand.",
+      "new": [
+        [
+          "GP-21",
+          "A downgrade, or recovery of a machine pinned to a lineage it must leave, needs the pin to be deleted by hand outside any ceremony, as the row of the host says."
+        ],
+        [
+          "GP-21:macos",
+          "An administrator deletes the pin by hand."
+        ],
+        [
+          "GP-21:windows",
+          "An administrator deletes the pin by hand."
+        ]
+      ],
       "reason": "Who deletes the pin is a fact of the host: an administrator on a desktop host, an uninstall on a phone (GP-26). The desktop meaning is unchanged.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "Once it holds the prompt guard (SG-10), the signer writes the full render to its own display channel (`/dev/tty` on macOS, `CONOUT$` on Windows), then `Signing as <performer> with <kid12>`, and puts line 1 into the OS prompt (macOS `localizedReason`; on Windows where the API allows it).",
-      "new": "Once it holds the prompt guard (SG-10), the signer writes the full render to its own display channel, then `Signing as <performer> with <kid12>`, and puts line 1 into the OS prompt. || The display channel is `/dev/tty`, and line 1 goes into the OS prompt as `localizedReason`. || The display channel is `CONOUT$`, and line 1 goes into the OS prompt where the API allows it.",
+      "new": [
+        [
+          "SG-07",
+          "Once it holds the prompt guard (SG-10), the signer writes the full render to its own display channel, then `Signing as <performer> with <kid12>`, and puts line 1 into the OS prompt."
+        ],
+        [
+          "SG-07:macos",
+          "The display channel is `/dev/tty`, and line 1 goes into the OS prompt as `localizedReason`."
+        ],
+        [
+          "SG-07:windows",
+          "The display channel is `CONOUT$`, and line 1 goes into the OS prompt where the API allows it."
+        ]
+      ],
       "reason": "The channel and the prompt field of each desktop host move into its row. The channels are the same.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "Signer, checker, probe and ceremony locate every helper they execute only by an absolute administrator-owned path fixed per platform.",
-      "new": "Signer, checker, probe and ceremony locate every helper they execute only from a trust anchor fixed per host. || The trust anchor is an absolute administrator-owned path.",
+      "new": [
+        [
+          "SG-14",
+          "Signer, checker, probe and ceremony locate every helper they execute only from a trust anchor fixed per host."
+        ],
+        [
+          "SG-14:linux-server",
+          "The trust anchor is an absolute administrator-owned path."
+        ],
+        [
+          "SG-14:macos",
+          "The trust anchor is an absolute administrator-owned path."
+        ],
+        [
+          "SG-14:windows",
+          "The trust anchor is an absolute administrator-owned path."
+        ]
+      ],
       "reason": "The general rule names a trust anchor fixed per host. On macOS, Windows and the Linux server the anchor is the same administrator-owned absolute path as before, and each of those rows says so.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "Why: an administrator path is only as trustworthy as the bytes copied into it.",
-      "new": "Why: a trust anchor is only as trustworthy as the bytes put into it.",
+      "new": [
+        [
+          "SG-15",
+          "Why: a trust anchor is only as trustworthy as the bytes put into it."
+        ]
+      ],
       "reason": "The reason is stated for any trust anchor. It is not normative.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "The vitni binary is located only by an absolute administrator-owned path fixed per platform (SG-14): on macOS `/Library/Application Support/handsal/bin/vitni-verify`, checked like the pin (GP-10 `lstat` chain, root-owned, not group or other writable) before each spawn; on Linux, in the server build only (CF-10), `/opt/handsal/bin/vitni-verify`, checked the same way; on Windows `C:\\Program Files\\handsal\\vitni-verify.exe`.",
-      "new": "The vitni binary is located only from the trust anchor of its host (SG-14). || The vitni binary is at `/Library/Application Support/handsal/bin/vitni-verify`, an absolute administrator-owned path (SG-14), checked like the pin (GP-10 `lstat` chain, root-owned, not group or other writable) before each spawn. || In the server build only (CF-10), the vitni binary is at `/opt/handsal/bin/vitni-verify`, checked the same way. || The vitni binary is at `C:\\Program Files\\handsal\\vitni-verify.exe`.",
+      "new": [
+        [
+          "CF-05",
+          "The vitni binary is located only from the trust anchor of its host (SG-14)."
+        ],
+        [
+          "CF-05:macos",
+          "The vitni binary is at `/Library/Application Support/handsal/bin/vitni-verify`, an absolute administrator-owned path (SG-14), checked like the pin (GP-10 `lstat` chain, root-owned, not group or other writable) before each spawn."
+        ],
+        [
+          "CF-05:linux-server",
+          "In the server build only (CF-10), the vitni binary is at `/opt/handsal/bin/vitni-verify`, checked the same way."
+        ],
+        [
+          "CF-05:windows",
+          "The vitni binary is at `C:\\Program Files\\handsal\\vitni-verify.exe`."
+        ]
+      ],
       "reason": "The location of each desktop host moves into its row. The paths and the checks are the same.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "on a host that is not macOS, the code that its probe gives (`pin_probe_unavailable` on Windows, `pin_probe_unprotected` on WSL2, GP-11, GP-17), and nothing else runs;",
-      "new": "the code that the pin probe of the host gives when it cannot list pins, from the probe table of GP-10 (`pin_probe_unavailable` or `pin_probe_unprotected`, GP-14, GP-17), and nothing else runs;",
+      "new": [
+        [
+          "CF-19",
+          "the code that the pin probe of the host gives when it cannot list pins, as GP-17 and the rows of GP-10 give it (`pin_probe_unavailable` or `pin_probe_unprotected`, GP-14), and nothing else runs;"
+        ]
+      ],
       "reason": "The step reads the probe table instead of naming operating systems. A Windows host and a WSL2 host answer the same codes.",
-      "reviewed_by": "Kibukx 2026-12-06"
+      "reviewed_by": ""
     },
     {
       "old": "the pins.",
-      "new": "the pins, listed through the probe's `list` (GP-14).",
+      "new": [
+        [
+          "CF-19",
+          "the pins, listed through the probe's `list` (GP-14)."
+        ]
+      ],
       "reason": "The pins are listed through the probe of the host. The checks of the directory and of each pin are unchanged.",
       "reviewed_by": "Kibukx 2026-12-06"
     },
     {
       "old": "the signer.",
-      "new": "the signer, through the signer port (CF-20).",
+      "new": [
+        [
+          "CF-19",
+          "the signer, through the signer port (CF-20)."
+        ]
+      ],
       "reason": "The call to the signer is the port of CF-20. The sentences of the old step about the spawn moved word for word into CF-21.",
       "reviewed_by": "Kibukx 2026-12-06"
+    },
+    {
+      "old": "The macOS probe takes two test-only constructor arguments, a root path and the uid it treats as administrator (0 by default); neither is a command line flag, an environment variable or an input key, and the production build constructs the probe with the defaults.",
+      "new": [
+        [
+          "GP-14:macos",
+          "The macOS probe takes two test-only constructor arguments, a root path and the uid it treats as administrator (0 by default); neither is a command line flag, an environment variable or an input key, and the production build constructs the probe with the defaults."
+        ]
+      ],
+      "reason": "The sentence speaks of the macOS probe and now stands in the macos row.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "On macOS `sudo` passes the ceremony's standard input and output through: the helper reads the input line from stdin and writes the output line to stdout.",
+      "new": [
+        [
+          "GP-21:macos",
+          "On macOS `sudo` passes the ceremony's standard input and output through: the helper reads the input line from stdin and writes the output line to stdout."
+        ]
+      ],
+      "reason": "The channel of macOS moves into the macos row, word for word.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "On Windows a process started with `ShellExecuteEx` `runas` inherits no handles, so the ceremony first creates the named pipe `\\\\.\\pipe\\handsal-pin` as a byte-mode server with `FILE_FLAG_FIRST_PIPE_INSTANCE` and a DACL for the current user, SYSTEM and Administrators only.",
+      "new": [
+        [
+          "GP-21:windows",
+          "On Windows a process started with `ShellExecuteEx` `runas` inherits no handles, so the ceremony first creates the named pipe `\\\\.\\pipe\\handsal-pin` as a byte-mode server with `FILE_FLAG_FIRST_PIPE_INSTANCE` and a DACL for the current user, SYSTEM and Administrators only."
+        ]
+      ],
+      "reason": "The channel of Windows moves into the windows row, word for word.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "If that fails because the name exists, the ceremony fails before starting the helper.",
+      "new": [
+        [
+          "GP-21:windows",
+          "If that fails because the name exists, the ceremony fails before starting the helper."
+        ]
+      ],
+      "reason": "The channel of Windows moves into the windows row, word for word.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "It then starts `handsal-pin.exe` with `ShellExecuteEx` (`runas`, no parameters, `SEE_MASK_NOCLOSEPROCESS`), writes the input line to the pipe, reads the output line from it, and takes the exit code from the process handle.",
+      "new": [
+        [
+          "GP-21:windows",
+          "It then starts `handsal-pin.exe` with `ShellExecuteEx` (`runas`, no parameters, `SEE_MASK_NOCLOSEPROCESS`), writes the input line to the pipe, reads the output line from it, and takes the exit code from the process handle."
+        ]
+      ],
+      "reason": "The channel of Windows moves into the windows row, word for word.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "The helper connects to that fixed name as a client with `SECURITY_SQOS_PRESENT|SECURITY_IDENTIFICATION`, so the pipe server can never impersonate the elevated token, reads up to the first LF and writes its output line.",
+      "new": [
+        [
+          "GP-21:windows",
+          "The helper connects to that fixed name as a client with `SECURITY_SQOS_PRESENT|SECURITY_IDENTIFICATION`, so the pipe server can never impersonate the elevated token, reads up to the first LF and writes its output line."
+        ]
+      ],
+      "reason": "The channel of Windows moves into the windows row, word for word.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "No signer implements the Windows channel `CONOUT$` in this release; it is named here so that the first one that does has one meaning to meet.",
+      "new": [
+        [
+          "SG-07:windows",
+          "No signer implements the Windows channel `CONOUT$` in this release; it is named here so that the first one that does has one meaning to meet."
+        ]
+      ],
+      "reason": "The sentence speaks of the Windows channel and now stands in the windows row.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "The installer (SG-15) creates `handsal` and the directories of its own artifacts (`bin`, `lib`, `python`) with the GP-10 attributes, because the helper lives under `handsal` and cannot run before it exists.",
+      "new": [
+        [
+          "GP-21:macos",
+          "The installer (SG-15) creates `handsal` and the directories of its own artifacts (`bin`, `lib`, `python`) with the GP-10 attributes, because the helper lives under `handsal` and cannot run before it exists."
+        ],
+        [
+          "GP-21:windows",
+          "The installer (SG-15) creates `handsal` and the directories of its own artifacts (`bin`, `lib`, `python`) with the GP-10 attributes, because the helper lives under `handsal` and cannot run before it exists."
+        ]
+      ],
+      "reason": "Directory names are desktop facts: the sentence stands unchanged in the macos row and in the windows row.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "The helper is the only creator of `orgs` and of `pin.lock` on both platforms, and it creates `handsal` itself only when it finds it absent (a test root, or an installation that was cut short); the ceremony creates none of them.",
+      "new": [
+        [
+          "GP-21:macos",
+          "The helper is the only creator of `orgs` and of `pin.lock`, and it creates `handsal` itself only when it finds it absent (a test root, or an installation that was cut short); the ceremony creates none of them."
+        ],
+        [
+          "GP-21:windows",
+          "The helper is the only creator of `orgs` and of `pin.lock`, and it creates `handsal` itself only when it finds it absent (a test root, or an installation that was cut short); the ceremony creates none of them."
+        ]
+      ],
+      "reason": "Stands in each desktop row. The words \"on both platforms\" are dropped because a row is one platform.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "Derive the path from that `pin`'s `org` only (`<hex64>.pin` under `orgs`, GP-05).",
+      "new": [
+        [
+          "GP-21",
+          "Derive the path from that `pin`'s `org` only (GP-05)."
+        ],
+        [
+          "GP-21:macos",
+          "The path of step 2 is `<hex64>.pin` under `orgs`."
+        ],
+        [
+          "GP-21:windows",
+          "The path of step 2 is `<hex64>.pin` under `orgs`."
+        ]
+      ],
+      "reason": "The step stays in the body; the file path of each desktop host is in its row. The path is the same.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "On both platforms a same-user agent can replace the input on the channel (section 14, L5); the channel adds no property beyond that.",
+      "new": [
+        [
+          "GP-21:macos",
+          "A same-user agent can replace the input on the channel (section 14, L5); the channel adds no property beyond that."
+        ],
+        [
+          "GP-21:windows",
+          "A same-user agent can replace the input on the channel (section 14, L5); the channel adds no property beyond that."
+        ]
+      ],
+      "reason": "Stands in each desktop row without the words \"on both platforms\".",
+      "reviewed_by": ""
+    },
+    {
+      "old": "Files at administrator paths (`vitni-verify`, both pin helpers, the checker launcher `bin/handsal-check`, `lib/handsal-check.pyz`, the interpreter under `python/` with its `python/licenses/`, `handsal-sign.exe`, and on macOS `handsal-sign`, `handsal-ceremony` and `handsal-link`) are installed only by a person-run procedure that, before the privileged copy, computes the SHA-256 of each artifact (the interpreter as the one pinned archive, its licence texts as a gzip tar packed from the pinned notices) and compares it with the value published for the tag, read on a second device.",
+      "new": [
+        [
+          "SG-15:macos",
+          "Files at administrator paths (`vitni-verify`, both pin helpers, the checker launcher `bin/handsal-check`, `lib/handsal-check.pyz`, the interpreter under `python/` with its `python/licenses/`, `handsal-sign.exe`, and on macOS `handsal-sign`, `handsal-ceremony` and `handsal-link`) are installed only by a person-run procedure that, before the privileged copy, computes the SHA-256 of each artifact (the interpreter as the one pinned archive, its licence texts as a gzip tar packed from the pinned notices) and compares it with the value published for the tag, read on a second device."
+        ],
+        [
+          "SG-15:windows",
+          "The person-run procedure of the macos row applies to the Windows artifacts (`handsal-sign.exe`, `handsal-pin.exe`, `vitni-verify.exe` and `handsal-check`): the same hash check, read on a second device, before the privileged copy."
+        ],
+        [
+          "SG-15:windows",
+          "The other rules of that procedure hold here too: any mismatch aborts, it needs only stock tools at its fixed PATH and unpacks in staging, it never creates `orgs`, `pin.lock` or a store, artifacts built in a user-writable tree are never copied to an administrator path, and neither conformance executable is ever installed."
+        ]
+      ],
+      "reason": "The sentence stays unchanged in the macos row, and the windows row says that it holds for the Windows artifacts too, as it did when the text had no rows.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "Any mismatch aborts.",
+      "new": [
+        [
+          "SG-15:macos",
+          "Any mismatch aborts."
+        ],
+        [
+          "SG-15:windows",
+          "The person-run procedure of the macos row applies to the Windows artifacts (`handsal-sign.exe`, `handsal-pin.exe`, `vitni-verify.exe` and `handsal-check`): the same hash check, read on a second device, before the privileged copy."
+        ],
+        [
+          "SG-15:windows",
+          "The other rules of that procedure hold here too: any mismatch aborts, it needs only stock tools at its fixed PATH and unpacks in staging, it never creates `orgs`, `pin.lock` or a store, artifacts built in a user-writable tree are never copied to an administrator path, and neither conformance executable is ever installed."
+        ]
+      ],
+      "reason": "The sentence stays unchanged in the macos row, and the windows row says that it holds for the Windows artifacts too, as it did when the text had no rows.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "It needs only stock tools at its fixed PATH (checked before any privileged step) and unpacks in staging before creating anything at an administrator path, so a failure leaves them as they were.",
+      "new": [
+        [
+          "SG-15:macos",
+          "It needs only stock tools at its fixed PATH (checked before any privileged step) and unpacks in staging before creating anything at an administrator path, so a failure leaves them as they were."
+        ],
+        [
+          "SG-15:windows",
+          "The person-run procedure of the macos row applies to the Windows artifacts (`handsal-sign.exe`, `handsal-pin.exe`, `vitni-verify.exe` and `handsal-check`): the same hash check, read on a second device, before the privileged copy."
+        ],
+        [
+          "SG-15:windows",
+          "The other rules of that procedure hold here too: any mismatch aborts, it needs only stock tools at its fixed PATH and unpacks in staging, it never creates `orgs`, `pin.lock` or a store, artifacts built in a user-writable tree are never copied to an administrator path, and neither conformance executable is ever installed."
+        ]
+      ],
+      "reason": "The sentence stays unchanged in the macos row, and the windows row says that it holds for the Windows artifacts too, as it did when the text had no rows.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "The installer creates `handsal`, `bin`, `lib` and `python` owned by root, mode 0755 on macOS (GP-10), and never `orgs` or `pin.lock`, which belong to the pin helper (GP-21).",
+      "new": [
+        [
+          "SG-15:macos",
+          "The installer creates `handsal`, `bin`, `lib` and `python` owned by root, mode 0755 on macOS (GP-10), and never `orgs` or `pin.lock`, which belong to the pin helper (GP-21)."
+        ],
+        [
+          "SG-15:windows",
+          "The person-run procedure of the macos row applies to the Windows artifacts (`handsal-sign.exe`, `handsal-pin.exe`, `vitni-verify.exe` and `handsal-check`): the same hash check, read on a second device, before the privileged copy."
+        ],
+        [
+          "SG-15:windows",
+          "The other rules of that procedure hold here too: any mismatch aborts, it needs only stock tools at its fixed PATH and unpacks in staging, it never creates `orgs`, `pin.lock` or a store, artifacts built in a user-writable tree are never copied to an administrator path, and neither conformance executable is ever installed."
+        ]
+      ],
+      "reason": "The sentence stays unchanged in the macos row, and the windows row says that it holds for the Windows artifacts too, as it did when the text had no rows.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "It never creates a store, which is the user's and is made by `sync` (CF-09).",
+      "new": [
+        [
+          "SG-15:macos",
+          "It never creates a store, which is the user's and is made by `sync` (CF-09)."
+        ],
+        [
+          "SG-15:windows",
+          "The person-run procedure of the macos row applies to the Windows artifacts (`handsal-sign.exe`, `handsal-pin.exe`, `vitni-verify.exe` and `handsal-check`): the same hash check, read on a second device, before the privileged copy."
+        ],
+        [
+          "SG-15:windows",
+          "The other rules of that procedure hold here too: any mismatch aborts, it needs only stock tools at its fixed PATH and unpacks in staging, it never creates `orgs`, `pin.lock` or a store, artifacts built in a user-writable tree are never copied to an administrator path, and neither conformance executable is ever installed."
+        ]
+      ],
+      "reason": "The sentence stays unchanged in the macos row, and the windows row says that it holds for the Windows artifacts too, as it did when the text had no rows.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "Artifacts built in a user-writable tree are never copied to an administrator path, and neither conformance executable is ever installed.",
+      "new": [
+        [
+          "SG-15:macos",
+          "Artifacts built in a user-writable tree are never copied to an administrator path, and neither conformance executable is ever installed."
+        ],
+        [
+          "SG-15:windows",
+          "The person-run procedure of the macos row applies to the Windows artifacts (`handsal-sign.exe`, `handsal-pin.exe`, `vitni-verify.exe` and `handsal-check`): the same hash check, read on a second device, before the privileged copy."
+        ],
+        [
+          "SG-15:windows",
+          "The other rules of that procedure hold here too: any mismatch aborts, it needs only stock tools at its fixed PATH and unpacks in staging, it never creates `orgs`, `pin.lock` or a store, artifacts built in a user-writable tree are never copied to an administrator path, and neither conformance executable is ever installed."
+        ]
+      ],
+      "reason": "The sentence stays unchanged in the macos row, and the windows row says that it holds for the Windows artifacts too, as it did when the text had no rows.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "On macOS it removes `com.apple.quarantine` from every file and directory of the staged tree after the second hash check and before the move, never from the person's downloaded files, and an absent attribute is not an error: the published hash, read on a second device, is the control, and a binary that carries the attribute is refused at start by macOS though its bytes are the published ones.",
+      "new": [
+        [
+          "SG-15:macos",
+          "On macOS it removes `com.apple.quarantine` from every file and directory of the staged tree after the second hash check and before the move, never from the person's downloaded files, and an absent attribute is not an error: the published hash, read on a second device, is the control, and a binary that carries the attribute is refused at start by macOS though its bytes are the published ones."
+        ]
+      ],
+      "reason": "The quarantine attribute is a macOS fact.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "The Linux server artifact set (`vitni-verify`, `bin/handsal-check-server`, `lib/handsal-check-server.pyz`, the interpreter and its `python/licenses/`) is published as a closed list per platform; an image build installs it as root under `/opt/handsal` by the same procedure, with each hash checked against values pinned from the published list, and any mismatch aborts before the first copy.",
+      "new": [
+        [
+          "SG-15:linux-server",
+          "The Linux server artifact set (`vitni-verify`, `bin/handsal-check-server`, `lib/handsal-check-server.pyz`, the interpreter and its `python/licenses/`) is published as a closed list per platform; an image build installs it as root under `/opt/handsal` by the same procedure, with each hash checked against values pinned from the published list, and any mismatch aborts before the first copy."
+        ]
+      ],
+      "reason": "The sentence speaks of the server build and now stands in the linux-server row.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "The directory `orgs` is checked as GP-10 checks it, every ancestor to `/` included, else `pin_owner`; no pin is `pin_missing`.",
+      "new": [
+        [
+          "CF-19",
+          "On a desktop host the directory `orgs` is checked as GP-10 checks it, every ancestor to `/` included, else `pin_owner`; on every host, no pin is `pin_missing`."
+        ]
+      ],
+      "reason": "The directory check is scoped to the desktop hosts, which are the ones with an orgs directory. A missing pin is still pin_missing.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "",
+      "new": [
+        [
+          "GP-21",
+          "The row of the host names the directories and says who creates them."
+        ],
+        [
+          "GP-21",
+          "The row of the host says how the file is written and put in place."
+        ],
+        [
+          "GP-21",
+          "A phone writer (GP-27) is tested on a device with the same cases, and its fault injection is the test of GP-28."
+        ]
+      ],
+      "reason": "GP-21 keeps what every writer does in the body and points to the rows for names; the phone writer test sentence adds nothing for a desktop host.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "",
+      "new": [
+        [
+          "GP-10",
+          "Each row below names where the pin lives and which checks make `owner_ok` true on that host, and GP-14 is the probe that runs them."
+        ],
+        [
+          "GP-10",
+          "GIVEN an iOS or Android build that does not contain the phone probe WHEN its probe runs THEN `owner_ok:false`, `pin_probe_unavailable`, and no phone reports a machine enrolled."
+        ],
+        [
+          "GP-10:wsl2",
+          "The probe returns `{owner_ok:false, reason:\"pin_probe_unprotected\"}`, and no WSL2-side code decides ownership (GP-17)."
+        ],
+        [
+          "GP-10:linux-server",
+          "No pin location is defined here."
+        ],
+        [
+          "GP-10:linux-server",
+          "The probe returns `{owner_ok:false, reason:\"pin_probe_unavailable\"}` (GP-17), and the server build reads no pin (CF-10)."
+        ],
+        [
+          "GP-14",
+          "It also lists the pins it can read (`list`, CF-19 step 2)."
+        ],
+        [
+          "GP-17",
+          "The next sentence speaks of desktop hosts only, and a phone host answers by its row of GP-10 (GP-29)."
+        ]
+      ],
+      "reason": "The probe table and the answers of hosts without a probe. A desktop host answers as before.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "",
+      "new": [
+        [
+          "GP-12:wsl2",
+          "A WSL2 host has no pin writer of its own: the windows row applies, through interop, and WSL2 is not a boundary (GP-17)."
+        ],
+        [
+          "GP-12:linux-server",
+          "No pin writer exists: a Linux server holds no pin (CF-10)."
+        ]
+      ],
+      "reason": "Rows for the two hosts that write no pin. Neither had a writer before.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "",
+      "new": [
+        [
+          "SG-07",
+          "Render view."
+        ],
+        [
+          "SG-07",
+          "Where the display channel is a render view, the view shows the render bytes as given."
+        ],
+        [
+          "SG-07",
+          "It MUST NOT re-wrap, reflow, trim, truncate or normalize them."
+        ],
+        [
+          "SG-07",
+          "It scrolls vertically, and either scrolls horizontally or marks any visual soft wrap so that it cannot be read as a line break."
+        ],
+        [
+          "SG-07",
+          "Line 1 of the render goes unmodified into the OS prompt text."
+        ],
+        [
+          "SG-07",
+          "The view is shown before the biometric prompt is requested."
+        ],
+        [
+          "SG-07",
+          "A view that was not presented is the in-process form of no display channel, and the signer exits 4 with `no_display`."
+        ],
+        [
+          "SG-07",
+          "Whether the person must scroll to the end before the prompt is a product decision and not a rule of this profile."
+        ],
+        [
+          "SG-07",
+          "GIVEN a verdict draft WHEN the signer asks the platform to confirm on iOS or Android THEN the prompt text is line 1 of the render, the `first_line` that `render` returns for the same draft."
+        ],
+        [
+          "SG-07",
+          "GIVEN a render of 72 lines with `+ ` continuation lines WHEN shown in the render view THEN the displayed bytes equal the render bytes, with no re-wrap."
+        ]
+      ],
+      "reason": "The render view contract. No desktop display channel is a render view.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "",
+      "new": [
+        [
+          "SG-07:wsl2",
+          "The signer is the Windows signer, called through interop (SG-14), and its display channel is the one of the windows row."
+        ],
+        [
+          "SG-07:linux-server",
+          "No signer runs on this host."
+        ]
+      ],
+      "reason": "Rows for the two hosts that had no display of their own.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "",
+      "new": [
+        [
+          "SG-14:macos",
+          "The paths are these."
+        ],
+        [
+          "SG-14:windows",
+          "The paths are these."
+        ],
+        [
+          "SG-14:linux-server",
+          "The paths are these."
+        ],
+        [
+          "SG-14:linux-server",
+          "This is the server build (CF-10)."
+        ],
+        [
+          "SG-15",
+          "A binary is installed only by the install authority of its host, and what it installs is the closed artifact list of the release, checked against the value published for the tag."
+        ],
+        [
+          "SG-15:wsl2",
+          "A WSL2 host uses the Windows artifacts and the windows row (GP-17)."
+        ],
+        [
+          "CF-05:wsl2",
+          "The vitni binary is the Windows one, reached through the Windows row (SG-14)."
+        ]
+      ],
+      "reason": "Heading sentences and rows that restate where the helpers are and how they are installed.",
+      "reviewed_by": ""
+    },
+    {
+      "old": "",
+      "new": [
+        [
+          "CF-09",
+          "Each row below names where the store of its host lives and the permissions of that place."
+        ],
+        [
+          "CF-09:wsl2",
+          "A WSL2 host has no store of its own: the windows row says how a WSL2 consumer reaches `sync` (GP-17)."
+        ],
+        [
+          "CF-09:linux-server",
+          "The server build has no store (CF-10)."
+        ]
+      ],
+      "reason": "Rows and a heading sentence for the store. The server build had no store before (CF-10).",
+      "reviewed_by": ""
+    },
+    {
+      "old": "",
+      "new": [
+        [
+          "CF-19",
+          "Its adapter is the one of the host (CF-21, CF-22)."
+        ],
+        [
+          "CF-20",
+          "A caller reaches the installed signer through one port, whichever adapter carries the call (CF-21, CF-22)."
+        ],
+        [
+          "CF-20",
+          "The port is the contract of the answer, and an adapter only moves bytes."
+        ],
+        [
+          "CF-20",
+          "The call is `pubkey` of the signer (SG-03)."
+        ],
+        [
+          "CF-20",
+          "The port offers the commands of SG-01 and no other."
+        ],
+        [
+          "CF-20",
+          "It checks the answer of every command the same way: the framing, then at exit 0 the closed object of the command, or an SG-08 code that matches the exit code as a refusal with that code, and anything else is `signer_unavailable`."
+        ],
+        [
+          "CF-20",
+          "No call signs raw bytes and no call takes a signing context (SG-04), on any host and for good."
+        ],
+        [
+          "CF-20",
+          "Reason codes: `key_unavailable`, `signer_unavailable`."
+        ],
+        [
+          "CF-20",
+          "GIVEN a signer whose `kid` is not the thumbprint of its `sign` WHEN the port is called THEN `signer_unavailable`."
+        ],
+        [
+          "CF-20",
+          "GIVEN a signer with no key WHEN the port is called THEN `key_unavailable`."
+        ],
+        [
+          "CF-20",
+          "GIVEN an adapter WHEN its surface is read THEN it offers the commands of SG-01 and no call that signs raw bytes or takes a signing context."
+        ],
+        [
+          "CF-21",
+          "The spawn adapter is the adapter of the desktop hosts."
+        ],
+        [
+          "CF-21",
+          "A failed check, a spawn error, a timeout and an exit code other than 0 and 3 are `signer_unavailable` (CF-20)."
+        ],
+        [
+          "CF-21",
+          "Reason codes: `signer_unavailable`, `key_unavailable`."
+        ],
+        [
+          "CF-21",
+          "GIVEN a signer that fails the owner check WHEN `local-keys` runs THEN `signer_unavailable` and nothing is spawned."
+        ],
+        [
+          "CF-21",
+          "GIVEN a call WHEN the signer is spawned THEN its environment is empty."
+        ]
+      ],
+      "reason": "The signer port and the spawn adapter name what local-keys already did. The sentence on other commands concerns no desktop caller, which calls pubkey only.",
+      "reviewed_by": ""
     }
   ]
 }

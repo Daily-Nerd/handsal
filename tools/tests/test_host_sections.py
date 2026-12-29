@@ -14,6 +14,7 @@ a head sentence and a probe table with no operating system outside the table.
 """
 import json
 import re
+import subprocess
 import sys
 import unittest
 from functools import lru_cache
@@ -55,7 +56,7 @@ def host_lists():
 
 
 class VerbatimSurvival(unittest.TestCase):
-    """S0.1. The oracle: every desktop sentence of edition-6 survives, or is a reviewed rewording."""
+    """The oracle: every desktop sentence of edition-6 survives, or is a reviewed rewording."""
 
     def test_every_sentence_of_the_frozen_text_survives_or_is_reworded(self):
         try:
@@ -64,8 +65,7 @@ class VerbatimSurvival(unittest.TestCase):
             first = hs.sentences(old_requirements()[hs.SURVIVAL_IDS[0]])[0]
             self.fail("section 2.1 defines no host list, so no sentence of the frozen text has a row yet; "
                       "the first sentence waiting for one is %s: %r" % (hs.SURVIVAL_IDS[0], first))
-        missing, _ = hs.survival(old_requirements(), live_requirements(), host_ids, phone_ids,
-                                 hs.load_rewords())
+        missing = hs.survival(old_requirements(), live_requirements(), host_ids, phone_ids, hs.load_rewords())[0]
         self.assertEqual(len(missing), 0, "%d sentences of the frozen text are neither in the desktop text of "
                                           "their role nor on the reviewed reword list (first: %r)"
                          % (len(missing), missing[:1]))
@@ -76,18 +76,25 @@ class VerbatimSurvival(unittest.TestCase):
         except LookupError:
             self.assertEqual(hs.load_rewords(), [], "a reword entry exists but the host list does not")
             return
-        _, stale = hs.survival(old_requirements(), live_requirements(), host_ids, phone_ids, hs.load_rewords())
+        stale = hs.survival(old_requirements(), live_requirements(), host_ids, phone_ids, hs.load_rewords())[1]
         self.assertEqual(stale, [])
+
+    def test_every_sentence_the_desktop_text_gained_is_on_the_reviewed_list(self):
+        host_ids, phone_ids = host_lists()
+        unlisted = hs.survival(old_requirements(), live_requirements(), host_ids, phone_ids, hs.load_rewords())[2]
+        self.assertEqual(unlisted, [], "%d sentences (first: %r)" % (len(unlisted), unlisted[:1]))
 
     def test_every_reword_is_reviewed_by_the_owner(self):
         unreviewed = [e["old"] for e in hs.load_rewords() if not str(e.get("reviewed_by") or "").strip()]
-        self.assertEqual(unreviewed, [], "reword entries without reviewed_by (owner step S0.15)")
+        self.assertEqual(unreviewed, [], "reword entries without reviewed_by (the owner reviews each)")
 
     def test_every_reword_entry_has_the_four_members(self):
         for entry in hs.load_rewords():
             self.assertEqual(sorted(entry), ["new", "old", "reason", "reviewed_by"])
             self.assertTrue(entry["reason"].strip(), "an entry needs its reason: %r" % entry["old"])
-            self.assertTrue(entry["new"].strip(), "a sentence cannot be dropped, only reworded: %r" % entry["old"])
+            self.assertTrue(entry["new"], "a sentence cannot be dropped, only reworded: %r" % entry["old"])
+            for place, text in entry["new"]:
+                self.assertTrue(place.strip() and text.strip(), entry["old"])
 
     def test_the_frozen_text_is_read_from_the_release_the_catalog_names(self):
         self.assertEqual(hs.edition_tag("edition-6", ROOT), "v0.8.0")
@@ -103,48 +110,95 @@ class VerbatimSurvival(unittest.TestCase):
     # controls: the mechanism, on fixture text ----------------------------------------------------------------
 
     def trivially_restructured(self):
-        """The frozen text with its whitespace changed and rows appended: a restructure that moved no meaning."""
+        """The frozen text with its whitespace changed and a phone row appended: a restructure that moved no meaning."""
         new = {}
         for req_id, text in old_requirements().items():
             reflowed = "\n".join(line.replace(" ", "  ") + "  " for line in text.split("\n"))
-            new[req_id] = reflowed + "\n- ios: a row of the phone host.\n- macos: a row that adds a sentence.\n"
+            new[req_id] = reflowed + "\n- ios: a row of the phone host.\n"
         return new
 
+    def checked(self, new, rewords=()):
+        return hs.survival(old_requirements(), new, FIXTURE_HOSTS, FIXTURE_PHONES, list(rewords))
+
+    def first_gp12(self):
+        return hs.sentences(old_requirements()["GP-12"])[0]
+
     def test_control_a_trivially_restructured_copy_passes_with_an_empty_list(self):
-        missing, stale = hs.survival(old_requirements(), self.trivially_restructured(), FIXTURE_HOSTS,
-                                     FIXTURE_PHONES, [])
-        self.assertEqual((len(missing), len(stale)), (0, 0), (missing[:1], stale[:1]))
+        self.assertEqual(self.checked(self.trivially_restructured()), ([], [], []))
 
     def test_control_a_dropped_sentence_is_named(self):
         new = self.trivially_restructured()
-        target = hs.sentences(old_requirements()["GP-12"])[0]
-        new["GP-12"] = new["GP-12"].replace(target.replace(" ", "  "), "")
-        missing, _ = hs.survival(old_requirements(), new, FIXTURE_HOSTS, FIXTURE_PHONES, [])
-        self.assertIn(("GP-12", target), missing)
+        new["GP-12"] = new["GP-12"].replace(self.first_gp12().replace(" ", "  "), "")
+        self.assertIn(("GP-12", self.first_gp12()), self.checked(new)[0])
 
     def test_control_a_sentence_that_only_a_phone_row_keeps_is_missing(self):
         new = self.trivially_restructured()
-        target = hs.sentences(old_requirements()["GP-12"])[0]
+        target = self.first_gp12()
         cut = new["GP-12"].replace(target.replace(" ", "  "), "")
         new["GP-12"] = cut.replace("- ios: a row of the phone host.", "- ios: %s" % target)
-        missing, _ = hs.survival(old_requirements(), new, FIXTURE_HOSTS, FIXTURE_PHONES, [])
-        self.assertIn(("GP-12", target), missing)
+        self.assertIn(("GP-12", target), self.checked(new)[0])
+
+    def test_control_a_sentence_of_one_host_that_moves_to_another_is_missing(self):
+        old = hs.requirements("### GP-12 T\n\n- macOS: the pin is root owned.\n")
+        new = hs.requirements("### GP-12 T\n\n- windows: the pin is root owned.\n")
+        hosts, phones = ("macos", "windows", "ios"), ("ios",)
+        self.assertEqual(hs.survival(old, new, hosts, phones, [], ids=("GP-12",))[0],
+                         [("GP-12", "the pin is root owned.")])
+        entry = {"old": "the pin is root owned.", "new": [["GP-12:windows", "the pin is root owned."]]}
+        self.assertTrue(hs.survival(old, new, hosts, phones, [entry], ids=("GP-12",))[1],
+                        "no entry gives the sentence of one host to another")
 
     def test_control_a_listed_rewording_passes_and_a_stale_one_fails(self):
         new = self.trivially_restructured()
-        target = hs.sentences(old_requirements()["GP-12"])[0]
+        target = self.first_gp12()
         new["GP-12"] = new["GP-12"].replace(target.replace(" ", "  "), "A reworded sentence.")
-        entry = {"old": target, "new": "A reworded sentence.", "reason": "control", "reviewed_by": "x"}
-        missing, stale = hs.survival(old_requirements(), new, FIXTURE_HOSTS, FIXTURE_PHONES, [entry])
-        self.assertEqual((len(missing), len(stale)), (0, 0), (missing[:1], stale[:1]))
-        same = {"old": target, "new": target, "reason": "control", "reviewed_by": "x"}
-        _, stale = hs.survival(old_requirements(), self.trivially_restructured(), FIXTURE_HOSTS, FIXTURE_PHONES,
-                               [same])
-        self.assertTrue(stale, "an entry whose old and new text are the same must be stale")
-        typo = {"old": "A sentence the old text never had.", "new": "x", "reason": "control", "reviewed_by": "x"}
-        _, stale = hs.survival(old_requirements(), self.trivially_restructured(), FIXTURE_HOSTS, FIXTURE_PHONES,
-                               [typo])
-        self.assertTrue(stale)
+        entry = {"old": target, "new": [["GP-12", "A reworded sentence."]]}
+        self.assertEqual(self.checked(new, [entry]), ([], [], []))
+        whole = self.trivially_restructured()
+        self.assertTrue(self.checked(whole, [{"old": target, "new": [["GP-12", target]]}])[1],
+                        "an entry that changes nothing must be stale")
+        typo = {"old": "A sentence the old text never had.", "new": [["GP-12", target]]}
+        self.assertTrue(self.checked(whole, [typo])[1])
+        self.assertTrue(self.checked(whole, [{"old": "", "new": [["GP-12", "Not in the text."]]}])[1])
+
+    def findings(self, new):
+        host_ids, phone_ids = host_lists()
+        return sum(len(part) for part in hs.survival(old_requirements(), new, host_ids, phone_ids, hs.load_rewords()))
+
+    def swapped(self, req_id):
+        """The live text with the content of the macos row and of the windows row of one requirement exchanged."""
+        host_ids, _ = host_lists()
+        new = dict(live_requirements())
+        _, rows = hs.split_rows(new[req_id], host_ids)
+        macos, windows = "\n".join(rows["macos"]), "\n".join(rows["windows"])
+        swapped = new[req_id].replace(macos, "\0").replace(windows, "- windows:" + macos[len("- macos:"):])
+        new[req_id] = swapped.replace("\0", "- macos:" + windows[len("- windows:"):])
+        self.assertNotEqual(new[req_id], live_requirements()[req_id])
+        return new
+
+    def test_control_exchanged_desktop_rows_are_seen(self):
+        base = self.findings(live_requirements())
+        for req_id in ("GP-10", "GP-12", "GP-21", "SG-07", "CF-05"):
+            self.assertGreater(self.findings(self.swapped(req_id)), base, req_id)
+
+    def test_control_a_new_weakening_sentence_is_seen_in_a_row_and_in_a_body(self):
+        base = self.findings(live_requirements())
+        weak = " A member of the `staff` group MAY also write it."
+        row = dict(live_requirements())
+        row["GP-10"] = row["GP-10"].replace("`mode & 0o022 == 0`.\n- windows:", "`mode & 0o022 == 0`.%s\n- windows:" % weak)
+        body = dict(live_requirements())
+        body["GP-12"] = body["GP-12"].replace("No other component writes the pin.", "No other component writes the pin." + weak)
+        for new in (row, body):
+            self.assertNotEqual(new, dict(live_requirements()))
+            self.assertGreater(self.findings(new), base)
+
+    def test_control_a_citation_states_no_rule_but_a_frozen_one_may_not_vanish(self):
+        old = hs.requirements("### GP-12 T\n\nThe pin is owned. V: a/b\n")
+        hosts, phones = ("macos", "ios"), ("ios",)
+        kept = hs.requirements("### GP-12 T\n\nThe pin is owned. V: a/b\n- S9: V: c/d\n")
+        self.assertEqual(hs.survival(old, kept, hosts, phones, [], ids=("GP-12",)), ([], [], []))
+        gone = hs.requirements("### GP-12 T\n\nThe pin is owned.\n")
+        self.assertEqual(hs.survival(old, gone, hosts, phones, [], ids=("GP-12",))[0], [("GP-12", "V: a/b")])
 
     def test_the_sentence_boundaries_are_the_documented_ones(self):
         self.assertEqual(hs.sentences("- macOS: `/a/b.pin`. The next one. Third? Fourth!"),
@@ -155,7 +209,7 @@ class VerbatimSurvival(unittest.TestCase):
 
 
 class RoleTable(unittest.TestCase):
-    """S0.4. One map from role to ids, one map from placeholder to final id; both are in `tools/host_sections.py`."""
+    """One map from role to ids, in `tools/host_sections.py`."""
 
     def test_every_modified_requirement_is_in_exactly_one_role(self):
         for req_id in hs.MODIFIED_IDS:
@@ -167,24 +221,17 @@ class RoleTable(unittest.TestCase):
             for req_id in role.ids:
                 self.assertTrue(req_id in live_requirements(), "%s of role %s is not in the profile" % (req_id, role.name))
 
-    def test_every_final_id_is_an_active_requirement_with_a_heading(self):
+    def test_every_new_id_is_an_active_requirement_with_a_heading(self):
         data = json.loads((ROOT / "spec" / "requirements.json").read_text(encoding="utf-8"))
         active = {r["id"] for r in data["active"]}
-        for placeholder, final in hs.FINAL_IDS.items():
-            self.assertTrue(final in active, "%s -> %s is not an active id" % (placeholder, final))
-            self.assertTrue(final in live_requirements(), "%s -> %s has no heading in the profile" % (placeholder, final))
+        for req_id in hs.NEW_IDS:
+            self.assertTrue(req_id in active, "%s is not an active id" % req_id)
+            self.assertTrue(req_id in live_requirements(), "%s has no heading in the profile" % req_id)
 
-    def test_a_final_id_is_used_once_and_never_reused(self):
-        finals = list(hs.FINAL_IDS.values())
-        self.assertEqual(len(finals), len(set(finals)))
-        old = old_requirements()
-        for placeholder, final in hs.FINAL_IDS.items():
-            if placeholder != "CF-new-4":
-                self.assertFalse(final in old, "%s was issued before the change" % final)
-
-    def test_every_new_placeholder_family_matches_its_final_family(self):
-        for placeholder, final in hs.FINAL_IDS.items():
-            self.assertEqual(placeholder.split("-")[0], final.split("-")[0], placeholder)
+    def test_a_new_id_is_used_once_and_never_reused(self):
+        self.assertEqual(len(hs.NEW_IDS), len(set(hs.NEW_IDS)))
+        for req_id in hs.NEW_IDS:
+            self.assertFalse(req_id in old_requirements(), "%s was issued before the change" % req_id)
 
     def test_every_home_has_a_row_for_every_host(self):
         # the roles that carry host rows name their home requirement
@@ -194,7 +241,7 @@ class RoleTable(unittest.TestCase):
 
 
 class NewRequirements(unittest.TestCase):
-    """S0.12 and S0.13 and S0.14, the text that is new: the signer port, the phone signer, the phone pin, the classes."""
+    """The text that is new: the signer port, the phone signer, the phone pin, the classes."""
 
     def req(self, req_id):
         return live_requirements()[req_id]
@@ -203,10 +250,8 @@ class NewRequirements(unittest.TestCase):
         return [line for line in self.req(req_id).split("\n") if re.match(r"^- S\d+: ", line)]
 
     def test_every_new_requirement_has_scenarios_and_codes_or_none(self):
-        for placeholder, final in hs.FINAL_IDS.items():
-            if final == "CF-19":
-                continue
-            self.assertGreaterEqual(len(self.scenarios(final)), 1, "%s has no scenario" % final)
+        for req_id in hs.NEW_IDS:
+            self.assertGreaterEqual(len(self.scenarios(req_id)), 1, "%s has no scenario" % req_id)
 
     def test_the_signer_port_names_the_tests_of_the_desktop_behaviour_and_they_exist(self):
         refs = []
@@ -224,10 +269,15 @@ class NewRequirements(unittest.TestCase):
         self.assertIn("The port offers the commands of SG-01 and no other.", text)
         self.assertIn("No call signs raw bytes", text)
 
-    def test_the_in_process_adapter_cannot_return_unparsed_output_and_the_build_selects_it(self):
-        text = self.req("CF-22")
-        self.assertIn("cannot return", " ".join(self.scenarios("CF-22")))
-        self.assertIn("The build selects the adapter. No flag does.", text)
+    def test_the_in_process_adapter_only_moves_bytes_as_the_port_contract_says(self):
+        self.assertIn("an adapter only moves bytes", self.req("CF-20"))
+        body = self.req("CF-22").split("- S1:")[0]
+        self.assertIn("returns the exit code and the bytes of the line", body)
+        self.assertIn("it cannot return a parsed object", body)
+        for judged_by_the_adapter in ("It returns a parsed object", "It maps the exit codes", "It applies the thumbprint"):
+            self.assertNotIn(judged_by_the_adapter, body)
+        self.assertIn("no parsed value", " ".join(self.scenarios("CF-22")))
+        self.assertIn("The build selects the adapter. No flag does.", body)
 
     def test_the_phone_pin_has_a_tag_a_generation_a_ceremony_and_a_presence_path(self):
         self.assertIn("handsal-pin-tag/1", self.req("GP-25"))
@@ -250,15 +300,104 @@ class NewRequirements(unittest.TestCase):
     def test_no_new_requirement_introduces_a_reason_code(self):
         sec11 = live_text().split("## 11. Reason codes", 1)[1].split("## 12.", 1)[0]
         codes = set(re.findall(r"`([a-z][a-z0-9_]+)`", sec11))
-        for _placeholder, final in hs.FINAL_IDS.items():
+        for final in hs.NEW_IDS + ("CF-19",):
             line = [l for l in self.req(final).split("\n") if l.startswith("Reason codes:")]
             for l in line:
                 for code in re.findall(r"`([a-z][a-z0-9_]+)`", l):
                     self.assertTrue(code in codes, "%s names %s, which section 11 does not index" % (final, code))
 
 
+class OneAnswerPerHost(unittest.TestCase):
+    """The checker's answer on a host is stated once, and no sentence of it takes a host with a row back out."""
+
+    def test_gp17_scopes_its_default_to_the_desktop_hosts_and_says_it_once(self):
+        text = live_requirements()["GP-17"]
+        self.assertIn("speaks of desktop hosts only", text)
+        self.assertNotIn("A host that has a row of GP-10 with a probe answers by that row", text)
+        self.assertNotIn("The answer above is the answer of a host that has none", text)
+
+    def test_local_keys_and_the_probe_port_cite_that_statement(self):
+        self.assertIn("as GP-17 and the rows of GP-10 give it", live_requirements()["CF-19"])
+        self.assertIn("GP-17 gives the answer of the checker on each desktop host", live_requirements()["GP-14"])
+
+
+class DesktopPathsAreInDesktopRows(unittest.TestCase):
+    """GP-21: the body holds what every pin writer does; directory, lock file and path names are the rows'."""
+
+    NAMES = ("`orgs`", "pin.lock", "<hex64>.pin", "both platforms", "`bin`")
+
+    def split(self):
+        host_ids, _ = host_lists()
+        body, rows = hs.split_rows(live_requirements()["GP-21"], host_ids)
+        return "\n".join(body).split("\n- S1:")[0], {h: " ".join(lines) for h, lines in rows.items()}
+
+    def test_the_body_names_no_host_directory_lock_or_path(self):
+        body, _ = self.split()
+        for name in self.NAMES:
+            self.assertNotIn(name, body)
+
+    def test_each_writer_row_owns_its_path_and_its_lock(self):
+        _, rows = self.split()
+        for host in ("macos", "windows"):
+            for name in ("`orgs`", "`handsal/pin.lock`", "`<hex64>.pin` under `orgs`"):
+                self.assertIn(name, rows[host], host)
+            self.assertIn("The helper is the only creator of `orgs` and of `pin.lock`", rows[host], host)
+        for host in ("ios", "android"):
+            self.assertIn("`pins/<hex64>/`", rows[host])
+            self.assertIn("only creator of that directory and of the lock", rows[host])
+
+
+class OneMeaningOfTheGoodGeneration(unittest.TestCase):
+    def test_a_generation_is_good_while_its_key_exists_and_nothing_says_current(self):
+        self.assertNotIn("is the current one", live_requirements()["GP-25"])
+        self.assertIn("the tag key of that generation exists", live_requirements()["GP-25"])
+        self.assertIn("A generation is good exactly while its tag key exists", live_requirements()["GP-28"])
+
+
+class TheHostDefinitionSaysWhatHolds(unittest.TestCase):
+    """Section 2.1 names the requirements that hold a row for every host, and exactly those do."""
+
+    def test_the_named_requirements_have_every_row_and_no_other_is_claimed(self):
+        host_ids, _ = host_lists()
+        term = re.search(r"- \*\*host\*\*:.*", live_text()).group(0)
+        named = re.search(r"The requirements that hold those rows are (.*?)\. Another requirement", term)
+        self.assertIsNotNone(named, "section 2.1 does not name the requirements that hold the rows")
+        ids = set(re.findall(r"\b[A-Z]{2}-\d\d\b", named.group(1)))
+        complete = {i for i, text in live_requirements().items()
+                    if sorted(hs.split_rows(text, host_ids)[1]) == sorted(host_ids)}
+        self.assertEqual(ids, complete)
+
+
+class AClassEntryHoldsOnlyItsKeys(unittest.TestCase):
+    def test_the_note_and_the_line_1_statement_are_spec_text_not_entry_members(self):
+        self.assertNotIn("registry entry cites", live_requirements()["KC-11"])
+        self.assertIn("cites that note and states how line 1 is carried", live_requirements()["KC-11"])
+        self.assertIn("The carriage of line 1 is no member", live_requirements()["KC-12"])
+        self.assertNotIn("the entry of the class says so", live_text())
+
+
+class NoPlaceholderIds(unittest.TestCase):
+    """A placeholder id of a plan is no id: the repository names a requirement by the id it was given."""
+
+    PATTERN = re.compile(r"\b[A-Z]{2}-new-\d")
+
+    def test_no_tracked_file_holds_a_placeholder_id(self):
+        done = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True)
+        names = [n for n in done.stdout.decode("utf-8").split("\0") if n]
+        self.assertGreater(len(names), 100)
+        hits = []
+        for name in names:
+            path = ROOT / name
+            if path.is_file() and self.PATTERN.search(path.read_bytes().decode("utf-8", "replace")):
+                hits.append(name)
+        self.assertEqual(hits, [])
+
+    def test_control_the_pattern_sees_one(self):
+        self.assertTrue(self.PATTERN.search("(CF-" + "new-1)"))
+
+
 class LimitationEntries(unittest.TestCase):
-    """S0.12. L20 and L21 are two entries, with the restore caveat in L20."""
+    """L20 and L21 are two entries, with the restore caveat in L20."""
 
     def entry(self, number):
         found = re.search(r"(?ms)^- \*\*L%d\..*?(?=^- \*\*L\d+\.|^## )" % number, live_text())
@@ -284,7 +423,7 @@ class LimitationEntries(unittest.TestCase):
 
 
 class HostRulesBelongToTheRelease(unittest.TestCase):
-    """S0.11. GP-22 I6 and its pointers: host rows are rules of the release, never of a document's edition."""
+    """GP-22 I6 and its pointers: host rows are rules of the release, never of a document's edition."""
 
     def i6(self):
         text = live_requirements()["GP-22"]
@@ -325,7 +464,7 @@ class HostRulesBelongToTheRelease(unittest.TestCase):
 
 
 class RegistryAndLimitationProse(unittest.TestCase):
-    """S0.12. KC-01 and KC-02 make no release claim; the head sentence and the two limitations exist."""
+    """KC-01 and KC-02 make no release claim; the head sentence and the two limitations exist."""
 
     def test_kc01_and_kc02_do_not_say_the_first_release_is_macos_only(self):
         for req_id in ("KC-01", "KC-02"):
@@ -348,7 +487,7 @@ class RegistryAndLimitationProse(unittest.TestCase):
 
 
 class PhoneRowsText(unittest.TestCase):
-    """S0.14. The phone rows are written in full, and a placeholder never shares a sentence with the writer."""
+    """The phone rows are written in full, and a placeholder never shares a sentence with the writer."""
 
     def phone_rows(self, req_id):
         host_ids, phone_ids = host_lists()
@@ -395,7 +534,7 @@ class PhoneRowsText(unittest.TestCase):
 
 
 class DisplayAndHostWording(unittest.TestCase):
-    """S0.9 and S0.10. The render view contract, and the wording that follows the probe table."""
+    """The render view contract, and the wording that follows the probe table."""
 
     def test_the_render_view_contract_is_in_the_body_of_sg07(self):
         text = live_requirements()["SG-07"]
@@ -421,7 +560,7 @@ class DisplayAndHostWording(unittest.TestCase):
 
 
 class HostDefinition(unittest.TestCase):
-    """S0.5. The closed host list is defined once, in section 2.1, with the default answer for a host not on it."""
+    """The closed host list is defined once, in section 2.1, with the default answer for a host not on it."""
 
     def test_the_spec_defines_the_closed_host_list_and_the_phone_hosts(self):
         host_ids, phone_ids = host_lists()
@@ -444,7 +583,7 @@ class HostDefinition(unittest.TestCase):
 
 
 class EveryRoleHasEveryHost(unittest.TestCase):
-    """S0.2. A missing row fails."""
+    """A missing row fails."""
 
     def test_the_home_of_each_role_has_a_row_for_every_host(self):
         host_ids, _ = host_lists()
@@ -466,7 +605,7 @@ class EveryRoleHasEveryHost(unittest.TestCase):
 
 
 class NoMobileException(unittest.TestCase):
-    """S0.2. The word "mobile" is in no rule body, scenario or reason code of the profile."""
+    """The word "mobile" is in no rule body, scenario or reason code of the profile."""
 
     PATTERN = re.compile(r"\bmobile\b", re.I)
 
@@ -480,7 +619,7 @@ class NoMobileException(unittest.TestCase):
 
 
 class AdministratorOnlyInDesktopRows(unittest.TestCase):
-    """S0.2. "administrator" is in the desktop rows (and desktop-only requirements), never in a body or a phone row."""
+    """"administrator" is in the desktop rows (and desktop-only requirements), never in a body or a phone row."""
 
     PATTERN = re.compile(r"\badministrator", re.I)
 
@@ -523,7 +662,7 @@ class AdministratorOnlyInDesktopRows(unittest.TestCase):
 
 
 class NoHostBranchInTheText(unittest.TestCase):
-    """S0.2. The SG-04 head sentence names no platform and no transport; no CF-19 step names an operating system."""
+    """The SG-04 head sentence names no platform and no transport; no CF-19 step names an operating system."""
 
     def test_the_head_sentence_of_sg04_for_a_machine_without_a_store_names_no_platform_or_transport(self):
         found = [s for s in hs.sentences(live_requirements()["SG-04"]) if "machine without a store" in s]
@@ -544,7 +683,7 @@ class NoHostBranchInTheText(unittest.TestCase):
 
 
 class PhoneTrustRows(unittest.TestCase):
-    """S0.2. The phone rows of helper trust name the store and the code signature and refer to L21."""
+    """The phone rows of helper trust name the store and the code signature and refer to L21."""
 
     def test_the_phone_rows_of_sg14_and_sg15_name_the_store_the_signature_and_l21(self):
         host_ids, phone_ids = host_lists()

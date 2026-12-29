@@ -349,7 +349,7 @@ MUST_CARRY = (
     ("11. Reason codes", "`unsupported_method`, `unsupported_command`, `identity_mismatch`, `profile_not_current`, `key_exists` (2)"),
     # 25. batch 12: who creates what, one order of attachment checks, the key and the display, the ceremony bag, the QR
     ("GP-21", "The installer (SG-15) creates `handsal` and the directories of its own artifacts (`bin`, `lib`, `python`)"),
-    ("GP-21", "The helper is the only creator of `orgs` and of `pin.lock` on both platforms, and it creates `handsal` itself only when it finds it absent"),
+    ("GP-21", "The helper is the only creator of `orgs` and of `pin.lock`, and it creates `handsal` itself only when it finds it absent"),
     ("SG-15", "never `orgs` or `pin.lock`"),
     ("RN-09", "Order of checks."),
     ("RN-09", "the first defect wins"),
