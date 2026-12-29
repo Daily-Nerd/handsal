@@ -2,30 +2,36 @@
 //! the renderer and the command line contract. Nothing here touches a key, a prompt or an
 //! operating system API; the key backends live behind the commands that need them.
 
+pub mod act_scope;
 pub mod acts;
 pub mod agree;
 pub mod cli;
 pub mod commands;
 pub mod der;
 pub mod devicekey;
+pub mod display;
 pub mod draft;
 pub mod emit;
 pub mod encoding;
 pub mod forms;
 pub mod genesis;
 pub mod json;
+pub mod keybackend;
 pub mod limits;
 pub mod methods;
 pub mod person;
 pub mod policy;
 pub mod process;
 pub mod profiles;
+pub mod prompt_guard;
+pub mod public_verify;
 pub mod registry;
 pub mod render;
 pub mod render_attach;
 pub mod render_genesis;
 pub mod render_lines;
 pub mod sha256;
+pub mod sign;
 pub mod subset;
 pub mod text;
 pub mod value;

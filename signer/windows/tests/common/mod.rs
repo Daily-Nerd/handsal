@@ -5,6 +5,12 @@
 //! by the code that builds the real one.
 #![allow(dead_code)]
 
+pub mod acts;
+pub mod ecdsa;
+pub mod genesis_docs;
+pub mod p256;
+pub mod signer;
+
 use handsal_core::encoding;
 use handsal_core::json;
 use handsal_core::profiles::{self, CoreData, FrozenRow};

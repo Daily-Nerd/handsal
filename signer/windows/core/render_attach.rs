@@ -29,6 +29,7 @@
 use crate::acts::{self, ParsedAct, EXT_KEY};
 use crate::encoding;
 use crate::genesis;
+use crate::profiles::Profiles;
 use crate::methods;
 use crate::person;
 use crate::registry::Registry;
@@ -61,12 +62,12 @@ fn bytes(attachments: &Object, name: &str, inputs: &str) -> Checked<Vec<u8>> {
     Ok(raw)
 }
 
-fn document(attachments: &Object, name: &str, hash: &str) -> Checked<Doc> {
+fn document(attachments: &Object, name: &str, hash: &str, profiles: &Profiles) -> Checked<Doc> {
     let value = attachments.get(name).ok_or_else(missing)?;
     if genesis::doc_hash(value).ok().as_deref() != Some(hash) {
         return Err(mismatch());
     }
-    genesis::check_alone(value).map_err(|_| mismatch())?;
+    genesis::check_alone_in(value, profiles).map_err(|_| mismatch())?;
     render_genesis::read(value).map_err(|_| mismatch())
 }
 
@@ -221,6 +222,11 @@ fn render_person(input: &RenderInput) -> Checked<Rendered> {
 
 /// The `Rendered` of an input (RN-01), or a `Refusal` with the code of section 11.
 pub fn render(input: &RenderInput) -> Checked<Rendered> {
+    render_in(input, Profiles::standard())
+}
+
+/// `render` over a given edition table: the one an attached document is checked against.
+pub fn render_in(input: &RenderInput, profiles: &Profiles) -> Checked<Rendered> {
     if is_person(&input.payload) {
         return render_person(input);
     }
@@ -235,12 +241,12 @@ pub fn render(input: &RenderInput) -> Checked<Rendered> {
     let inputs = payload.get("inputs_hash").and_then(JValue::str).ok_or_else(schema)?;
 
     if method == methods::GENESIS_SIGN {
-        let doc = document(attachments, "document", inputs)?;
+        let doc = document(attachments, "document", inputs, profiles)?;
         // RN-09 Order of checks: the document fixes whether a head is due, and the act object's form
         // (head presence included) is decided before `previous` is read.
         check_act(payload, &input.kid, registry, Some(doc.prev.is_some()))?;
         let previous = match doc.prev.as_deref() {
-            Some(prev) => Some(document(attachments, "previous", prev)?),
+            Some(prev) => Some(document(attachments, "previous", prev, profiles)?),
             None => None,
         };
         let head = act_object(payload).and_then(|a| a.get("head")).and_then(|h| h.get("id")).and_then(JValue::str);

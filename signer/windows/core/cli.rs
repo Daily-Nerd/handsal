@@ -15,15 +15,21 @@
 
 use crate::agree::AgreementKey;
 use crate::commands;
+use crate::display::DisplayChannel;
 use crate::emit;
 use crate::json;
+use crate::keybackend::KeyBackend;
 use crate::limits::max_input;
 use crate::profiles::Profiles;
+use crate::prompt_guard::PromptGuard;
+use crate::public_verify::PublicVerify;
 use crate::registry::Registry;
 use crate::render::RenderInput;
 use crate::render_attach;
+use crate::sign;
 use crate::subset;
 use crate::value::{Checked, JValue, Refusal};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The person and key a signer is bound to at keygen (SG-03).
@@ -33,15 +39,27 @@ pub struct Identity {
     pub kid: String,
 }
 
+/// What a platform supplies for a signer that holds a key: all of it or none, so a signer cannot be built with a
+/// key and no way to show, verify or guard.
+pub struct Signer {
+    pub backend: Box<dyn KeyBackend>,
+    pub verify: Box<dyn PublicVerify>,
+    pub display: Box<dyn DisplayChannel>,
+    /// Shared by every environment of one process: the prompt limit is the process's (SG-10).
+    pub prompts: Arc<PromptGuard>,
+}
+
 /// What the signer owns and a caller never supplies: who it signs as, its clock, its randomness.
 pub struct Environment {
-    /// Bound at keygen. `None` until a key exists, and then `render` and `sign` answer `key_unavailable`.
+    /// An identity with no signing key, for `render` alone. A `signer` takes it from its key instead, and never
+    /// holds both. `None` with no signer: `render` answers `key_unavailable`.
     pub identity: Option<Identity>,
-    /// The registry id of the class of key the backend makes (SG-02). The backend is its one owner; none
-    /// ships yet (T6.6), so it is `None` and `version` is `internal`.
+    /// The class of a build that names one without a key backend (SG-02). A `signer` is its own owner of the class;
+    /// with neither, `version` is `internal`.
     key_class: Option<String>,
     /// The device's agreement key (SG-16), none until a backend supplies it.
     agreement: Option<Box<dyn AgreementKey>>,
+    signer: Option<Signer>,
     now: Box<dyn Fn() -> i64>,
     nonce: Box<dyn Fn() -> Checked<String>>,
     /// The editions this signer implements (SG-02, SG-12). The build's own table unless a test injects another.
@@ -50,7 +68,7 @@ pub struct Environment {
 
 impl Environment {
     pub fn new(identity: Option<Identity>, now: Box<dyn Fn() -> i64>, nonce: Box<dyn Fn() -> Checked<String>>) -> Environment {
-        Environment { identity, key_class: None, agreement: None, now, nonce, profiles: Profiles::standard() }
+        Environment { identity, key_class: None, agreement: None, signer: None, now, nonce, profiles: Profiles::standard() }
     }
 
     /// Replaces the edition table, for a test of a set the build does not embed.
@@ -62,17 +80,35 @@ impl Environment {
     /// Names the class of the key backend. A class the registry does not hold is a bug in the backend, so it
     /// stops the process here instead of printing a class no verifier knows.
     pub fn with_key_class(mut self, class: &str) -> Environment {
-        if Registry::standard().lookup_class(class, false).is_none() {
-            panic!("key class {} is not in the registry", class);
-        }
+        assert!(self.signer.is_none(), "the signer's backend names the key class");
+        registered(class);
         self.key_class = Some(class.to_string());
         self
     }
 
     /// Hands the environment the device's agreement key, the one `agree` uses (SG-16).
     pub fn with_agreement_key(mut self, key: Box<dyn AgreementKey>) -> Environment {
+        assert!(self.signer.is_none(), "the signer's backend holds the agreement key");
         self.agreement = Some(key);
         self
+    }
+
+    /// Makes this a signer with a key. Whatever it replaces must not be set as well: the backend is the one owner
+    /// of who signs, the class and the agreement key.
+    pub fn with_signer(mut self, signer: Signer) -> Environment {
+        assert!(self.identity.is_none() && self.key_class.is_none() && self.agreement.is_none(), "a signer owns its key");
+        registered(signer.backend.key_class());
+        self.signer = Some(signer);
+        self
+    }
+
+    pub(crate) fn signer(&self) -> Option<&Signer> {
+        self.signer.as_ref()
+    }
+
+    /// The editions this signer implements.
+    pub(crate) fn profiles(&self) -> &'static Profiles {
+        self.profiles
     }
 
     /// The agreement key, `None` while no key is bound.
@@ -85,8 +121,8 @@ impl Environment {
         Environment::new(identity, Box::new(move || now), Box::new(move || Ok(nonce.clone())))
     }
 
-    /// No key and no entropy source: this core ships none. The key backend (T6.6) supplies the
-    /// identity and a CSPRNG; until then `render` stops at `key_unavailable` before any nonce is
+    /// No key and no entropy source: this core ships none. A platform's signer supplies the
+    /// key and a CSPRNG; in a build without one `render` stops at `key_unavailable` before any nonce is
     /// drawn, and a draw would be `internal`, never a made-up value.
     pub fn unbound() -> Environment {
         let clock = || SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
@@ -108,6 +144,14 @@ impl Environment {
     }
 }
 
+/// A class the registry does not hold is a bug in the backend, so it stops the process here instead of printing a
+/// class no verifier knows.
+fn registered(class: &str) {
+    if Registry::standard().lookup_class(class, false).is_none() {
+        panic!("key class {} is not in the registry", class);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub exit: i32,
@@ -117,7 +161,7 @@ pub struct Outcome {
 /// stdin, read once and only when the command needs it. A failed read is `internal`.
 pub type ReadStdin<'a> = &'a mut dyn FnMut() -> Checked<Vec<u8>>;
 
-const REFUSED_INPUT: [&str; 8] = [
+const REFUSED_INPUT: [&str; 9] = [
     "schema_refused",
     "render_refused",
     "attachment_missing",
@@ -126,6 +170,7 @@ const REFUSED_INPUT: [&str; 8] = [
     "unsupported_command",
     "identity_mismatch",
     "key_exists",
+    "profile_not_current",
 ];
 
 /// Codes the checker-form renderer and the validators use; the signer says `schema_refused`.
@@ -177,7 +222,8 @@ fn read_object(bytes: &[u8]) -> Checked<JValue> {
 }
 
 fn version(environment: &Environment) -> Checked<JValue> {
-    let class = environment.key_class.as_deref().ok_or_else(|| Refusal::new("internal"))?;
+    let class = environment.signer.as_ref().map(|s| s.backend.key_class()).or(environment.key_class.as_deref());
+    let class = class.ok_or_else(|| Refusal::new("internal"))?;
     let hashes = environment.profiles.production_hashes();
     Ok(JValue::Object(
         [
@@ -203,8 +249,11 @@ pub fn run(args: &[String], read_stdin: ReadStdin, environment: &Environment) ->
         "emit" => finish(input().and_then(|v| commands::emit(&v))),
         "render" => finish(input().and_then(|v| commands::render(&v, environment))),
         "agree" => finish(input().and_then(|v| commands::agree(&v, environment))),
-        // The key backend is a later task (T6.6); until it exists these cannot do their work.
-        "keygen" | "pubkey" | "sign" => outcome_for(Refusal::new("internal")),
+        // a build with no key backend cannot do this work, and reads nothing
+        "keygen" | "pubkey" | "sign" if environment.signer.is_none() => outcome_for(Refusal::new("internal")),
+        "keygen" => finish(input().and_then(|v| sign::keygen(&v, environment))),
+        "pubkey" => finish(sign::pubkey(environment)),
+        "sign" => finish(input().and_then(|v| sign::sign(&v, environment))),
         _ => unsupported_command(),
     }
 }

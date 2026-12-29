@@ -199,14 +199,26 @@ fn jws_parts(text: &str) -> Checked<(String, Vec<u8>)> {
     Ok((kid, decoded.swap_remove(1)))
 }
 
-/// The `ParsedAct` of `text`, whose method must be in `wanted`, else a `Refusal`.
-pub fn parse(text: &str, registry: &Registry, wanted: &[&str], head_present: Option<bool>) -> Checked<ParsedAct> {
+/// A JWS of this profile read as far as its canonical payload: what the act reader and the person reader share.
+pub(crate) struct Opened {
+    pub kid: String,
+    pub payload_bytes: Vec<u8>,
+    pub value: JValue,
+}
+
+pub(crate) fn open(text: &str) -> Checked<Opened> {
     let (kid, payload_bytes) = jws_parts(text)?;
     let value = match subset::parse(&payload_bytes, max_payload()) {
         Ok(v) => v,
         Err(SubsetFailure::TooLarge) => return Err(Refusal::new("payload_too_large")),
         Err(SubsetFailure::NotCanonical) => return Err(Refusal::new("payload_not_canonical_subset")),
     };
+    Ok(Opened { kid, payload_bytes, value })
+}
+
+/// The `ParsedAct` of `text`, whose method must be in `wanted`, else a `Refusal`.
+pub fn parse(text: &str, registry: &Registry, wanted: &[&str], head_present: Option<bool>) -> Checked<ParsedAct> {
+    let Opened { kid, payload_bytes, value } = open(text)?;
     let payload = value.dict().ok_or(Refusal::new("payload_not_canonical_subset"))?;
     check_envelope(&value, EXT_KEY)?;
     let method = payload["method"].str().ok_or_else(refuse)?;
