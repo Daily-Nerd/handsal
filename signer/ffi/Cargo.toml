@@ -1,0 +1,25 @@
+[package]
+name = "handsal-ffi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "C ABI of the handsal signer for a library that embeds it"
+
+# The two libraries differ in one constant, the key class. `shipped` is the one an app links; `devicetest` is
+# linked by the device test app alone.
+[workspace]
+members = ["shipped", "devicetest"]
+
+[dependencies]
+handsal-sign = { path = "../windows" }
+
+# A panic is a fault of the signer. The process stops: nothing is returned, nothing unwinds into C or Java, the
+# kernel releases the prompt lock, and a half-made key is one of the defined partial states of the key store.
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+
+[dev-dependencies]
+handsal-sign = { path = "../windows" }

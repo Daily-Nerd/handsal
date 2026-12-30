@@ -1,0 +1,14 @@
+[package]
+name = "handsal-ffi-devicetest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# the Android build installs this as libhandsal_ffi.so, so one C binding links either variant
+[lib]
+name = "handsal_ffi_devicetest"
+crate-type = ["cdylib"]
+
+[dependencies]
+handsal-ffi = { path = ".." }
+handsal-sign = { path = "../../windows" }

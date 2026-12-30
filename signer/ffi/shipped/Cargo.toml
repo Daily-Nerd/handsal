@@ -1,0 +1,13 @@
+[package]
+name = "handsal-ffi-shipped"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# both variants build a library of the same name, into different target paths, so one C binding links either
+[lib]
+name = "handsal_ffi"
+crate-type = ["cdylib"]
+
+[dependencies]
+handsal-ffi = { path = ".." }
