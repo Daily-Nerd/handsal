@@ -11,6 +11,8 @@
 //! Failure modes: `method_unknown` for another method, then `schema` or `body_schema`, as ACT-07 and
 //! ACT-10 say.
 
+use crate::acts::{self, Opened, ParsedAct};
+use crate::encoding;
 use crate::registry::{schema, Form, Registry, SchemaNode};
 use crate::value::{Checked, JValue, Refusal};
 use std::collections::BTreeMap;
@@ -39,6 +41,23 @@ fn statement_node() -> SchemaNode {
         ("expires", SchemaNode::Leaf(Form::Time)),
         ("kid", SchemaNode::Leaf(Form::Kid)),
     ])
+}
+
+/// A person statement read once: the JWS, the canonical payload, the envelope, the form. The receipt id is the
+/// identity (ACT-12). A statement has no parent.
+pub fn parse(text: &str) -> Checked<ParsedAct> {
+    let Opened { kid, payload_bytes, value } = acts::open(text)?;
+    let payload = value.dict().ok_or(Refusal::new("payload_not_canonical_subset"))?;
+    acts::check_envelope(&value, EXT_KEY)?;
+    check_form(payload, &kid)?;
+    let performer = payload.get("performer_id").and_then(JValue::str).ok_or(Refusal::new("schema"))?.to_string();
+    Ok(ParsedAct {
+        payload: payload.clone(),
+        method: METHOD.to_string(),
+        id: encoding::hashstr(&payload_bytes),
+        performer,
+        parent: None,
+    })
 }
 
 /// The object under the ext key of a payload whose envelope passed `acts::check_envelope(payload, EXT_KEY)`:

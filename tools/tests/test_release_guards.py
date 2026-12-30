@@ -1,9 +1,9 @@
 """Release guards for the profile set (GP-22, CF-09, SG-17).
 
 A founding release must not ship without three things that nothing else would notice missing: the tests that
-prove the foreign-successor rule, the catalog prefix test in the tag job, and the Rust obligation that a future
-`sign` resolves profiles. Each guard is a function over text, so it is seen red against a planted drift in a
-throwaway copy (a test renamed, a step dropped, a `sign` written without the obligation) and then run over the
+prove the foreign-successor rule, the catalog prefix test in the tag job, and the Rust obligation that `sign`
+resolves profiles (SG-17). Each guard is a function over text, so it is seen red against a planted drift in a
+throwaway copy (a test renamed, a step dropped, a `sign` without the obligation) and then run over the
 real files.
 """
 import re
@@ -18,13 +18,13 @@ SPEC = "spec/profile-interfaces.md"
 SYNC_TESTS = "checker/python/tests/test_sync.py"
 SET_TESTS = "checker/python/tests/test_profile_set.py"
 WORKFLOW = ".github/workflows/linux-server.yml"
-RUST_CLI = "signer/windows/core/cli.rs"
-RUST_CLI_TESTS = "signer/windows/tests/cli.rs"
-RUST_CORE = "signer/windows/core"
+SIGNER_SPEC = "spec/profile-part3.md"
+RUST_SIGN = "signer/windows/core/sign.rs"
+RUST_PROFILES = "signer/windows/core/profiles.rs"
+RUST_SIGN_TESTS = "signer/windows/tests/sign.rs"
 PREFIX_TESTS = ("test_a_release_keeps_every_edition_the_previous_tag_listed",
                 "test_this_release_extends_the_catalog_of_the_previous_tag")
 FOREIGN_SCENARIOS = range(29, 36)   # CF-09 S29 to S35, the foreign-successor rule
-LOCK = "sign_is_still_the_internal_stub_until_a_rust_signer_resolves_profiles"
 
 
 def read(rel):
@@ -57,24 +57,26 @@ def tag_job_problems(workflow, set_tests):
     return problems
 
 
-def rust_sign_problems(cli, cli_tests, core):
-    """The Rust obligation: while `sign` is the `internal` stub the lock test stays and names the obligation; once a
-    `sign` exists the core resolves profiles through `Profiles::resolve` and answers `profile_not_current`."""
-    stub = re.search(r'"sign"\s*=>\s*outcome_for\(Refusal::new\("internal"\)\)', cli)
-    if stub:
-        problems = []
-        body = re.search(r"fn %s\(\) \{(.*?)\n\}" % LOCK, cli_tests, re.S)
-        if not body:
-            return ["the lock test %s is gone while sign is still the internal stub" % LOCK]
-        for words in ("Profiles::resolve", "profile_not_current"):
-            if words not in body.group(1):
-                problems.append("the lock test no longer names %s" % words)
-        return problems
+def sg17_tests(spec):
+    """The sign tests SG-17 cites, under the snake_case name a Rust twin carries (no second list)."""
+    section = re.search(r"^### SG-17 .*?(?=^##|\Z)", spec, re.M | re.S)
+    cited = re.findall(r"SignTests\.swift::(\w+)", section.group(0)) if section else []
+    return [re.sub(r"(?=[A-Z])", "_", name).lower() for name in cited]
+
+
+def rust_sign_problems(spec, sign, profiles, tests):
+    """The Rust obligation: `sign` answers `profile_not_current` from `is_current_production`, which resolves the hash
+    through `Profiles::resolve`, and every SG-17 scenario that has a sign test has its twin here."""
     problems = []
-    if not re.search(r"Profiles::resolve|\.resolve\(", core):
-        problems.append("a Rust sign exists and never calls Profiles::resolve")
-    if "profile_not_current" not in core:
-        problems.append("a Rust sign exists and never answers profile_not_current")
+    if not re.search(r"is_current_production\(\w+\)", sign) or "profile_not_current" not in sign:
+        problems.append("the Rust sign does not refuse an original that is not of the current production profile")
+    body = re.search(r"fn is_current_production\(.*?\n    \}", profiles, re.S)
+    if not body or "self.resolve(" not in body.group(0):
+        problems.append("is_current_production does not resolve the hash through Profiles::resolve")
+    cited = sg17_tests(spec)
+    if not cited:
+        problems.append("SG-17 cites no sign test")
+    problems += ["no Rust twin of %s" % n for n in cited if not re.search(r"#\[test\]\nfn %s\(" % n, tests)]
     return problems
 
 
@@ -116,26 +118,27 @@ class TagJob(unittest.TestCase):
 
 
 class RustSignObligation(unittest.TestCase):
-    def core(self):
-        return "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / RUST_CORE).glob("*.rs")))
+    def files(self):
+        return [read(SIGNER_SPEC), read(RUST_SIGN), read(RUST_PROFILES), read(RUST_SIGN_TESTS)]
 
-    def test_the_rust_sign_is_the_stub_with_its_lock_or_it_resolves_profiles(self):
-        self.assertEqual(rust_sign_problems(read(RUST_CLI), read(RUST_CLI_TESTS), self.core()), [])
+    def test_the_rust_sign_resolves_profiles_and_has_the_sg17_twins(self):
+        self.assertEqual(rust_sign_problems(*self.files()), [])
 
-    def test_a_sign_written_without_the_obligation_is_seen(self):
-        cli = read(RUST_CLI)
-        written = cli.replace('"keygen" | "pubkey" | "sign" => outcome_for(Refusal::new("internal"))',
-                              '"keygen" | "pubkey" => outcome_for(Refusal::new("internal")),\n        "sign" => finish(Ok(JValue::Null))')
-        self.assertNotEqual(written, cli)
-        self.assertEqual(len(rust_sign_problems(written, read(RUST_CLI_TESTS), "fn sign() {}")), 2)
-        ok = rust_sign_problems(written, read(RUST_CLI_TESTS), "Profiles::resolve(h) ... profile_not_current")
-        self.assertEqual(ok, [])
-
-    def test_a_deleted_or_blunted_lock_is_seen(self):
-        tests = read(RUST_CLI_TESTS)
-        self.assertNotEqual(rust_sign_problems(read(RUST_CLI), tests.replace("fn %s(" % LOCK, "fn renamed("), ""), [])
-        blunt = tests.replace("Profiles::resolve", "the resolver")
-        self.assertEqual(rust_sign_problems(read(RUST_CLI), blunt, ""), ["the lock test no longer names Profiles::resolve"])
+    def test_a_dropped_refusal_resolution_or_twin_is_seen(self):
+        spec, sign, profiles, tests = self.files()
+        twin = sg17_tests(spec)[0]
+        plants = {
+            "the edition check dropped": (spec, sign.replace("is_current_production(", "any_hash("), profiles, tests),
+            "the refusal renamed": (spec, sign.replace("profile_not_current", "internal"), profiles, tests),
+            "a hash compared outside resolve": (spec, sign, profiles.replace("self.resolve(hash)", "self.first(hash)"), tests),
+            "a twin renamed": (spec, sign, profiles, tests.replace("fn %s(" % twin, "fn renamed(")),
+            "a twin no longer a test": (spec, sign, profiles, tests.replace("#[test]\nfn %s(" % twin, "fn %s(" % twin)),
+            "the spec section gone": (spec.replace("### SG-17 ", "### gone "), sign, profiles, tests),
+        }
+        for what, files in plants.items():
+            with self.subTest(what):
+                self.assertNotEqual(files, (spec, sign, profiles, tests))
+                self.assertNotEqual(rust_sign_problems(*files), [])
 
 
 if __name__ == "__main__":

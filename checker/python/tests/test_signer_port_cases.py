@@ -1,7 +1,8 @@
 """Signer port: every `(exit, line)` of the shared case table gives its typed result.
 
-The table is `conformance/fixtures/signer-port-cases.json`, read through `signer_port_table`. These are the only tests
-that read it today; a signer port in another language is to read the same file. Here each case is handed to the port as the answer of a spawned signer, so the cases are proved
+The table is `conformance/fixtures/signer-port-cases.json`, read through `signer_port_table`. The Rust port's tests
+(`signer/windows/tests/signer_port.rs`) read the same file.
+Here each case is handed to the port as the answer of a spawned signer, so the cases are proved
 against the one contract layer that every adapter goes through. No expected value is written in this file: the table
 owns the cases and the results, the port owns the object, and the object of a case that must be accepted is the line
 read back.
@@ -28,13 +29,13 @@ def through_the_port(case):
     """`('object', obj)`, `('key_unavailable', None)` or `('signer_unavailable', None)` for `case`."""
     port = signer_port.SignerCli(PATH, owner_check=lambda path: None)
     with mock.patch.object(signer_port.subprocess, "run", spawned(case)):
-        return table.outcome(port.pubkey)
+        return table.outcome(getattr(port, case.command))
 
 
 class Table(unittest.TestCase):
     def test_the_table_has_every_shape_of_case_the_contract_names(self):
         cases = table.load()
-        self.assertEqual({case.command for case in cases}, {"pubkey"})
+        self.assertEqual({case.command for case in cases}, {"pubkey", "version", "emit", "sign"})
         for result in json.loads(table.TABLE.read_text(encoding="utf-8"))["results"]:
             self.assertTrue([case for case in cases if case.expect == result], "no case expects %s" % result)
         ids = {case.id for case in cases}
@@ -66,10 +67,17 @@ class Table(unittest.TestCase):
                 table.parse(bad)
 
 
+def cases_of_the_port():
+    return table.offered(signer_port.SignerPort, table.load())
+
+
 class EveryCase(unittest.TestCase):
+    def test_the_port_offers_pubkey_and_every_row_of_it_runs(self):
+        # a new call on the port changes this list, and its rows then run below
+        self.assertEqual({case.command for case in cases_of_the_port()}, {"pubkey"})
+
     def test_every_case_gives_its_typed_result(self):
-        cases = table.load()
-        for case in cases:
+        for case in cases_of_the_port():
             with self.subTest(case.id):
                 got, obj = through_the_port(case)
                 self.assertEqual(got, case.expect)
@@ -77,7 +85,7 @@ class EveryCase(unittest.TestCase):
                     self.assertEqual(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n", case.line)
 
     def test_a_refusal_never_carries_an_object_and_an_answer_is_never_a_default(self):
-        for case in table.load():
+        for case in cases_of_the_port():
             got, obj = through_the_port(case)
             self.assertEqual(obj is None, got != "object", case.id)
 

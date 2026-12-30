@@ -102,9 +102,9 @@ class Surface(unittest.TestCase):
 
 class SameContract(unittest.TestCase):
     def test_an_in_memory_transport_gives_the_result_of_the_spawn_path_for_every_case_of_the_table(self):
-        for case in table.load():
+        for case in table.offered(signer_port.SignerPort, table.load()):
             with self.subTest(case.id):
-                memory = table.outcome(signer_port.SignerPort(InMemory(case.exit, case.line)).pubkey)
+                memory = table.outcome(getattr(signer_port.SignerPort(InMemory(case.exit, case.line)), case.command))
                 self.assertEqual(memory, through_the_port(case))
                 self.assertEqual(memory[0], case.expect)
 

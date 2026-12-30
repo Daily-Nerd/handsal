@@ -2,12 +2,13 @@
 //! (RN-01, SG-04). Each is a function from one parsed input object to one result object.
 
 use crate::agree;
-use crate::cli::Environment;
+use crate::cli::{Environment, Identity};
 use crate::draft::{self, Drafted, Fixed};
 use crate::forms;
 use crate::person;
-use crate::render::RenderInput;
+use crate::render::{RenderInput, Rendered};
 use crate::render_attach;
+use crate::sign;
 use crate::value::{Checked, JValue, Refusal};
 use std::collections::BTreeSet;
 
@@ -15,7 +16,7 @@ fn refused() -> Refusal {
     Refusal::new("schema_refused")
 }
 
-fn closed<'a>(input: &'a JValue, keys: &[&str]) -> Checked<&'a std::collections::BTreeMap<String, JValue>> {
+pub(crate) fn closed<'a>(input: &'a JValue, keys: &[&str]) -> Checked<&'a std::collections::BTreeMap<String, JValue>> {
     let top = input.dict().ok_or_else(refused)?;
     let have: BTreeSet<&str> = top.keys().map(String::as_str).collect();
     if have != keys.iter().copied().collect::<BTreeSet<_>>() {
@@ -50,32 +51,58 @@ pub fn emit(input: &JValue) -> Checked<JValue> {
     Ok(JValue::Object([("payload_hex".to_string(), JValue::String(hex))].into()))
 }
 
+/// What `render` shows and `sign` signs, built from one draft in one place, so the signer cannot show one thing and
+/// sign another.
+pub(crate) struct Prepared<K> {
+    pub drafted: Drafted,
+    pub attachments: JValue,
+    /// What `bind` handed back with the identity.
+    pub key: K,
+    pub method: String,
+    pub payload: JValue,
+    pub payload_bytes: Vec<u8>,
+    pub rendered: Rendered,
+}
+
+/// SG-08 steps 1 to 4: the closed object and the draft, the bound key (`bind`), the payload from draft, attachments
+/// and the signer's own values, then the render. `before_render` is step 3a, which only `sign` has.
+pub(crate) fn prepare<K>(
+    input: &JValue,
+    environment: &Environment,
+    bind: impl FnOnce() -> Checked<(Identity, K)>,
+    before_render: impl FnOnce(&str, &JValue) -> Checked<()>,
+) -> Checked<Prepared<K>> {
+    let top = closed(input, &["attachments", "draft"])?;
+    let attachments = top["attachments"].clone();
+    let drafted = Drafted::read(&top["draft"])?;
+    let (identity, key) = bind()?;
+    let fixed = Fixed {
+        kid: identity.kid.clone(),
+        nonce: environment.nonce()?,
+        performer: identity.performer,
+        ts: forms::time(environment.now()),
+    };
+    // A person statement names the current production edition: the signer's own choice, never the caller's.
+    let (method, payload) = match &drafted {
+        Drafted::Act(act) => (act.method.clone(), draft::build(act, &attachments, &fixed)?),
+        Drafted::Person(person_draft) => (
+            person::METHOD.to_string(),
+            draft::build_person(person_draft, &attachments, &fixed, environment.current_production())?,
+        ),
+    };
+    before_render(&method, &attachments)?;
+    let input = RenderInput { attachments, kid: identity.kid, method: method.clone(), payload };
+    let rendered = render_attach::render_in(&input, environment.profiles())?;
+    let RenderInput { attachments, payload, .. } = input;
+    let payload_bytes = crate::emit::subset(&payload)?;
+    Ok(Prepared { drafted, attachments, key, method, payload, payload_bytes, rendered })
+}
+
 /// `render` (SG-01, SG-04): `{attachments, draft}` in, `{first_line, text}` out: the text of the
 /// payload the signer would sign. The signer fills performer, kid, ts and nonce itself, so a key
 /// must be bound first.
 pub fn render(input: &JValue, environment: &Environment) -> Checked<JValue> {
-    let top = closed(input, &["attachments", "draft"])?;
-    let draft = Drafted::read(&top["draft"])?;
-    let identity = environment.identity.as_ref().ok_or(Refusal::new("key_unavailable"))?;
-    let fixed = Fixed {
-        kid: identity.kid.clone(),
-        nonce: environment.nonce()?,
-        performer: identity.performer.clone(),
-        ts: forms::time(environment.now()),
-    };
-    // A person statement names the current production edition: the signer's own choice, never the caller's.
-    let (method, payload) = match &draft {
-        Drafted::Act(act) => (act.method.as_str(), draft::build(act, &top["attachments"], &fixed)?),
-        Drafted::Person(person_draft) => {
-            (person::METHOD, draft::build_person(person_draft, &top["attachments"], &fixed, environment.current_production())?)
-        }
-    };
-    let rendered = render_attach::render(&RenderInput {
-        attachments: top["attachments"].clone(),
-        kid: identity.kid.clone(),
-        method: method.to_string(),
-        payload,
-    })?;
+    let rendered = prepare(input, environment, || Ok((sign::identity(environment)?, ())), |_, _| Ok(()))?.rendered;
     Ok(JValue::Object(
         [("first_line".to_string(), JValue::String(rendered.first_line)), ("text".to_string(), JValue::String(rendered.text))].into(),
     ))
@@ -87,6 +114,8 @@ pub fn agree(input: &JValue, environment: &Environment) -> Checked<JValue> {
     let top = closed(input, &["context", "peer"])?;
     let context = top["context"].str().filter(|c| forms::is_agree_context(c)).ok_or_else(refused)?;
     let peer = agree::point_of(&top["peer"]).ok_or_else(refused)?;
-    let key = environment.agreement_key().ok_or(Refusal::new("key_unavailable"))?;
-    agree::derive(key, &peer, context)
+    match environment.signer() {
+        Some(signer) => agree::derive(&sign::BackendAgreement::bound(signer)?, &peer, context),
+        None => agree::derive(environment.agreement_key().ok_or(Refusal::new("key_unavailable"))?, &peer, context),
+    }
 }

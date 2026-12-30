@@ -14,8 +14,8 @@
 //!
 //! This module is the one owner of the edition set. A document's `profile` is resolved here (`Profiles::resolve`)
 //! and everything after reads the `Profile` that comes back; no other file compares a profile hash. The order of
-//! the table is the only order there is (a label is a display name, never parsed or compared). A Rust `sign` or
-//! ceremony, when one exists, MUST resolve profiles through `Profiles::resolve` (SG-12, SG-17).
+//! the table is the only order there is (a label is a display name, never parsed or compared). `sign` resolves through here
+//! (SG-17), and a Rust ceremony, when one exists, MUST do the same (SG-12).
 
 use crate::emit;
 use crate::encoding;
@@ -235,6 +235,11 @@ impl Profiles {
     /// The production hash of every edition, in catalog order (SG-02); the last is the current one.
     pub fn production_hashes(&self) -> Vec<&str> {
         self.editions.iter().map(|e| e.production.as_str()).collect()
+    }
+
+    /// Whether `hash` is the production profile of the current edition, the one an original is signed under (SG-17).
+    pub fn is_current_production(&self, hash: &str) -> bool {
+        self.resolve(hash).map_or(false, |found| !found.fixture && std::ptr::eq(found.edition, self.current()))
     }
 
     /// The edition and kind a hash names, or `None` for a value that no edition lists.

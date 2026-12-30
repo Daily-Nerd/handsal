@@ -29,6 +29,9 @@ final class SoftwareBackend: KeyBackend, @unchecked Sendable {
     /// The class written into the key a later `create` stores, when it is not the build's own.
     var storedClass: String?
 
+    /// Where prompts are recorded in order with what the display shows (SG-07).
+    var log = EventLog()
+
     /// A fixed signing scalar (the public fixture keys of KC-07) instead of a fresh random key.
     private let scalar: [UInt8]?
     /// A fixed agreement scalar, for the known answers of `agree` (SG-16).
@@ -108,6 +111,7 @@ final class SoftwareBackend: KeyBackend, @unchecked Sendable {
     func sign(_ message: [UInt8], reason: String) throws -> [UInt8] {
         try lock.withLock {
             asked.append(reason)
+            log.record(.prompt(reason))
             guard let signing else { throw Refusal("key_unavailable") }
             switch behavior {
             case .sensorUnavailable: throw Refusal("biometric_unavailable")
@@ -159,11 +163,33 @@ final class SoftwareBackend: KeyBackend, @unchecked Sendable {
     }
 }
 
-/// A display channel that records what it is shown, or none at all.
+/// What the person sees and what they are asked, in the order it happened (SG-07).
+enum SignerEvent: Equatable { case shown(String), prompt(String) }
+
+final class EventLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [SignerEvent] = []
+    var events: [SignerEvent] { lock.withLock { recorded } }
+    func record(_ event: SignerEvent) { lock.withLock { recorded.append(event) } }
+}
+
+/// A display channel that records what it is shown, or none at all. It can fail on one `show`, as a channel that
+/// closed under the signer would.
 final class RecordingDisplay: Display, @unchecked Sendable {
     private let lock = NSLock()
     private var written: [String] = []
+    private var calls = 0
+    var log = EventLog()
+    /// The index of the `show` call that is `no_display`, counted from 0.
+    var failingShow: Int?
     var shown: [String] { lock.withLock { written } }
     var text: String { shown.joined() }
-    func show(_ text: String) throws { lock.withLock { written.append(text) } }
+    func show(_ text: String) throws {
+        try lock.withLock {
+            defer { calls += 1 }
+            if calls == failingShow { throw Refusal("no_display") }
+            written.append(text)
+            log.record(.shown(text))
+        }
+    }
 }

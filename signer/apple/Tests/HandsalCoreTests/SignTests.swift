@@ -189,9 +189,22 @@ struct SignTests {
         let renderText = try #require(rendered["text"]?.str), first = try #require(rendered["first_line"]?.str)
         #expect(rig.display?.text == renderText + "Signing as alice with \(Render.kid12(material.kid))\n")
         #expect(rig.backend.prompts == [first])
+        // in this order: the render, the Signing as line, then the prompt
+        #expect(rig.backend.log.events == [.shown(renderText), .shown("Signing as alice with \(Render.kid12(material.kid))\n"), .prompt(first)])
         // never on stdout
         #expect(!lineText(out).contains("Method:") && !lineText(out).contains(first))
         #expect(first == "APPROVE request req-00000001 (CwmA doEB agBd, 9 bytes)")
+    }
+
+    @Test("SG-07: a display that cannot show the render or the Signing as line is no_display, with no prompt")
+    func aDisplayThatCannotShowIsNoDisplayAndNoPrompt() {
+        for failing in [0, 1] {
+            let rig = Rig()
+            rig.display?.failingShow = failing
+            let out = signed(rig)
+            #expect(out.exit == 4 && lineText(out) == errorLine("no_display"), "show \(failing)")
+            #expect(rig.backend.prompts.isEmpty, "show \(failing)")
+        }
     }
 
     @Test("a different person and draft: the same sequence with other values")

@@ -51,7 +51,7 @@ const FIXTURE_KEY: (&str, &str, &str) =
 /// The D6 equivalent of the Swift ceremony refusals: this core never answers `profile_mismatch` or
 /// `fixture_profile` for a document, whatever hash it names (GP-15 step 2 is the fold's); a well-formed
 /// document is valid under all three names. A Rust ceremony written later must add those refusals itself
-/// (`sign_is_still_the_internal_stub_until_a_rust_signer_resolves_profiles` in `cli.rs` names the obligation).
+/// (the module documentation of `profiles.rs` names the obligation).
 #[test]
 fn check_alone_never_answers_a_profile_code_whatever_hash_the_document_names() {
     let current = Profiles::standard().current();
