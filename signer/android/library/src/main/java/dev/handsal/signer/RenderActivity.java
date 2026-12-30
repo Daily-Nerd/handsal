@@ -35,7 +35,9 @@ public final class RenderActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        screen = AndroidScreen.find(getIntent().getLongExtra(AndroidScreen.TOKEN, 0));
+        // no window of another app is drawn over this one: it could cover the text and be gone before the touch
+        getWindow().setHideOverlayWindows(true);
+        screen = AndroidScreen.find(getIntent().getStringExtra(AndroidScreen.TOKEN));
         if (screen == null) {
             finish();
             return;
@@ -53,8 +55,8 @@ public final class RenderActivity extends Activity {
         horizontal.addView(text, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         vertical = new ScrollView(this);
         vertical.addView(horizontal);
-        vertical.setOnScrollChangeListener((v, x, y, oldX, oldY) -> measure());
-        horizontal.setOnScrollChangeListener((v, x, y, oldX, oldY) -> measure());
+        vertical.setOnScrollChangeListener((v, x, y, oldX, oldY) -> v.invalidate());
+        horizontal.setOnScrollChangeListener((v, x, y, oldX, oldY) -> v.invalidate());
 
         hint = new TextView(this);
         hint.setText(R.string.handsal_hint);
@@ -108,19 +110,8 @@ public final class RenderActivity extends Activity {
     }
 
     private void presented() {
-        if (!hasWindowFocus() || text.getLayout() == null) {
-            return;
-        }
-        int revision = screen.session.revision();
-        if (!screen.session.text().contentEquals(text.getText())) {
-            return;
-        }
-        screen.session.presented(revision);
-        measure();
-    }
-
-    private void measure() {
-        screen.session.reached(!vertical.canScrollVertically(1), !horizontal.canScrollHorizontally(1));
+        screen.session.drawn(hasWindowFocus(), text.getLayout() != null, text.getText().toString(),
+                !vertical.canScrollVertically(1), !horizontal.canScrollHorizontally(1));
         confirm.setEnabled(screen.session.canConfirm());
     }
 
@@ -142,7 +133,8 @@ public final class RenderActivity extends Activity {
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         // no touch counts while another window covers this one
-        return ScreenSession.covered(event.getFlags()) || super.dispatchTouchEvent(event);
+        return screen == null ? super.dispatchTouchEvent(event)
+                : screen.session.touch(event.getFlags(), () -> super.dispatchTouchEvent(event));
     }
 
     @Override

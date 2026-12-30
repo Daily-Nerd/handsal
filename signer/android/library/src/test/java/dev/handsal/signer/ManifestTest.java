@@ -32,12 +32,13 @@ public class ManifestTest {
         return root(new File(System.getProperty("handsal.manifest")));
     }
 
-    @Test public void theOnlyPermissionIsTheBiometricOne() throws Exception {
+    @Test public void thePermissionsAreTheBiometricOneAndHidingOverlays() throws Exception {
         List<String> asked = new ArrayList<>();
         for (Element element : all(manifest(), "uses-permission")) {
             asked.add(element.getAttribute("android:name"));
         }
-        assertEquals(Arrays.asList("android.permission.USE_BIOMETRIC"), asked);
+        java.util.Collections.sort(asked);
+        assertEquals(Arrays.asList("android.permission.HIDE_OVERLAY_WINDOWS", "android.permission.USE_BIOMETRIC"), asked);
         assertEquals(0, all(manifest(), "uses-permission-sdk-23").size());
         assertEquals(0, all(manifest(), "permission").size());
     }

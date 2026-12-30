@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * {@link Screen} as a {@link RenderActivity} of the library. One screen of the process is up at a time: the one
@@ -15,13 +14,12 @@ final class AndroidScreen implements Screen {
     /** How long a view may take to be on screen before it counts as not presented. */
     private static final long PRESENT_MILLIS = 5_000;
     static final String TOKEN = "dev.handsal.signer.screen";
-    private static final AtomicLong TOKENS = new AtomicLong();
 
     /** Guarded by the class. */
     private static AndroidScreen current;
 
     final ScreenSession session = new ScreenSession();
-    private final long token = TOKENS.incrementAndGet();
+    private final String token = ScreenToken.next();
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile RenderActivity activity;
@@ -35,8 +33,8 @@ final class AndroidScreen implements Screen {
     }
 
     /** The screen an activity was started for, or {@code null}: a process that was restarted has none. */
-    static synchronized AndroidScreen find(long token) {
-        return current != null && current.token == token ? current : null;
+    static synchronized AndroidScreen find(String token) {
+        return current != null && current.token.equals(token) ? current : null;
     }
 
     private static synchronized boolean claim(AndroidScreen screen) {

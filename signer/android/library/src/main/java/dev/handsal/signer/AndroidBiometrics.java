@@ -43,12 +43,12 @@ final class AndroidBiometrics implements Biometrics {
                 return;
             }
             try {
+                PromptPlan plan = new PromptPlan(promptLine);
                 BiometricPrompt prompt = new BiometricPrompt.Builder(activity)
                         .setTitle(activity.getText(R.string.handsal_prompt_title))
-                        // line 1 of the render, whole and unchanged (SG-07)
-                        .setDescription(promptLine)
-                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                        .setConfirmationRequired(true)
+                        .setDescription(plan.description)
+                        .setAllowedAuthenticators(plan.authenticators)
+                        .setConfirmationRequired(plan.confirmationRequired)
                         .setNegativeButton(activity.getText(R.string.handsal_cancel), activity.getMainExecutor(),
                                 (dialog, which) -> {
                                     refused.set(new Refusal("user_cancel"));

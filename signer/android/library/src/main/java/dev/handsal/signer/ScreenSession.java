@@ -1,6 +1,7 @@
 package dev.handsal.signer;
 
 import android.view.MotionEvent;
+import java.util.function.BooleanSupplier;
 
 /**
  * The state of one screen, apart from the view that draws it: what text it holds, whether that text is on screen and
@@ -60,6 +61,17 @@ final class ScreenSession {
         }
     }
 
+    /**
+     * The view is about to draw. Its text counts as shown only when the person could see that draw: the window has the
+     * focus, the text is laid out, and it is the whole of what was to be shown.
+     */
+    synchronized void drawn(boolean focused, boolean laidOut, String view, boolean lastLine, boolean longestEnd) {
+        if (focused && laidOut && text.toString().equals(view)) {
+            presented(revision);
+            reached(lastLine, longestEnd);
+        }
+    }
+
     synchronized boolean canConfirm() {
         return decision == null && revision > 0 && onScreen == revision && bottom && right;
     }
@@ -107,6 +119,11 @@ final class ScreenSession {
         if (!decision.isEmpty()) {
             throw new Refusal(decision);
         }
+    }
+
+    /** A touch of the view: swallowed when another window covers this one, else delivered. */
+    boolean touch(int motionFlags, BooleanSupplier deliver) {
+        return covered(motionFlags) || deliver.getAsBoolean();
     }
 
     /** Whether another window covers any part of this one where the touch happened. */

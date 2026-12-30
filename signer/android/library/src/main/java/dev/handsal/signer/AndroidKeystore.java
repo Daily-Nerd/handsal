@@ -67,26 +67,29 @@ final class AndroidKeystore implements Keystore {
         return app.getPackageManager().hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE);
     }
 
-    private static void generate(KeyGenParameterSpec.Builder spec, boolean strongBox) throws Failure {
+    private static void generate(String alias, KeyPlan plan) throws Failure {
         call(() -> {
+            KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(alias, plan.purposes)
+                    .setAlgorithmParameterSpec(new ECGenParameterSpec(plan.curve))
+                    .setDigests(plan.digests)
+                    .setIsStrongBoxBacked(plan.strongBox);
+            if (plan.userAuthenticationRequired) {
+                spec.setUserAuthenticationRequired(true)
+                        .setUserAuthenticationParameters(plan.authenticationSeconds, plan.authenticationTypes)
+                        .setInvalidatedByBiometricEnrollment(plan.invalidatedByEnrollment);
+            }
             KeyPairGenerator generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, PROVIDER);
-            generator.initialize(spec.setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                    .setIsStrongBoxBacked(strongBox).build());
+            generator.initialize(spec.build());
             return generator.generateKeyPair();
         });
     }
 
     @Override public void generateSigning(String alias, boolean strongBox) throws Failure {
-        generate(new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
-                .setDigests(KeyProperties.DIGEST_SHA256)
-                .setUserAuthenticationRequired(true)
-                // 0: one authentication for one operation. No device credential.
-                .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
-                .setInvalidatedByBiometricEnrollment(true), strongBox);
+        generate(alias, KeyPlan.signing(strongBox));
     }
 
     @Override public void generateAgreement(String alias, boolean strongBox) throws Failure {
-        generate(new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_AGREE_KEY), strongBox);
+        generate(alias, KeyPlan.agreement(strongBox));
     }
 
     @Override public boolean contains(String alias) throws Failure {
