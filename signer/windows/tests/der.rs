@@ -171,3 +171,29 @@ fn a_malformed_signature_is_refused() {
     // a raw 64-byte signature is not DER
     assert_eq!(der::to_raw_low_s(&[1u8; 64]), Err(DerError::NotASequence));
 }
+
+// The writer is the reader's inverse, for a platform verifier that takes DER only. The expected bytes come from
+// the test encoder above.
+#[test]
+fn a_raw_signature_is_written_as_minimal_der() {
+    let top = minus(&hex(N), &word(1));
+    let mut high_bit = vec![0u8; 32];
+    high_bit[1] = 0x80;
+    for (r, s) in [(hex(R), hex(HALF)), (word(1), word(127)), (word(128), top.clone()), (high_bit, word(1)), (top, hex(HIGH_S))] {
+        assert_eq!(der::from_raw(&raw(&r, &s)), signature(&r, &s));
+    }
+}
+
+#[test]
+fn a_written_signature_reads_back_to_the_same_raw_bytes() {
+    for (r, s) in [(hex(R), hex(HALF)), (word(1), word(2)), (minus(&hex(N), &word(1)), word(200))] {
+        assert_eq!(der::to_raw_low_s(&der::from_raw(&raw(&r, &s))), Ok(raw(&r, &s)));
+    }
+}
+
+#[test]
+fn a_zero_half_is_written_as_the_integer_zero_and_the_reader_refuses_it() {
+    let written = der::from_raw(&raw(&[0u8; 32], &word(1)));
+    assert_eq!(written, signature(&[0u8; 32], &word(1)));
+    assert_eq!(der::to_raw_low_s(&written), Err(DerError::Zero));
+}
