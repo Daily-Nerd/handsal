@@ -1,6 +1,23 @@
 //! The platform-neutral core of the handsal signer: the canonical subset, the emitter, the draft,
 //! the renderer and the command line contract. Nothing here touches a key, a prompt or an
 //! operating system API; the key backends live behind the commands that need them.
+//!
+//! `sign`, `keygen` and `pubkey` have no public function: a caller outside the core reaches them through
+//! `cli::run` or `signer_port::SignerPort`.
+//!
+//! ```
+//! use handsal_core::cli::run;
+//! use handsal_core::ports::Command;
+//! ```
+//! ```compile_fail
+//! use handsal_core::sign::sign;
+//! ```
+//!
+//! The in-process adapter is private, so no answer of the signer is read without the port's checks (CF-22).
+//!
+//! ```compile_fail
+//! use handsal_core::inprocess;
+//! ```
 
 pub mod act_scope;
 pub mod acts;
@@ -33,7 +50,7 @@ pub mod render_attach;
 pub mod render_genesis;
 pub mod render_lines;
 pub mod sha256;
-pub mod sign;
+mod sign;
 pub mod signer_port;
 pub mod subset;
 pub mod text;

@@ -261,6 +261,11 @@ fn unsupported_command() -> Outcome {
     outcome_for(Refusal::new("unsupported_command"))
 }
 
+/// One command of the signer (SG-01): what the binary prints and exits with.
+///
+/// The outcome is unjudged. It is public because the binary writes it as it is; a library that embeds the signer
+/// MUST read answers through `signer_port::SignerPort`, which checks them (CF-20, CF-22), and must not hand this
+/// outcome to an app.
 pub fn run(args: &[String], read_stdin: ReadStdin, environment: &Environment) -> Outcome {
     let [command] = args else { return unsupported_command() };
     let mut input = || read_stdin().and_then(|bytes| read_object(&bytes));

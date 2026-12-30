@@ -143,6 +143,17 @@ pub fn jws_of(outcome: &Outcome) -> Jws {
     }
 }
 
+// MARK: what the person saw and was asked, in order
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    Shown(String),
+    Prompt(String),
+}
+
+/// One log for the display and the key, so a test can say which came first (SG-07).
+pub type Log = Arc<Mutex<Vec<Event>>>;
+
 // MARK: the software backend
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +178,7 @@ pub struct State {
     pub mode: Mode,
     pub key: Option<Keys>,
     pub prompts: Vec<String>,
+    pub log: Log,
     pub messages: Vec<Vec<u8>>,
     pub authorizations: Vec<ActScope>,
     pub authorize_refusal: Option<&'static str>,
@@ -242,6 +254,7 @@ impl Software {
                 mode: Mode::Normal,
                 key: None,
                 prompts: Vec::new(),
+                log: Log::default(),
                 messages: Vec::new(),
                 authorizations: Vec::new(),
                 authorize_refusal: None,
@@ -295,6 +308,7 @@ impl KeyBackend for Software {
     fn sign(&self, request: &SigningRequest) -> Checked<Vec<u8>> {
         let mut state = self.state();
         state.prompts.push(request.prompt().to_string());
+        state.log.lock().unwrap().push(Event::Prompt(request.prompt().to_string()));
         state.messages.push(request.message().to_vec());
         match state.mode {
             Mode::Cancel => return Err(Refusal::new("user_cancel")),
@@ -350,17 +364,26 @@ impl KeyBackend for Software {
 
 #[derive(Clone, Default)]
 pub struct Recording {
-    pub shown: Arc<Mutex<Vec<String>>>,
+    pub log: Log,
+    /// The index of the `show` call that is `no_display`, counted from 0: a channel that closed under the signer.
+    pub failing_show: Arc<Mutex<Option<usize>>>,
+    shows: Arc<Mutex<usize>>,
     pub opened: Arc<Mutex<usize>>,
     /// No channel: `open` is `no_display`.
     pub missing: Arc<AtomicBool>,
 }
 
-struct Screen(Arc<Mutex<Vec<String>>>);
+struct Screen(Recording);
 
 impl Display for Screen {
     fn show(&self, text: &str) -> Checked<()> {
-        self.0.lock().unwrap().push(text.to_string());
+        let mut shows = self.0.shows.lock().unwrap();
+        let this = *shows;
+        *shows += 1;
+        if *self.0.failing_show.lock().unwrap() == Some(this) {
+            return Err(Refusal::new("no_display"));
+        }
+        self.0.log.lock().unwrap().push(Event::Shown(text.to_string()));
         Ok(())
     }
 }
@@ -371,13 +394,17 @@ impl DisplayChannel for Recording {
             return Err(Refusal::new("no_display"));
         }
         *self.opened.lock().unwrap() += 1;
-        Ok(Box::new(Screen(self.shown.clone())))
+        Ok(Box::new(Screen(self.clone())))
     }
 }
 
 impl Recording {
     pub fn shown(&self) -> Vec<String> {
-        self.shown.lock().unwrap().clone()
+        let shown = |event: &Event| match event {
+            Event::Shown(text) => Some(text.clone()),
+            Event::Prompt(_) => None,
+        };
+        self.log.lock().unwrap().iter().filter_map(shown).collect()
     }
 
     pub fn text(&self) -> String {
@@ -436,9 +463,11 @@ impl Rig {
     /// A signer of class `class` with no key yet.
     pub fn unbound(class: &str) -> Rig {
         let lock = Lock::default();
+        let backend = Software::new(class);
+        let display = Recording { log: backend.state().log.clone(), ..Recording::default() };
         Rig {
-            backend: Software::new(class),
-            display: Recording::default(),
+            backend,
+            display,
             prompts: Arc::new(PromptGuard::new(Box::new(lock.clone()))),
             lock,
             clock: Arc::new(AtomicI64::new(NOW)),

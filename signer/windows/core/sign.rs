@@ -85,7 +85,7 @@ fn key_line(key: &KeyMaterial) -> String {
 
 /// `keygen` (SG-03): `{label, person}` in, `{agree, class, kid, sign}` out. The display channel is opened before
 /// any key exists, and a pair the profile's key rule refuses is never stored.
-pub fn keygen(input: &JValue, environment: &Environment) -> Checked<JValue> {
+pub(crate) fn keygen(input: &JValue, environment: &Environment) -> Checked<JValue> {
     let signer = signer(environment)?;
     let refused = || Refusal::new("schema_refused");
     let top = commands::closed(input, &["label", "person"])?;
@@ -103,7 +103,7 @@ pub fn keygen(input: &JValue, environment: &Environment) -> Checked<JValue> {
 }
 
 /// `pubkey` (SG-03): the object `keygen` returned. It shows nothing and opens no channel.
-pub fn pubkey(environment: &Environment) -> Checked<JValue> {
+pub(crate) fn pubkey(environment: &Environment) -> Checked<JValue> {
     Ok(bound_key(signer(environment)?)?.result())
 }
 
@@ -126,7 +126,7 @@ fn require_current_edition(method: &str, attachments: &JValue, environment: &Env
 }
 
 /// `sign` (SG-04 to SG-07): `{attachments, draft}` in, `{jws, receipt_id}` out.
-pub fn sign(input: &JValue, environment: &Environment) -> Checked<JValue> {
+pub(crate) fn sign(input: &JValue, environment: &Environment) -> Checked<JValue> {
     let signer = signer(environment)?;
     let prepared = commands::prepare(
         input,

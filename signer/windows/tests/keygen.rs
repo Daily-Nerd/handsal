@@ -5,7 +5,6 @@ mod common;
 
 use common::signer::*;
 use handsal_core::agree;
-use handsal_core::cli::{self, Environment};
 use handsal_core::devicekey;
 use handsal_core::encoding;
 use handsal_core::keybackend::KeyBackend;
@@ -93,6 +92,17 @@ fn keygen_shows_the_kid_line_on_the_display_only() {
     }
 }
 
+/// The line names the new key, so it is written after the key exists: a display that fails then leaves the key,
+/// and `pubkey` answers it.
+#[test]
+fn a_keygen_line_the_display_cannot_show_is_no_display() {
+    let rig = Rig::unbound(CLASS);
+    *rig.display.failing_show.lock().unwrap() = Some(0);
+    refused(&keygen(&rig, "alice"), 4, "no_display");
+    assert_eq!(rig.backend.state().creations, 1);
+    assert_eq!(rig.run("pubkey", None).exit, 0);
+}
+
 #[test]
 fn keygen_without_a_display_channel_is_no_display_and_creates_nothing() {
     let rig = Rig::unbound(CLASS).without_display();
@@ -158,6 +168,17 @@ fn agree_uses_the_backend_agreement_key_without_a_prompt() {
     assert!(agree::point_of(public.get("agree").unwrap()).is_some());
 }
 
+/// A bound key of another class is no key of this build, for `agree` as for every other command (SG-08).
+#[test]
+fn agree_with_a_key_of_another_class_is_key_unavailable() {
+    let peer = result(&Rig::alice().run("pubkey", None)).get("agree").unwrap().clone();
+    let foreign = Rig::unbound(CLASS);
+    foreign.backend.state().stored_class = Some("another-class".to_string());
+    foreign.backend.create("laptop", "alice", &|_| Ok(())).unwrap();
+    refused(&foreign.run("agree", Some(&obj([("context", js("mail/v1")), ("peer", peer)]))), 3, "key_unavailable");
+    assert_eq!(foreign.backend.state().agreements, 0);
+}
+
 // MARK: the backend contract
 
 #[test]
@@ -188,52 +209,4 @@ fn a_second_create_is_key_exists_and_keeps_the_first() {
     let first = backend.create("laptop", "alice", &|_| Ok(())).unwrap();
     assert_eq!(backend.create("other", "bob", &|_| Ok(())), Err(Refusal::new("key_exists")));
     assert_eq!(backend.bound(), Ok(Some(first)));
-}
-
-// MARK: what no configuration can do
-
-fn source(path: &str) -> String {
-    std::fs::read_to_string(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
-}
-
-/// The shipped executables hold no key backend: none is written outside the test tree.
-#[test]
-fn the_shipped_binaries_hold_no_software_backend() {
-    let mut files: Vec<std::path::PathBuf> = Vec::new();
-    for dir in ["core", "src", "src/bin"] {
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(dir);
-        files.extend(std::fs::read_dir(root).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()));
-    }
-    assert!(files.len() > 20);
-    for file in files {
-        let text = std::fs::read_to_string(&file).unwrap();
-        assert!(!text.contains("impl KeyBackend for"), "{}", file.display());
-        assert!(!text.contains("impl PublicVerify for"), "{}", file.display());
-    }
-    // and the shipped entry point builds the environment with no signer at all
-    assert!(source("src/main.rs").contains("Environment::unbound()"));
-    assert!(!source("src/main.rs").contains("with_signer"));
-    assert!(!source("src/bin/handsal-sign-conformance.rs").contains("with_signer"));
-    let shipped = Environment::unbound();
-    for command in ["keygen", "pubkey", "sign"] {
-        let mut read = || -> handsal_core::value::Checked<Vec<u8>> { panic!("stdin was read") };
-        refused(&cli::run(&[command.to_string()], &mut read, &shipped), 5, "internal");
-    }
-}
-
-/// The key store states its own rule: `authorize` has no body in the port.
-#[test]
-fn authorize_has_no_default_in_the_port() {
-    let port = source("core/keybackend.rs");
-    assert!(port.contains("fn authorize(&self, scope: &ActScope) -> Checked<()>;"));
-}
-
-/// Only the core can name the bytes a key signs: the fields of a signing request are private and its one
-/// constructor is the core's.
-#[test]
-fn only_the_core_builds_a_signing_request() {
-    let port = source("core/keybackend.rs");
-    let body = port.split("pub struct SigningRequest {").nth(1).unwrap().split('}').next().unwrap();
-    assert!(!body.contains("pub"));
-    assert!(port.contains("pub(crate) fn new(message: Vec<u8>, prompt: String)"));
 }

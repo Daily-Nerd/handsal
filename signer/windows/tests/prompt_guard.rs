@@ -4,7 +4,7 @@
 mod common;
 
 use common::signer::Lock;
-use handsal_core::prompt_guard::PromptGuard;
+use handsal_core::prompt_guard::{PromptGuard, MAX_PROMPTS, WINDOW_SECONDS};
 use handsal_core::value::{Checked, Refusal};
 use std::sync::atomic::Ordering;
 
@@ -62,6 +62,16 @@ fn prompts_are_rate_limited_per_process() {
     assert_eq!(one.guarded(0, || -> Checked<i32> { panic!("ran") }), busy());
     assert_eq!(one.guarded(59, || Ok(1)), busy());
     assert_eq!(one.guarded(61, || Ok(1)), Ok(1));
+}
+
+#[test]
+fn the_rate_window_ends_exactly_at_its_length() {
+    let one = PromptGuard::new(Box::new(Lock::default()));
+    for _ in 0..MAX_PROMPTS {
+        assert_eq!(one.guarded(0, || Ok(1)), Ok(1));
+    }
+    assert_eq!(one.guarded(WINDOW_SECONDS - 1, || Ok(1)), busy());
+    assert_eq!(one.guarded(WINDOW_SECONDS, || Ok(1)), Ok(1));
 }
 
 #[test]

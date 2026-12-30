@@ -36,10 +36,14 @@ impl Drop for Open<'_> {
     }
 }
 
+/// The limit of a signer: this many prompts in a window of this many seconds.
+pub const MAX_PROMPTS: usize = 5;
+pub const WINDOW_SECONDS: i64 = 60;
+
 impl PromptGuard {
-    /// At most 5 prompts in 60 seconds.
+    /// At most `MAX_PROMPTS` in `WINDOW_SECONDS`.
     pub fn new(lock: Box<dyn PromptLock>) -> PromptGuard {
-        PromptGuard::limited(lock, 5, 60)
+        PromptGuard::limited(lock, MAX_PROMPTS, WINDOW_SECONDS)
     }
 
     pub fn limited(lock: Box<dyn PromptLock>, max_prompts: usize, per_seconds: i64) -> PromptGuard {

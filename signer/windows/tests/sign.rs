@@ -116,9 +116,24 @@ fn the_display_shows_the_render_before_the_prompt() {
     let kid12 = handsal_core::render::kid12(&rig.material().kid());
     assert_eq!(rig.display.shown(), [text.to_string(), format!("Signing as alice with {kid12}\n")]);
     assert_eq!(rig.backend.state().prompts, [first.to_string()]);
+    // in this order: the render, the Signing as line, then the prompt
+    let log = rig.backend.state().log.lock().unwrap().clone();
+    let signing_as = Event::Shown(format!("Signing as alice with {kid12}\n"));
+    assert_eq!(log, [Event::Shown(text.to_string()), signing_as, Event::Prompt(first.to_string())]);
     // never on stdout
     assert!(!line(&out).contains("Method:") && !line(&out).contains(first));
     assert_eq!(first, "APPROVE request req-00000001 (CwmA doEB agBd, 9 bytes)");
+}
+
+/// SG-07, SG-08: a render or a `Signing as` line that the person did not get is exit 4, and no key is asked.
+#[test]
+fn a_display_that_cannot_show_is_no_display_and_no_prompt() {
+    for failing in [0, 1] {
+        let rig = Rig::alice();
+        *rig.display.failing_show.lock().unwrap() = Some(failing);
+        refused(&rig.sign(&verdict_input()), 4, "no_display");
+        assert!(rig.backend.state().prompts.is_empty(), "show {failing}");
+    }
 }
 
 #[test]

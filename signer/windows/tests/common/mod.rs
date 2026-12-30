@@ -10,6 +10,7 @@ pub mod ecdsa;
 pub mod genesis_docs;
 pub mod p256;
 pub mod signer;
+pub mod surface;
 
 use handsal_core::encoding;
 use handsal_core::json;

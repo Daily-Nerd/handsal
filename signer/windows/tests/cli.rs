@@ -118,20 +118,16 @@ fn version_lists_every_supported_production_profile_and_spec_is_the_last() {
     assert_eq!(version_in_process(&environment), (0, format!(r#"{}[{}],"spec":"{}"}}"#, head, listed.join(","), real)));
 }
 
-/// SG-12 and SG-17 have nothing to edit in this core: there is no Rust ceremony and no Rust `sign`. The day a
-/// Rust `sign` is written this test fails, and the failure names what that signer owes: resolve profiles through
-/// `Profiles::resolve`, refuse an original that does not name the current edition with `profile_not_current`
-/// (exit 2, after the attachments, before the render), and never compare editions for a change.
+/// A build with no key backend, the shipped one included, cannot sign: it says `internal` and reads no stdin.
 #[test]
-fn sign_is_still_the_internal_stub_until_a_rust_signer_resolves_profiles() {
-    let obligation = "a Rust `sign` now exists: it MUST resolve profiles through Profiles::resolve, refuse an original \
-                      not under the current edition with profile_not_current (SG-17), and never compare editions for a change";
+fn a_build_with_no_key_backend_answers_sign_internal() {
+    let why = "a build with no key backend must not sign";
     let environment = Environment::fixed(None, 0, hs("nonce")).with_key_class("apple-se-bio");
-    let mut stdin = || -> Result<Vec<u8>, Refusal> { panic!("the stub reads no stdin") };
+    let mut stdin = || -> Result<Vec<u8>, Refusal> { panic!("a build with no key backend reads no stdin") };
     let out = cli::run(&["sign".to_string()], &mut stdin, &environment);
-    assert_eq!((out.exit, String::from_utf8(out.line).unwrap()), (5, "{\"error\":\"internal\"}".to_string()), "{}", obligation);
+    assert_eq!((out.exit, String::from_utf8(out.line).unwrap()), (5, "{\"error\":\"internal\"}".to_string()), "{}", why);
     let r = run(SIGNER, &["sign"], b"{}");
-    assert_eq!((r.exit, text(&r)), (5, "{\"error\":\"internal\"}\n".to_string()), "{}", obligation);
+    assert_eq!((r.exit, text(&r)), (5, "{\"error\":\"internal\"}\n".to_string()), "{}", why);
 }
 
 #[test]

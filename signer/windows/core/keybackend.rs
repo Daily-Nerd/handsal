@@ -77,7 +77,22 @@ pub(crate) fn key_object(class: &str, sign: &Point65, agree: &Point65) -> JValue
     )
 }
 
-/// One signature the core asks for.
+/// One signature the core asks for. A backend reads it and nothing outside the core can make one:
+///
+/// ```
+/// use handsal_core::keybackend::SigningRequest;
+/// fn read(request: &SigningRequest) -> (&[u8], &str) {
+///     (request.message(), request.prompt())
+/// }
+/// ```
+/// ```compile_fail
+/// use handsal_core::keybackend::SigningRequest;
+/// let request = SigningRequest::new(Vec::new(), String::new());
+/// ```
+/// ```compile_fail
+/// use handsal_core::keybackend::SigningRequest;
+/// let request = SigningRequest { message: Vec::new(), prompt: String::new() };
+/// ```
 pub struct SigningRequest {
     message: Vec<u8>,
     prompt: String,
@@ -99,6 +114,37 @@ impl SigningRequest {
     }
 }
 
+/// Every backend states its own rule for `authorize`. With it, a backend compiles:
+///
+/// ```
+/// use handsal_core::act_scope::ActScope;
+/// use handsal_core::keybackend::{KeyBackend, KeyMaterial, SigningRequest};
+/// use handsal_core::value::Checked;
+/// struct Store;
+/// impl KeyBackend for Store {
+///     fn key_class(&self) -> &str { "" }
+///     fn bound(&self) -> Checked<Option<KeyMaterial>> { Ok(None) }
+///     fn create(&self, _: &str, _: &str, _: &dyn Fn(&KeyMaterial) -> Checked<()>) -> Checked<KeyMaterial> { todo!() }
+///     fn sign(&self, _: &SigningRequest) -> Checked<Vec<u8>> { todo!() }
+///     fn agree(&self, _: &[u8; 65], _: &[u8]) -> Checked<[u8; 32]> { todo!() }
+///     fn authorize(&self, _: &ActScope) -> Checked<()> { Ok(()) }
+/// }
+/// ```
+///
+/// Without it, the same backend does not:
+///
+/// ```compile_fail
+/// use handsal_core::keybackend::{KeyBackend, KeyMaterial, SigningRequest};
+/// use handsal_core::value::Checked;
+/// struct Store;
+/// impl KeyBackend for Store {
+///     fn key_class(&self) -> &str { "" }
+///     fn bound(&self) -> Checked<Option<KeyMaterial>> { Ok(None) }
+///     fn create(&self, _: &str, _: &str, _: &dyn Fn(&KeyMaterial) -> Checked<()>) -> Checked<KeyMaterial> { todo!() }
+///     fn sign(&self, _: &SigningRequest) -> Checked<Vec<u8>> { todo!() }
+///     fn agree(&self, _: &[u8; 65], _: &[u8]) -> Checked<[u8; 32]> { todo!() }
+/// }
+/// ```
 pub trait KeyBackend {
     /// The registry id of the class of key this backend makes.
     fn key_class(&self) -> &str;

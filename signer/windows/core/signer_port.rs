@@ -127,6 +127,20 @@ fn refusal(raw: &Raw) -> Option<&'static str> {
     (exit == raw.exit && line == cli::error_line(code)).then_some(code)
 }
 
+/// The port hands out typed answers only; its transport cannot be reached:
+///
+/// ```
+/// use handsal_core::cli::Environment;
+/// use handsal_core::signer_port::SignerPort;
+/// let port = SignerPort::in_process(Environment::unbound());
+/// let answer = port.pubkey();
+/// ```
+/// ```compile_fail
+/// use handsal_core::cli::Environment;
+/// use handsal_core::signer_port::SignerPort;
+/// let port = SignerPort::in_process(Environment::unbound());
+/// let transport = &port.transport;
+/// ```
 pub struct SignerPort {
     transport: Box<dyn SignerTransport>,
 }
