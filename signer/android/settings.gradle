@@ -1,0 +1,24 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// The one Gradle version this build is run with, and the checksum of its distribution, are in
+// gradle/wrapper/gradle-wrapper.properties. No wrapper jar is committed, so the version is checked here.
+def pinned = new Properties()
+file('gradle/wrapper/gradle-wrapper.properties').withInputStream { pinned.load(it) }
+if (!pinned.distributionUrl.endsWith("/gradle-${gradle.gradleVersion}-bin.zip")) {
+    throw new GradleException("this build is pinned to ${pinned.distributionUrl}, not Gradle ${gradle.gradleVersion}")
+}
+
+rootProject.name = 'handsal-signer-android'
+include ':library', ':devicetest'

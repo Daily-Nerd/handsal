@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handsal_screen_title">Leé antes de firmar</string>
+    <string name="handsal_hint">Para confirmar, deslizá hasta la última línea y hasta el final de la más larga.</string>
+    <string name="handsal_confirm">Ya lo leí: firmar</string>
+    <string name="handsal_cancel">Cancelar</string>
+    <string name="handsal_close">Cerrar</string>
+    <string name="handsal_prompt_title">handsal: firmar</string>
+</resources>

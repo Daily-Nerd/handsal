@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handsal_screen_title">Read before you sign</string>
+    <string name="handsal_hint">To confirm, scroll to the last line and to the end of the longest one.</string>
+    <string name="handsal_confirm">I have read it: sign</string>
+    <string name="handsal_cancel">Cancel</string>
+    <string name="handsal_close">Close</string>
+    <string name="handsal_prompt_title">handsal: sign</string>
+</resources>

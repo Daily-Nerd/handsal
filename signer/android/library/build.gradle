@@ -1,0 +1,119 @@
+plugins {
+    id 'com.android.library'
+}
+
+def minSdkLevel = providers.gradleProperty('handsal.minSdk').get().toInteger()
+def androidDir = rootDir
+def repo = rootDir.parentFile.parentFile
+
+android {
+    namespace 'dev.handsal.signer'
+    compileSdk providers.gradleProperty('handsal.compileSdk').get().toInteger()
+    buildToolsVersion providers.gradleProperty('handsal.buildTools').get()
+    ndkVersion providers.gradleProperty('handsal.ndkVersion').get()
+    // Java only: the library carries no language runtime and no third-party code.
+    enableKotlin = false
+
+    defaultConfig {
+        minSdk minSdkLevel
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+    // `shipped` is the library; `devicetest` carries the test class and exists for the device test app (see
+    // signer/ffi/devicetest).
+    flavorDimensions 'keys'
+    productFlavors {
+        shipped { dimension 'keys' }
+        devicetest { dimension 'keys' }
+    }
+    // the device test app's code that needs no phone is tested here, against the library it runs over
+    sourceSets {
+        testDevicetest { java.srcDir '../shared/java' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+/** Runs native.sh: cargo, then the NDK's or the system's C compiler over the JNI files. */
+abstract class NativeLibrary extends DefaultTask {
+    @Input abstract ListProperty<String> getCommand()
+    @Input abstract Property<String> getVariant()
+    @Internal abstract DirectoryProperty getNdk()
+    @Input abstract Property<Integer> getMinSdk()
+    @Input abstract Property<Boolean> getForDevice()
+    @OutputDirectory abstract DirectoryProperty getOutput()
+    @javax.inject.Inject abstract ExecOperations getExec()
+
+    NativeLibrary() {
+        // cargo decides what is stale
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void build() {
+        def args = [command.get()[0], forDevice.get() ? 'android' : 'host', variant.get(), output.get().asFile.absolutePath]
+        if (forDevice.get()) {
+            args += [ndk.get().asFile.absolutePath, minSdk.get().toString()]
+        }
+        exec.exec {
+            commandLine args
+            environment 'JAVA_HOME', System.getProperty('java.home')
+        }
+    }
+}
+
+def nativeTask = { String name, String flavor, boolean device ->
+    tasks.register(name, NativeLibrary) {
+        command.set(["${androidDir}/native.sh".toString()])
+        variant.set(flavor)
+        minSdk.set(minSdkLevel)
+        forDevice.set(device)
+        if (device) {
+            ndk.set(androidComponents.sdkComponents.ndkDirectory)
+        } else {
+            output.set(layout.buildDirectory.dir("native-host/${flavor}"))
+        }
+    }
+}
+
+// what a variant's unit tests read of its build
+def built = [:]
+
+def hostNative = ['shipped', 'devicetest'].collectEntries { [it, nativeTask("hostNative${it.capitalize()}", it, false)] }
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def flavor = variant.flavorName
+        def task = nativeTask("native${variant.name.capitalize()}", flavor, true)
+        variant.sources.jniLibs.addGeneratedSourceDirectory(task, NativeLibrary.&getOutput)
+        built[variant.name] = [flavor: flavor, native: task,
+                               manifest: variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST.INSTANCE)]
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // The framework provides org.json on the phone; the unit test JVM needs a real one.
+    testImplementation 'org.json:json:20261213'
+}
+
+tasks.withType(Test).configureEach { test ->
+    // AGP names the task test<Variant>UnitTest
+    def name = test.name.substring('test'.length(), test.name.length() - 'UnitTest'.length()).uncapitalize()
+    def of = { built[name] }
+    dependsOn { [hostNative[of().flavor], of().native, of().manifest] }
+    // one process for each class: the prompt limit and the loaded library are the process's
+    forkEvery = 1
+    // the tests read files of the repository and run the native build: run them every time
+    outputs.upToDateWhen { false }
+    doFirst {
+        def ndk = androidComponents.sdkComponents.ndkDirectory.get().asFile
+        jvmArgs "-Djava.library.path=${layout.buildDirectory.dir("native-host/${of().flavor}").get().asFile}"
+        systemProperty 'handsal.repo', repo.absolutePath
+        systemProperty 'handsal.flavor', of().flavor
+        systemProperty 'handsal.manifest', of().manifest.get().asFile.absolutePath
+        systemProperty 'handsal.jniLibs', of().native.get().output.get().asFile.absolutePath
+        systemProperty 'handsal.nm', fileTree(ndk) { include 'toolchains/llvm/prebuilt/*/bin/llvm-nm' }.singleFile
+    }
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">handsal test</string>
+    <string name="step_vectors">1. Check the built-in examples. Press and wait.</string>
+    <string name="step_keygen">2. Create the key. Press, read the line, then press Close.</string>
+    <string name="step_agree">3. Agreement. Press and wait.</string>
+    <string name="step_render">4. Read a long text. Press, look at it, then press Close.</string>
+    <string name="step_sign">5. Sign. Rotate the phone while reading, go to both ends, confirm and use your fingerprint.</string>
+    <string name="step_sign_again">6. Sign again. It must ask for your fingerprint again.</string>
+    <string name="step_cancel_screen">7. Press, then press Cancel on the text.</string>
+    <string name="step_cancel_prompt">8. Press, go to both ends, confirm, then cancel the fingerprint dialog.</string>
+    <string name="step_call_in_background">9. Press and go to the home screen at once. Wait 10 seconds and come back.</string>
+    <string name="step_leave_while_reading">10. Press, and with the text on screen go to the home screen. Come back.</string>
+    <string name="step_invalidated_sign">11. LAST. First add a new fingerprint in Settings. Then press.</string>
+    <string name="step_invalidated_agree">12. After step 11: press and wait.</string>
+    <string name="share">Share the report</string>
+</resources>
