@@ -46,16 +46,17 @@ fn listed(variant: &str) -> Vec<String> {
     text.lines().map(str::to_string).collect()
 }
 
-/// The test builds in a directory of its own under this crate's target, so it never reads a stale library.
-fn target() -> PathBuf {
-    Path::new(env!("CARGO_TARGET_TMPDIR")).join("exports")
+/// Each builder has a directory of its own under this crate's target. The planted library has the file name of the
+/// shipped one: in one directory, either test could read what the other built.
+fn target(of: &str) -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join(of)
 }
 
 #[test]
 fn each_library_exports_its_list_and_nothing_else() {
     for (variant, name) in [("shipped", "handsal_ffi"), ("devicetest", "handsal_ffi_devicetest")] {
-        build(&here().join("Cargo.toml"), &format!("handsal-ffi-{variant}"), &target());
-        assert_eq!(exported(&library(&target(), name)), listed(variant), "{variant}");
+        build(&here().join("Cargo.toml"), &format!("handsal-ffi-{variant}"), &target("exports"));
+        assert_eq!(exported(&library(&target("exports"), name)), listed(variant), "{variant}");
     }
 }
 
@@ -73,8 +74,8 @@ fn an_added_raw_signing_export_is_seen() {
     let shipped = std::fs::read_to_string(here().join("shipped/src/lib.rs")).unwrap();
     let raw = "#[no_mangle]\npub extern \"C\" fn handsal_sign_raw() {}\n";
     std::fs::write(planted.join("src/lib.rs"), format!("{shipped}{raw}")).unwrap();
-    build(&planted.join("Cargo.toml"), "planted", &target());
-    let found = exported(&library(&target(), "handsal_ffi"));
+    build(&planted.join("Cargo.toml"), "planted", &target("planted-exports"));
+    let found = exported(&library(&target("planted-exports"), "handsal_ffi"));
     assert_ne!(found, listed("shipped"));
     assert!(found.contains(&"handsal_sign_raw".to_string()), "{found:?}");
 }
