@@ -70,6 +70,12 @@ def load(path=TABLE):
     return parse(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
+def offered(port, cases):
+    """The cases whose command `port` has a call for. The checker's port asks `pubkey` only; the rows of the other
+    commands are judged by a port that offers them."""
+    return [case for case in cases if hasattr(port, case.command)]
+
+
 def outcome(call):
     """What `call()` gives, in the names of the table: `('object', obj)`, `('key_unavailable', None)` or
     `('signer_unavailable', None)`. Any other exception is a defect and goes on."""

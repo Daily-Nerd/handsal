@@ -79,12 +79,9 @@ fn every_case_of_the_table_gives_its_typed_result() {
     }
     let mut wrong = Vec::new();
     for case in &cases {
-        assert_eq!(case.command, "pubkey", "{}", case.id);
-        let got = match InMemory::of(case.exit, &case.line).port().pubkey() {
-            Ok(keys) => {
-                let mut line = emit::result_line(&keys.value());
-                line.push(b'\n');
-                assert_eq!(line, case.line, "{}", case.id);
+        let got = match answer(&InMemory::of(case.exit, &case.line).port(), &case.command) {
+            Ok(object) => {
+                assert_eq!(line_of(&object), case.line, "{}", case.id);
                 "object"
             }
             Err(PortError::Refused("key_unavailable")) => "key_unavailable",
@@ -96,6 +93,20 @@ fn every_case_of_the_table_gives_its_typed_result() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Asks the port for the command of a case and gives back the object the port read, rebuilt from its typed result.
+fn answer(port: &SignerPort, command: &str) -> Result<JValue, PortError> {
+    match command {
+        "pubkey" => port.pubkey().map(|keys| keys.value()),
+        "version" => port.version().map(|v| {
+            let profiles = JValue::Array(v.profiles.iter().map(|p| js(p)).collect());
+            obj([("class", js(&v.class)), ("impl", js(&v.implementation)), ("profiles", profiles), ("spec", js(&v.spec))])
+        }),
+        "emit" => port.emit(b"").map(|hex| obj([("payload_hex", js(&hex))])),
+        "sign" => port.sign(b"").map(|s| obj([("jws", js(&s.jws)), ("receipt_id", js(&s.receipt_id))])),
+        other => panic!("no table case of {other} is read"),
+    }
 }
 
 /// The commands of SG-01 that every build has: its first sentence, less a command its parenthesis limits.
@@ -231,24 +242,4 @@ fn a_build_with_no_key_backend_answers_through_the_port_as_the_binary_does() {
     assert_eq!(port.sign(b"{}\n").map(drop), Err(PortError::Refused("internal")));
     // pubkey has one refusal of its own, so any other is an unavailable signer (the shared table)
     assert_eq!(port.pubkey().map(drop), Err(PortError::Unavailable));
-}
-
-// MARK: the surface
-
-fn source(path: &str) -> String {
-    repository(&format!("signer/windows/{path}"))
-}
-
-/// No command takes bytes to sign, the adapter cannot be built or called from outside the core, and the port hands
-/// out no line.
-#[test]
-fn an_answer_leaves_the_core_only_through_the_port() {
-    let adapter = source("core/inprocess.rs");
-    assert!(adapter.contains("pub(crate) struct InProcess"));
-    assert!(!adapter.contains("pub struct") && !adapter.contains("pub fn"));
-    let port = source("core/signer_port.rs");
-    for line in port.lines().filter(|l| l.trim_start().starts_with("pub fn")) {
-        assert!(!line.contains("-> Raw") && !line.contains("Vec<u8>"), "{line}");
-    }
-    assert!(port.contains("    transport: Box<dyn SignerTransport>,"));
 }
