@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">handsal prueba</string>
-    <string name="step_vectors">1. Revisá los ejemplos incluidos. Tocá y esperá.</string>
+    <string name="step_vectors">1. Revisá los ejemplos incluidos. Tocá y esperá. No se abre ninguna pantalla.</string>
     <string name="step_keygen">2. Creá la llave. Tocá, leé la línea y después tocá Cerrar.</string>
-    <string name="step_agree">3. Acuerdo. Tocá y esperá.</string>
-    <string name="step_render">4. Leé un texto largo. Tocá, miralo y después tocá Cerrar.</string>
-    <string name="step_sign">5. Firmá. Girá el teléfono mientras leés, andá hasta los dos finales, confirmá y poné la huella.</string>
-    <string name="step_sign_again">6. Firmá otra vez. Te tiene que pedir la huella de nuevo.</string>
-    <string name="step_cancel_screen">7. Tocá y después tocá Cancelar en el texto.</string>
+    <string name="step_agree">3. Acuerdo. Tocá y esperá. No se abre ninguna pantalla.</string>
+    <string name="step_render">4. Armá el texto largo sin mostrarlo. Tocá y esperá. No se abre ninguna pantalla.</string>
+    <string name="step_sign">5. Firmá. El botón de confirmar arranca apagado. Girá el teléfono, andá hasta la última línea y hasta el final de la más larga, confirmá y poné la huella. Después contestá dos preguntas.</string>
+    <string name="step_sign_again">6. Firmá otra vez, llegando a los dos finales. Te tiene que pedir la huella de nuevo.</string>
+    <string name="step_cancel_screen">7. Tocá y después tocá Cancelar en el texto. No confirmes.</string>
     <string name="step_cancel_prompt">8. Tocá, andá hasta los dos finales, confirmá y cancelá el pedido de huella.</string>
-    <string name="step_call_in_background">9. Tocá e inmediatamente andá a la pantalla de inicio. Esperá 10 segundos y volvé.</string>
-    <string name="step_leave_while_reading">10. Tocá y, con el texto en pantalla, andá a la pantalla de inicio. Volvé.</string>
-    <string name="step_invalidated_sign">11. AL FINAL. Primero agregá una huella nueva en Ajustes. Después tocá.</string>
-    <string name="step_invalidated_agree">12. Después del paso 11: tocá y esperá.</string>
+    <string name="step_call_in_background">9. Tocá e inmediatamente andá a la pantalla de inicio. Esperá 10 segundos y volvé. No se abre ninguna pantalla.</string>
+    <string name="step_leave_while_reading">10. Tocá y, con el texto en pantalla, sin confirmar, andá a la pantalla de inicio. Volvé.</string>
+    <string name="step_invalidated_sign">11. AL FINAL. Primero agregá una huella nueva en Ajustes. Después tocá. Aparece el texto sin Confirmar: tocá Cerrar.</string>
+    <string name="step_invalidated_agree">12. Después del paso 11: tocá y esperá. No se abre ninguna pantalla.</string>
+    <string name="question_line_whole">¿El pedido de huella mostró esta línea entera?\n\n%1$s</string>
+    <string name="question_confirm_disabled">¿El botón de confirmar arrancó apagado, antes de que deslizaras?</string>
+    <string name="yes">Sí</string>
+    <string name="no">No</string>
     <string name="share">Compartir el informe</string>
 </resources>

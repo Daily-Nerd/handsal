@@ -1,6 +1,10 @@
 //! The library of the device test app, and of nothing else: the same bridge with keys of the test class, which no
 //! organization ever accepts (KC-07), and the conformance entry point for the `render` and `emit` vectors (CF-04).
 //! It exists because the Android class is not in the registry: the shipped library refuses until it is.
+//!
+//! This build is never shipped. Its keys are made in the device's hardware, as the Android class's will be, so that a
+//! person statement they sign can be verified on a computer. The class it names marks them as test keys that nobody
+//! accepts. It is not a claim about where the key is: KC-07 describes that class as software keys.
 
 use handsal_core::cli;
 use handsal_ffi::{Bytes, Sink};

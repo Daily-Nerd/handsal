@@ -26,7 +26,8 @@ public final class HandsalSigner {
         AndroidScreen screen = new AndroidScreen(app);
         // never backed up and never moved to another device (GP-26)
         File directory = new File(app.getNoBackupFilesDir(), "handsal");
-        return new Bridge(new AndroidKeystore(app), new AndroidBiometrics(app, screen), screen, directory);
+        return new Bridge(Wiring.keystore(new AndroidKeystore(app)), Wiring.biometrics(new AndroidBiometrics(app, screen)),
+                Wiring.screen(screen), directory);
     }
 
     public Answer<Version> version() {

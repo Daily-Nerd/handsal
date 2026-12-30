@@ -1,11 +1,16 @@
 package dev.handsal.devicetest;
 
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** What a run of the tests leaves to be verified on a computer (verify.py reads it). No secret is in it. */
+/**
+ * What a run leaves to be verified on a computer: what happened, never what should have. It names the build of the app
+ * that wrote it. No secret is in it.
+ */
 public final class Report {
     private final JSONObject all;
 
@@ -13,44 +18,39 @@ public final class Report {
         this.all = all;
     }
 
-    public Report(String device, String... planned) {
-        this(object("device", device, "planned", new JSONArray(java.util.Arrays.asList(planned)), "steps", new JSONArray(),
-                "statements", new JSONArray(), "agreements", new JSONArray()));
-    }
-
-    /** A report written by {@link #json}, to go on after the app was restarted. */
-    public static Report resume(String json) throws JSONException {
-        return new Report(new JSONObject(json));
-    }
-
-    private JSONArray list(String name) {
-        return all.optJSONArray(name);
-    }
-
-    private void put(String name, Object value) {
-        try {
-            all.put(name, value);
-        } catch (JSONException e) {
-            throw new IllegalStateException(e);
+    /**
+     * The report to go on with in the app whose APK hashes to {@code apk}: the saved one if this build wrote it, else
+     * an empty one.
+     */
+    public static Report of(String saved, String apk, String device) throws JSONException {
+        if (saved != null) {
+            JSONObject read = new JSONObject(saved);
+            if (apk.equals(read.optString("apk_sha256"))) {
+                return new Report(read);
+            }
         }
-    }
-
-    /** The key of the first agreement, or {@code null}: what a later one has to equal. */
-    public String firstAgreementKey() {
-        JSONObject first = list("agreements").optJSONObject(0);
-        return first == null ? null : first.optString("key");
+        return new Report(object("apk_sha256", apk, "device", device, "steps", new JSONArray(),
+                "statements", new JSONObject(), "agreements", new JSONObject(), "observed", new JSONObject()));
     }
 
     private static JSONObject object(Object... pairs) {
         JSONObject object = new JSONObject();
+        for (int i = 0; i < pairs.length; i += 2) {
+            put(object, (String) pairs[i], pairs[i + 1]);
+        }
+        return object;
+    }
+
+    private static void put(JSONObject object, String name, Object value) {
         try {
-            for (int i = 0; i < pairs.length; i += 2) {
-                object.put((String) pairs[i], pairs[i + 1]);
-            }
+            object.put(name, value);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
-        return object;
+    }
+
+    private JSONObject section(String name) {
+        return all.optJSONObject(name);
     }
 
     private static JSONObject point(byte[] point) {
@@ -59,25 +59,48 @@ public final class Report {
                 "y", base64url.encodeToString(java.util.Arrays.copyOfRange(point, 33, 65)));
     }
 
-    public void step(String id, String got, boolean ok) {
-        list("steps").put(object("id", id, "got", got, "ok", ok));
+    void step(String id, String got, List<String> stages) {
+        all.optJSONArray("steps").put(object("id", id, "got", got, "stages", new JSONArray(stages)));
     }
 
-    public void keys(String keyClass, String person, String kid, byte[] sign, byte[] agree) {
-        put("keys", object("class", keyClass, "person", person, "kid", kid, "sign", point(sign), "agree", point(agree)));
+    void keys(String keyClass, String person, String kid, byte[] sign, byte[] agree) {
+        put(all, "keys", object("class", keyClass, "person", person, "kid", kid, "sign", point(sign),
+                "agree", point(agree)));
     }
 
-    public void statement(String jws, String receiptId, String subject, String decision) {
-        list("statements").put(object("jws", jws, "receipt_id", receiptId, "action", Inputs.ACTION,
-                "consumer", Inputs.CONSUMER, "subject", subject, "decision_b64", Inputs.decisionBase64(decision)));
+    /** What was learned of the hardware while the key was made. A run that found the key made learns nothing. */
+    void hardware(Map<String, String> facts) {
+        if (facts.containsKey("sign_level")) {
+            put(all, "hardware", new JSONObject(facts));
+        }
     }
 
-    public void agreement(String context, String peer, String key) {
-        list("agreements").put(object("context", context, "peer", peer, "key", key));
+    /** Exceptions of the key store, kept even when no key came of them. */
+    void hardwareErrors(Map<String, String> facts) {
+        if (facts.containsKey("errors")) {
+            put(all, "key_store_errors", facts.get("errors"));
+        }
     }
 
-    public void vectors(Vectors vectors) {
-        put("vectors", object("ran", vectors.ran, "failed", new JSONArray(vectors.failed)));
+    void statement(String step, String jws, String receiptId) {
+        put(section("statements"), step, object("jws", jws, "receipt_id", receiptId));
+    }
+
+    void agreement(String step, String context, String peer, String key) {
+        put(section("agreements"), step, object("context", context, "peer", peer, "key", key));
+    }
+
+    String agreementKey(String step) {
+        JSONObject agreement = section("agreements").optJSONObject(step);
+        return agreement == null ? null : agreement.optString("key");
+    }
+
+    void observed(String question, boolean yes) {
+        put(section("observed"), question, yes);
+    }
+
+    void vectors(Vectors vectors) {
+        put(all, "vectors", object("ran", vectors.ran, "failed", new JSONArray(vectors.failed)));
     }
 
     public String json() {

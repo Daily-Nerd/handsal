@@ -5,12 +5,10 @@ import java.util.Base64;
 
 /**
  * The JSON objects the tests give the signer. The signer reads canonical JSON only (members in order, no spaces), and
- * every value here is one that needs no escaping.
+ * every value here is one that needs no escaping. The values themselves are the caller's: run.json owns those of the
+ * guided run.
  */
 public final class Inputs {
-    public static final String ACTION = "ratify ruling";
-    public static final String CONSUMER = "notes";
-
     private Inputs() { }
 
     private static byte[] utf8(String text) {
@@ -28,15 +26,12 @@ public final class Inputs {
         return utf8("{\"label\":\"" + plain(label) + "\",\"person\":\"" + plain(person) + "\"}");
     }
 
-    public static String decisionBase64(String decision) {
-        return Base64.getEncoder().encodeToString(utf8(decision));
-    }
-
-    /** A person statement that expires at the longest the edition allows, so that it can be verified later. */
-    public static byte[] sign(String subject, String decision) {
-        return utf8("{\"attachments\":{\"decision_b64\":\"" + decisionBase64(decision) + "\"},\"draft\":{\"body\":{"
-                + "\"action\":\"" + ACTION + "\",\"consumer\":\"" + CONSUMER + "\",\"subject\":\"" + plain(subject)
-                + "\"},\"expires_in_s\":\"2592000\",\"method\":\"local:handsal.person.decision\"}}");
+    /** A person statement (ACT-15) on {@code decision}. */
+    public static byte[] sign(String action, String consumer, String subject, String decision, String expiresInSeconds) {
+        return utf8("{\"attachments\":{\"decision_b64\":\"" + Base64.getEncoder().encodeToString(utf8(decision))
+                + "\"},\"draft\":{\"body\":{\"action\":\"" + plain(action) + "\",\"consumer\":\"" + plain(consumer)
+                + "\",\"subject\":\"" + plain(subject) + "\"},\"expires_in_s\":\"" + plain(expiresInSeconds)
+                + "\",\"method\":\"local:handsal.person.decision\"}}");
     }
 
     public static byte[] agree(String context, String x, String y) {

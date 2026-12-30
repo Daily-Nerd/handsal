@@ -4,6 +4,8 @@
 vector: name, command, stdin, anchor and exit, each string as a 4-byte big-endian length and its bytes.
 `agree.txt`: a context of the known answers of `agree` and the public fixture key it is asked against.
 
+`run.json`: the guided run, the file verify.py judges a report by.
+
 Run: uv run --no-project python -I signer/android/vectors.py <output directory>
 """
 import json
@@ -36,6 +38,7 @@ def main(out):
     fixtures = REPO / "conformance" / "fixtures"
     peer = json.loads((fixtures / "keys.json").read_text("utf-8"))["keys"][PEER]
     context = json.loads((fixtures / "agree-kat.json").read_text("utf-8"))["vectors"][0]["context"]
+    (out / "run.json").write_bytes((REPO / "signer" / "android" / "shared" / "run.json").read_bytes())
     (out / "agree.txt").write_text("\n".join((context, PEER, peer["x"], peer["y"])) + "\n", "utf-8")
 
 

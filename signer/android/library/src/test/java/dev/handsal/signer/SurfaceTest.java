@@ -41,6 +41,7 @@ public class SurfaceTest {
         for (String reach : new String[] {
                 "dev.handsal.signer.KeyStoreBackend.class.getName();",
                 "dev.handsal.signer.Bridge.class.getName();",
+                "dev.handsal.signer.Wiring.class.getName();",
                 "dev.handsal.signer.AndroidKeystore.class.getName();",
                 "dev.handsal.signer.Keystore.class.getName();",
                 "dev.handsal.signer.Keystore.Facts.class.getName();",
@@ -86,8 +87,13 @@ public class SurfaceTest {
 
     @Test public void thePublicClassesAreTheSignerItsAnswersAndTheScreen() throws Exception {
         // RenderActivity is public because the platform creates it; see the test of its methods
-        assertEquals(new TreeSet<>(Arrays.asList("Answer", "HandsalSigner", "PublicKeys", "RenderActivity", "RenderText",
-                "Signed", "Version")), publicClasses());
+        Set<String> expected = new TreeSet<>(Arrays.asList("Answer", "HandsalSigner", "PublicKeys", "RenderActivity",
+                "RenderText", "Signed", "Version"));
+        // how far a call got, for the device test app; the shipped library has no such class
+        if (System.getProperty("handsal.flavor").equals("devicetest")) {
+            expected.add("Progress");
+        }
+        assertEquals(expected, publicClasses());
     }
 
     private static Set<String> publicMethods(Class<?> type) {

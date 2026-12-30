@@ -42,7 +42,7 @@ final class Rig {
     }
 
     static byte[] personInput(String subject) {
-        return Inputs.sign(subject, "ratify");
+        return Inputs.sign("ratify ruling", "notes", subject, "ratify", "3600");
     }
 
     static byte[] agreeInput(String context, String x, String y) {

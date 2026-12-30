@@ -1,0 +1,118 @@
+{
+ "person": "prueba",
+ "label": "celular",
+ "action": "ratify ruling",
+ "consumer": "notes",
+ "expires_in_s": "2592000",
+ "decision": "line 01 of a long decision\nline 02 of a long decision\nline 03 of a long decision\nline 04 of a long decision\nline 05 of a long decision\nline 06 of a long decision\nline 07 of a long decision\nline 08 of a long decision\nline 09 of a long decision\nline 10 of a long decision\nline 11 of a long decision\nline 12 of a long decision\nline 13 of a long decision\nline 14 of a long decision\nline 15 of a long decision\nline 16 of a long decision\nline 17 of a long decision\nline 18 of a long decision\nline 19 of a long decision\nline 20 of a long decision\nline 21 of a long decision\nline 22 of a long decision\nline 23 of a long decision\nline 24 of a long decision\nline 25 of a long decision\nline 26 of a long decision\nline 27 of a long decision\nline 28 of a long decision\nline 29 of a long decision\nline 30 of a long decision\na long line: word00 word01 word02 word03 word04 word05 word06 word07 word08 word09 word10... END\nTHE LAST LINE\n",
+ "steps": [
+  {
+   "id": "vectors",
+   "op": "vectors",
+   "got": "ok",
+   "stages": []
+  },
+  {
+   "id": "keygen",
+   "op": "keygen",
+   "got": "ok",
+   "stages": [
+    "shown"
+   ]
+  },
+  {
+   "id": "agree",
+   "op": "agree",
+   "got": "ok",
+   "stages": []
+  },
+  {
+   "id": "render",
+   "op": "render",
+   "got": "ok",
+   "stages": [],
+   "subject": "render"
+  },
+  {
+   "id": "sign",
+   "op": "sign",
+   "got": "ok",
+   "stages": [
+    "shown",
+    "confirmed",
+    "prompt",
+    "verified"
+   ],
+   "subject": "first",
+   "ask": [
+    "line_whole",
+    "confirm_disabled"
+   ]
+  },
+  {
+   "id": "sign-again",
+   "op": "sign",
+   "got": "ok",
+   "stages": [
+    "shown",
+    "confirmed",
+    "prompt",
+    "verified"
+   ],
+   "subject": "second"
+  },
+  {
+   "id": "cancel-screen",
+   "op": "sign",
+   "got": "user_cancel",
+   "stages": [
+    "shown"
+   ],
+   "subject": "cancel"
+  },
+  {
+   "id": "cancel-prompt",
+   "op": "sign",
+   "got": "user_cancel",
+   "stages": [
+    "shown",
+    "confirmed",
+    "prompt"
+   ],
+   "subject": "cancel"
+  },
+  {
+   "id": "call-in-background",
+   "op": "sign",
+   "got": "no_display",
+   "stages": [],
+   "subject": "background",
+   "after_ms": 6000
+  },
+  {
+   "id": "leave-while-reading",
+   "op": "sign",
+   "got": "no_display",
+   "stages": [
+    "shown"
+   ],
+   "subject": "leave"
+  },
+  {
+   "id": "invalidated-sign",
+   "op": "sign",
+   "got": "key_unavailable",
+   "stages": [
+    "shown"
+   ],
+   "subject": "after"
+  },
+  {
+   "id": "invalidated-agree",
+   "op": "agree",
+   "got": "ok",
+   "stages": [],
+   "same_as": "agree"
+  }
+ ]
+}
