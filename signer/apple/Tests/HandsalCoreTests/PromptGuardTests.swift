@@ -51,6 +51,16 @@ struct PromptGuardTests {
         #expect(try guardian.guarded { 1 } == 1)
     }
 
+    @Test func theRateWindowEndsExactlyAtItsLength() throws {
+        let clock = Counter(0), length = 60
+        let guardian = PromptGuard(lockPath: tempLock(), maxPrompts: 1, perSeconds: length, clock: { clock.value })
+        #expect(try guardian.guarded { 1 } == 1)
+        clock.value = length - 1
+        #expect(throws: Refusal("prompt_refused")) { try guardian.guarded { 1 } }
+        clock.value = length
+        #expect(try guardian.guarded { 1 } == 1)
+    }
+
     @Test func aRefusedPromptDoesNotCountAgainstTheLimit() throws {
         let clock = Counter(0)
         let path = tempLock()

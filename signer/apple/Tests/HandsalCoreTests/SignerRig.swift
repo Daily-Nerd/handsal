@@ -20,6 +20,7 @@ struct Rig {
         if let person { _ = try? backend.create(label: label, person: person) { _ in } }
         let path = NSTemporaryDirectory() + "handsal-test-\(UUID().uuidString).lock"
         let shown = display
+        if let display { backend.log = display.log }
         self.backend = backend
         self.display = display
         self.lockPath = path

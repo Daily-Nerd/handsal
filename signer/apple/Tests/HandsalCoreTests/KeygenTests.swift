@@ -85,6 +85,15 @@ struct KeygenTests {
         #expect(other.display?.text == "Key \(Render.kid12(try #require(resultObject(second)["kid"]?.str))) for carol, class apple-se-bio\n")
     }
 
+    @Test("SG-07: a keygen line the display cannot show is no_display; the key it named stays for pubkey")
+    func aKeygenLineTheDisplayCannotShowIsNoDisplay() {
+        let rig = Rig(person: nil)
+        rig.display?.failingShow = 0
+        let out = rig.run(["keygen"], keygenInput())
+        #expect(out.exit == 4 && lineText(out) == errorLine("no_display"))
+        #expect(rig.backend.creations == 1 && rig.run(["pubkey"]).exit == 0)
+    }
+
     @Test func keygenWithoutADisplayChannelIsNoDisplayAndCreatesNothing() {
         let rig = Rig(person: nil, display: nil)
         let out = rig.run(["keygen"], keygenInput())
