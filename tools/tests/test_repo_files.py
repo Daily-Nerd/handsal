@@ -56,6 +56,14 @@ class EveryCoreFileIsChecked(unittest.TestCase):
                 self.assertTrue((ROOT / name).is_file())
 
 
+class ReadmeText(unittest.TestCase):
+    def test_the_readme_names_no_release_version(self):
+        # A version in the README has to follow every release, and it did not.
+        lines = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+        named = ["README.md:%d: %s" % (n, l) for n, l in enumerate(lines, 1) if re.search(r"v\d+\.\d+\.\d+", l)]
+        self.assertEqual(named, [], "\n" + "\n".join(named))
+
+
 class NoSilentSkips(unittest.TestCase):
     def test_no_python_test_skips_for_a_missing_dependency(self):
         """A test that skips when its oracle is not installed is a check that does not run, and nobody sees it.
