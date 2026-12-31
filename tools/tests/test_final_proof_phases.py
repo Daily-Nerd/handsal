@@ -55,5 +55,16 @@ class FinalProofPhases(unittest.TestCase):
                                  "%s/%s reads conformance/vectors/prod and no vec step of final-proof.sh runs it" % (d, name))
 
 
+class ProofScriptTestsEnvironment(unittest.TestCase):
+    def test_the_proof_script_tests_drop_the_job_limit_of_the_caller_before_their_first_nested_run(self):
+        lines = (ROOT / "tools" / "release" / "test-prodk.sh").read_text(encoding="utf-8").splitlines()
+        # a call, never the definition `name() {`; `run` starts prodk.sh, which runs the proof too
+        first_run = next(i for i, line in enumerate(lines) if re.match(r"\s*(run|proof_run|mkproof) ", line))
+        before = [line for line in lines[:first_run] if not line.lstrip().startswith("#")]
+        self.assertTrue("unset FINAL_PROOF_JOBS" in before,
+                        "test-prodk.sh starts a nested proof run without unsetting FINAL_PROOF_JOBS")
+        self.assertNotRegex("\n".join(before), r"\$\{?FINAL_PROOF_JOBS")
+
+
 if __name__ == "__main__":
     unittest.main()
