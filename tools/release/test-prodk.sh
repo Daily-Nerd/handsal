@@ -4,6 +4,9 @@
 # the real tool answers and log what they were asked. The scripts run from a copy in a throwaway git repository.
 # Run:  sh tools/release/test-prodk.sh
 set -u
+# The caller may run the proof with a job limit (FINAL_PROOF_JOBS). One nested proof run below asserts the default,
+# every group at once, so the limit of the caller must not reach any of them.
+unset FINAL_PROOF_JOBS
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
