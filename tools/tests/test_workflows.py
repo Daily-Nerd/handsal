@@ -250,6 +250,17 @@ class MirroredStepsCarryTheirSetup(unittest.TestCase):
 
 
 RELEASE = ROOT / "tools" / "release"
+# for each Go release line, the lowest patch that holds the fixes of every finding a scan has reported on that line
+GO_PATCH_FLOORS = {(1, 26): 12, (1, 27): 5}
+
+
+def go_pin_is_allowed(pin):
+    """Whether the Go version `pin`, as (major, minor, patch), is at or above the floor of its own release line. A line
+    older than the listed ones is refused. A newer line has no reported finding yet, so it is accepted."""
+    line, patch = pin[:2], pin[2]
+    if line in GO_PATCH_FLOORS:
+        return patch >= GO_PATCH_FLOORS[line]
+    return line > max(GO_PATCH_FLOORS)
 
 
 class OneVitniBuild(unittest.TestCase):
@@ -294,10 +305,20 @@ class OneVitniBuild(unittest.TestCase):
     def test_the_go_pin_is_not_older_than_the_stdlib_fixes_a_scan_reported(self):
         # The binary carries the Go standard library of its toolchain. A scan of the v0.2.0 build (go1.25.1) found
         # a CRITICAL and 25 HIGH issues in it; a later scan of go1.25.14, the last of a line Go no longer patches,
-        # still found four HIGH that only 1.26.9, 1.26.10, 1.27.2 and 1.27.3 fixed. The release gate (vuln-gate.sh)
-        # is what finds the next ones; this keeps the pin from being moved back to a version known to be flagged.
+        # still found four HIGH that only 1.26.9, 1.26.10, 1.27.2 and 1.27.3 fixed. Then go1.27.4 was flagged with
+        # five HIGH and one MEDIUM, fixed in 1.27.5 and 1.26.12. Go patches two lines at a time and a fix lands at a
+        # different patch number on each, so every line has its own floor: one version for all lines accepted
+        # 1.27.0 to 1.27.4. The release gate (vuln-gate.sh) is what finds the next ones; this keeps the pin from
+        # being moved back to a version known to be flagged.
         pin = tuple(int(n) for n in (RELEASE / "go-version").read_text(encoding="utf-8").strip().split("."))
-        self.assertGreaterEqual(pin, (1, 26, 10))
+        self.assertTrue(go_pin_is_allowed(pin), "go %s is below the floor of its release line" % ".".join(map(str, pin)))
+
+    def test_the_go_pin_floor_is_the_one_of_the_release_line_of_the_pin(self):
+        cases = (((1, 27, 4), False), ((1, 27, 5), True), ((1, 27, 0), False), ((1, 26, 11), False),
+                 ((1, 26, 12), True), ((1, 25, 14), False), ((1, 28, 0), True))
+        for pin, allowed in cases:
+            with self.subTest(pin=pin):
+                self.assertIs(go_pin_is_allowed(pin), allowed)
 
     def test_the_release_scripts_hold_no_vitni_source_url_or_checkout(self):
         for name in self.SCRIPTS:
