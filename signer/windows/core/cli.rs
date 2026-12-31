@@ -144,10 +144,16 @@ impl Environment {
     }
 }
 
+/// Whether the registry of this build lists `class` for production. A library whose class it does not list builds
+/// no signer with that class and answers as a build with no key backend.
+pub fn is_registered(class: &str) -> bool {
+    Registry::standard().lookup_class(class, false).is_some()
+}
+
 /// A class the registry does not hold is a bug in the backend, so it stops the process here instead of printing a
 /// class no verifier knows.
 fn registered(class: &str) {
-    if Registry::standard().lookup_class(class, false).is_none() {
+    if !is_registered(class) {
         panic!("key class {} is not in the registry", class);
     }
 }
@@ -195,8 +201,8 @@ fn error(code: &str, exit: i32) -> Outcome {
 }
 
 /// The codes of SG-08 with their exit codes: the one table, for the signer that states a code and for the port that
-/// reads one.
-pub(crate) fn sg08(code: &str) -> Option<(&'static str, i32)> {
+/// reads one, and for a library that reads a platform's answer.
+pub fn sg08(code: &str) -> Option<(&'static str, i32)> {
     let others = [
         ("user_cancel", 1),
         ("key_unavailable", 3),

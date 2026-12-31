@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
+    <!-- Merged into the app: an app that wants backup has to say so against this, out loud. -->
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/handsal_data_extraction_rules"
+        android:fullBackupContent="false">
+        <activity
+            android:name="dev.handsal.signer.RenderActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|layoutDirection|fontScale|density|colorMode"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault" />
+    </application>
+</manifest>

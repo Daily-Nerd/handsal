@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+def repo = rootDir.parentFile.parentFile
+
+android {
+    namespace 'dev.handsal.devicetest'
+    compileSdk providers.gradleProperty('handsal.compileSdk').get().toInteger()
+    buildToolsVersion providers.gradleProperty('handsal.buildTools').get()
+    enableKotlin = false
+
+    defaultConfig {
+        applicationId 'dev.handsal.devicetest'
+        minSdk providers.gradleProperty('handsal.minSdk').get().toInteger()
+        targetSdk providers.gradleProperty('handsal.compileSdk').get().toInteger()
+        versionCode 1
+        versionName '1'
+        // the library with the test class; the shipped one refuses every key operation until its class is registered
+        missingDimensionStrategy 'keys', 'devicetest'
+    }
+    sourceSets {
+        main.java.srcDir '../shared/java'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+/** The vectors and the agreement question, taken from the repository by vectors.py. */
+abstract class RepositoryAssets extends DefaultTask {
+    @Internal abstract Property<String> getRepo()
+    @OutputDirectory abstract DirectoryProperty getOutput()
+    @javax.inject.Inject abstract ExecOperations getExec()
+
+    RepositoryAssets() {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    void write() {
+        exec.exec {
+            commandLine 'uv', 'run', '--no-project', 'python', '-I', "${repo.get()}/signer/android/vectors.py",
+                    output.get().asFile.absolutePath
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def task = tasks.register("repositoryAssets${variant.name.capitalize()}", RepositoryAssets) {
+            it.repo.set(rootDir.parentFile.parentFile.absolutePath)
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(task, RepositoryAssets.&getOutput)
+    }
+}
+
+dependencies {
+    implementation project(':library')
+}

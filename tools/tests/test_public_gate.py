@@ -84,8 +84,17 @@ def violations(text, allowed, generated=False):
 # the path data of an SVG: drawing commands (`M` and a number is a move), not prose
 SVG_PATH_DATA = re.compile(r"""\sd\s*=\s*(?:"[^"]*"|'[^']*')""")
 
+# Gradle's dependency verification metadata, one file, written by Gradle: it lists the coordinates a build resolves. A
+# milestone version (a dotted version, a dash, the letter of a milestone and its number) reads as a label and is data.
+# Only that version is cut, and only where Gradle writes a coordinate: the `version` of a component and the `name` of an
+# artifact, each at the start of its line. Every other byte of the file is read.
+VERIFICATION_METADATA = "signer/android/gradle/verification-metadata.xml"
+COORDINATE = re.compile(r'^([ \t]*(?:<component group="[^"<>]*" name="[^"<>]*" version="|<artifact name="))([^"<>]*)',
+                        re.MULTILINE)
+MILESTONE = re.compile(r"(?<![0-9A-Za-z.])[0-9]+(?:\.[0-9]+)+-M[0-9]+(?![0-9A-Za-z])")
 
-def public_text(path):
+
+def public_text(path, root=ROOT):
     """The text of the file at `path` as the gate reads it, or None when the file is binary (it holds a NUL byte) and has no
     text to scan. An SVG is read without the path data of its `d` attributes, which are drawing commands and spell labels."""
     data = Path(path).read_bytes()
@@ -94,6 +103,8 @@ def public_text(path):
     text = data.decode("utf-8", errors="replace")
     if Path(path).suffix.lower() == ".svg":
         text = SVG_PATH_DATA.sub(" ", text)
+    if Path(path) == Path(root) / VERIFICATION_METADATA:
+        text = COORDINATE.sub(lambda found: found.group(1) + MILESTONE.sub(" ", found.group(2)), text)
     return text
 
 
@@ -279,6 +290,54 @@ class PublicText(unittest.TestCase):
         label = "M" + "288"
         text = public_text(self.write("page.html", ('<p d="%s 40"/>' % label).encode("utf-8")))
         self.assertEqual(violations(text, self.ALLOWED), ["id not in spec: " + label])
+
+
+class DependencyChecksums(unittest.TestCase):
+    """Gradle's dependency verification metadata names what a build resolves. A milestone version there is data, cut by
+    its exact shape from the attributes that hold a coordinate, in that one file."""
+    ALLOWED = {"SG-02", "CF-08"}
+    PATH = "signer/android/gradle/verification-metadata.xml"
+    # written in pieces, so that this file passes the gate it tests
+    LABEL = "M" + "2"
+    VERSION = "5.11.0-" + LABEL
+
+    def read(self, body, name=PATH):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body.encode("utf-8"))
+        return violations(public_text(path, root=Path(tmp.name)), self.ALLOWED)
+
+    def coordinate(self, name="junit-bom", version=VERSION):
+        return ('      <component group="org.junit" name="%s" version="%s">\n'
+                '         <artifact name="%s-%s.module">\n' % (name, version, name, version))
+
+    def found(self):
+        return ["id not in spec: " + self.LABEL]
+
+    def test_a_milestone_version_of_a_coordinate_is_no_label(self):
+        self.assertEqual(self.read(self.coordinate()), [])
+
+    def test_a_label_anywhere_else_in_that_file_is_still_found(self):
+        for text in ("<!-- %s -->" % self.LABEL,
+                     "<!-- %s -->" % self.VERSION,
+                     '      <component group="org.junit" name="junit-bom" version="%s">' % self.LABEL,
+                     '      <component group="%s" name="junit-bom" version="1.0">' % self.VERSION,
+                     '         <artifact name="notes-%s.module">' % self.LABEL,
+                     '         <artifact name="notes-5-%s.module">' % self.LABEL,
+                     '            <sha256 value="0" origin="%s"/>' % self.VERSION):
+            with self.subTest(text=text):
+                self.assertEqual(self.read(self.coordinate() + text + "\n"), self.found())
+
+    def test_a_banned_name_inside_a_coordinate_is_still_found(self):
+        self.assertEqual(self.read(self.coordinate(name=BANNED[0])), ["banned name: " + BANNED[0]])
+
+    def test_the_same_coordinate_in_any_other_file_is_still_found(self):
+        for name in ("verification-metadata.xml", "gradle/verification-metadata.xml",
+                     "other/" + self.PATH, "signer/android/gradle/notes.xml"):
+            with self.subTest(name=name):
+                self.assertEqual(self.read(self.coordinate(), name=name), self.found())
 
 
 class ChangeFiles(unittest.TestCase):

@@ -19,6 +19,8 @@
 //! use handsal_core::inprocess;
 //! ```
 
+#![forbid(unsafe_code)]
+
 pub mod act_scope;
 pub mod acts;
 pub mod agree;

@@ -1,5 +1,6 @@
 //! A platform's DER ECDSA signature as the signer's raw form: R||S, 64 bytes, with S in the lower half
 //! of the group order (SG-06, VR-04). One owner of both steps, so no key backend and no caller converts.
+//! `from_raw` is the way back, for a platform whose public key verifier takes DER only.
 //!
 //! The accepted input is exactly one DER `SEQUENCE { INTEGER r, INTEGER s }` with 1 <= r, s < n. Anything
 //! else is refused with the reason in `DerError`; a signature is never repaired and never cut to size.
@@ -97,4 +98,24 @@ pub fn to_raw_low_s(der: &[u8]) -> Result<[u8; 64], DerError> {
     raw[..32].copy_from_slice(&devicekey::to_be(&r));
     raw[32..].copy_from_slice(&devicekey::to_be(&s));
     Ok(raw)
+}
+
+/// One INTEGER of at most 32 value bytes, in its minimal form.
+fn integer(value: &[u8]) -> Vec<u8> {
+    let start = value.iter().position(|&b| b != 0).unwrap_or(value.len() - 1);
+    let magnitude = &value[start..];
+    let sign = usize::from(magnitude[0] & 0x80 != 0);
+    let mut out = vec![0x02, (magnitude.len() + sign) as u8];
+    out.resize(2 + sign, 0);
+    out.extend_from_slice(magnitude);
+    out
+}
+
+/// The minimal DER `SEQUENCE { r, s }` of a raw R||S signature. It writes the values as they are: what is out of
+/// range is for the verifier to refuse.
+pub fn from_raw(raw: &[u8; 64]) -> Vec<u8> {
+    let body = [integer(&raw[..32]), integer(&raw[32..])].concat();
+    let mut out = vec![0x30, body.len() as u8];
+    out.extend(body);
+    out
 }
