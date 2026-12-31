@@ -54,21 +54,21 @@ All of them are installed at fixed administrator paths and call each other only 
 
 ## Install
 
-Follow the release notes of the [latest release](https://github.com/Daily-Nerd/handsal/releases/latest). They carry the SHA-256 value of every file. The installer compares each file with those values before anything privileged runs, and any mismatch aborts.
+Follow the release notes of the [latest release](https://github.com/Daily-Nerd/handsal/releases/latest). They carry the SHA-256 value of every file. The installer compares each file with those values before anything privileged runs, and any mismatch aborts. In the steps below, `TAG` is the tag of that release.
 
 Read the values on a second device, not on the machine you install on. If you download with Safari, turn off "Open safe files after downloading" first. It unpacks `.tar.gz` files, which changes their hash.
 
 **macOS, Apple silicon.** From a clone of this repository at the release tag:
 
 ```sh
-gh release download v0.7.0 --repo Daily-Nerd/handsal --dir artifacts
+gh release download TAG --repo Daily-Nerd/handsal --dir artifacts
 # put the macOS hash block of the release notes in a file, then:
 sh tools/install/install-macos.sh artifacts published-hashes.txt
 ```
 
 Everything lands in `/Library/Application Support/handsal/bin`. The binaries carry an ad-hoc signature.
 
-**Linux, amd64 server build.** Extract `handsal-v0.7.0-linux-amd64.tar` into an empty directory, then run as root:
+**Linux, amd64 server build.** Extract `handsal-TAG-linux-amd64.tar` into an empty directory, then run as root:
 
 ```sh
 sh tools/install/install-linux-server.sh ARTIFACT_DIR SHA256SUMS
