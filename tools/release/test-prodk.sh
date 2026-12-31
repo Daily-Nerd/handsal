@@ -86,7 +86,7 @@ printf '{}\n' >"$repo/spec/MANIFEST.json"
 cp "$root/tools/check_catalog.py" "$repo/tools/check_catalog.py"
 for f in tools/manifest.py tools/repin.py conformance/run.py conformance/vectors/_gen/make_prodk.py \
     conformance/vectors/_gen/generate.py; do printf '# fixture\n' >"$repo/$f"; done
-mkdir -p "$repo/checker/python/.venv/bin" "$repo/signer/apple/.build/debug" "$repo/signer/windows/target/debug"
+mkdir -p "$repo/checker/python/.venv/bin" "$repo/signer/apple/.build/debug" "$repo/signer/windows/target/debug" "$repo/signer/ffi"
 for p in checker/python/.venv/bin/handsal-check-conformance signer/apple/.build/debug/handsal-sign-conformance signer/windows/target/debug/handsal-sign-conformance; do
     printf "#!/bin/sh\n" >"$repo/$p" && chmod +x "$repo/$p"
 done
@@ -107,6 +107,7 @@ if [ -n "${STUB_GATE:-}" ]; then
 fi
 SH
 printf '[package]\n' >"$repo/signer/windows/Cargo.toml"
+printf '[package]\n' >"$repo/signer/ffi/Cargo.toml"
 printf '.venv/\n.build/\ntarget/\n' >"$repo/.gitignore"
 git -C "$repo" init -q && git -C "$repo" add -A && git -C "$repo" commit -q -m fixture
 script=$repo/tools/release/prodk.sh
@@ -502,7 +503,7 @@ proof_run "$tmp/fp1"
 check "the final proof exits 0 (out: $(tail -n 3 "$tmp/out" 2>/dev/null))" is_status 0
 check "the last line says it passed" has "^RESULT: final proof passed (after the PRODK run), commit " "$tmp/out"
 for step in tools-tests throwaway-tests checker-tests conformance-tests gen-tests generate-check manifest-check repin-check catalog-final \
-    catalog harness-checker harness-checker-tags swift-tests harness-signer-swift harness-signer-swift-tags rust-core-tests harness-signer-rust harness-signer-rust-tags installer-tests installer-linux-tests \
+    catalog harness-checker harness-checker-tags swift-tests harness-signer-swift harness-signer-swift-tags rust-core-tests harness-signer-rust harness-signer-rust-tags ffi-bridge-tests installer-tests installer-linux-tests \
     release-macos-tests release-linux-tests release-vitni-tests release-gate-tests prodk-script-tests release-hashes-twice release-swift-twice; do
     check "the final proof runs $step" has "^$step " "$tmp/out"
 done
@@ -514,6 +515,7 @@ check "the harness runs with both verifiers" has_fixed "--vitni $tmp/fp1/vitni/v
 check "the tag run of the checker harness reads the tags of the catalog" has "run.py --role checker --tags --impl" "$log"
 check "the tag run of the Swift signer reads the tags of the catalog" has "run.py --role signer --tags --impl .*apple/.build/debug/handsal-sign-conformance" "$log"
 check "the tag run of the Rust signer reads the tags of the catalog" has "run.py --role signer --tags --impl .*windows/target/debug/handsal-sign-conformance" "$log"
+check "the tests of the signer bridge run, those of every package of its workspace" has_fixed "cargo test --manifest-path signer/ffi/Cargo.toml --workspace" "$log"
 check "the harness runs with the TypeScript verifier" has_fixed "$tmp/fp1/vitni/src/ts/dist/cli.js" "$log"
 check "the final proof changes nothing in the tree" same_text "$("$real_git" -C "$repo" status --porcelain --untracked-files=no | wc -l | tr -d ' ')" 0
 

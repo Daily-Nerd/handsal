@@ -223,6 +223,8 @@ needs "$sign_rust"
 step_harness vec harness-signer-rust $pl_uv run --no-project python -I conformance/run.py --role signer --impl "$sign_rust"
 needs "$sign_rust"
 step indep harness-signer-rust-tags $pl_uv run --no-project python -I conformance/run.py --role signer --tags --impl "$sign_rust"
+# the bridge between the signer core and a platform is a workspace of its own, with its own target directory
+step indep ffi-bridge-tests cargo test --manifest-path signer/ffi/Cargo.toml --workspace
 group scripts
 step indep installer-tests sh tools/install/test-install.sh
 step indep installer-linux-tests sh tools/install/test-install-linux.sh
