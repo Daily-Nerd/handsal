@@ -232,6 +232,7 @@ step indep release-macos-tests sh tools/release/test-build-macos.sh
 step indep release-linux-tests sh tools/release/test-build-linux-server.sh
 step indep release-vitni-tests sh tools/release/test-build-vitni.sh
 step indep release-gate-tests sh tools/release/test-vuln-gate.sh
+step indep release-rescan-tests sh tools/release/test-rescan-published.sh
 step indep prodk-script-tests sh tools/release/test-prodk.sh
 group hashes
 step indep release-hashes-twice sh -c "$pl_uv run python -I tools/artifact_hashes.py > $proof/h1.txt && $pl_uv run python -I tools/artifact_hashes.py > $proof/h2.txt && cmp $proof/h1.txt $proof/h2.txt && echo 'two builds print the same text'"

@@ -92,7 +92,8 @@ for p in checker/python/.venv/bin/handsal-check-conformance signer/apple/.build/
 done
 printf "# fixture\n" >"$repo/tools/artifact_hashes.py"
 for f in tools/release/test-prodk.sh tools/install/test-install.sh tools/install/test-install-linux.sh tools/release/test-build-macos.sh \
-    tools/release/test-build-linux-server.sh tools/release/test-build-vitni.sh tools/release/test-vuln-gate.sh tools/release/test-swift-reproducible.sh signer/apple/scripts/test.sh; do
+    tools/release/test-build-linux-server.sh tools/release/test-build-vitni.sh tools/release/test-vuln-gate.sh tools/release/test-rescan-published.sh \
+    tools/release/test-swift-reproducible.sh signer/apple/scripts/test.sh; do
     printf '#!/bin/sh\necho "%s ran: 1 checks, 0 failed"\n[ -z "${STUB_FAIL_SCRIPT:-}" ] || [ "${STUB_FAIL_SCRIPT}" != "$0" ] || exit 1\n' "$f" >"$repo/$f"
 done
 cat >>"$repo/signer/apple/scripts/test.sh" <<'SH'
@@ -504,7 +505,7 @@ check "the final proof exits 0 (out: $(tail -n 3 "$tmp/out" 2>/dev/null))" is_st
 check "the last line says it passed" has "^RESULT: final proof passed (after the PRODK run), commit " "$tmp/out"
 for step in tools-tests throwaway-tests checker-tests conformance-tests gen-tests generate-check manifest-check repin-check catalog-final \
     catalog harness-checker harness-checker-tags swift-tests harness-signer-swift harness-signer-swift-tags rust-core-tests harness-signer-rust harness-signer-rust-tags ffi-bridge-tests installer-tests installer-linux-tests \
-    release-macos-tests release-linux-tests release-vitni-tests release-gate-tests prodk-script-tests release-hashes-twice release-swift-twice; do
+    release-macos-tests release-linux-tests release-vitni-tests release-gate-tests release-rescan-tests prodk-script-tests release-hashes-twice release-swift-twice; do
     check "the final proof runs $step" has "^$step " "$tmp/out"
 done
 check "each step has its own log" nonempty_step_log "$tmp/fp1/proof" tools-tests
@@ -517,6 +518,7 @@ check "the tag run of the Swift signer reads the tags of the catalog" has "run.p
 check "the tag run of the Rust signer reads the tags of the catalog" has "run.py --role signer --tags --impl .*windows/target/debug/handsal-sign-conformance" "$log"
 check "the tests of the signer bridge run, those of every package of its workspace" has_fixed "cargo test --manifest-path signer/ffi/Cargo.toml --workspace" "$log"
 check "the harness runs with the TypeScript verifier" has_fixed "$tmp/fp1/vitni/src/ts/dist/cli.js" "$log"
+check "the tests of the re-scan of published releases run" has_fixed "tools/release/test-rescan-published.sh ran" "$tmp/fp1/proof/"[0-9][0-9]-release-rescan-tests.log
 check "the final proof changes nothing in the tree" same_text "$("$real_git" -C "$repo" status --porcelain --untracked-files=no | wc -l | tr -d ' ')" 0
 
 # --- every step names its phase; the phase decides what runs when -------------------------------------------

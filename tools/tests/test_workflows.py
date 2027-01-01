@@ -116,6 +116,14 @@ class LinuxServerWorkflow(unittest.TestCase):
         self.assertEqual(command, "sh tools/release/test-prodk.sh")
         self.assertIn("run: " + command, self.text)
 
+    def test_it_runs_the_tests_of_the_rescan_by_the_command_of_the_final_proof(self):
+        """The re-scan runs once a day on Linux against a published release. Its tests run on stand-ins, so a
+        change that breaks it is seen here first. The command is read from final-proof.sh, so the two cannot
+        drift."""
+        command = proof_command("release-rescan-tests")
+        self.assertEqual(command, "sh tools/release/test-rescan-published.sh")
+        self.assertIn("run: " + command, self.text)
+
     def test_it_builds_the_server_zipapp_twice_and_compares(self):
         self.assertIn("build_zipapp.py", self.text)
         self.assertIn("--entry handsal_check.server:main", self.text)
