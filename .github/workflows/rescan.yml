@@ -1,0 +1,81 @@
+# The latest published release, judged again every day. The vulnerability database keeps changing after a
+# release is out, so a release that was clean when it was built can be refused today. The run downloads the
+# published files and judges them by the release's own gate, taken from its tag.
+#
+# A red run means one of two things, and the job summary says which. Refused: the release's gate refused at
+# least one platform; the summary quotes the reason the gate gave. Could not scan: nothing here says whether the
+# release is clean, and the summary or the log says what broke. A green run means both platforms passed today.
+name: rescan
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: false
+        type: string
+        default: "" # empty: the latest release
+
+permissions:
+  contents: read
+
+jobs:
+  rescan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history: the gate is read from the release's tag
+          fetch-tags: true # and every tag, named in the checkout so no later step has to ask
+
+      # The version and the hash have one home, tools/release/trivy-pin. The commands are plain ones, one after
+      # another under -e, so an archive that fails the check ends the step before anything is unpacked. Do not
+      # move them into a function or a condition: -e is off inside one that is tested, and the check would no
+      # longer stop anything.
+      - name: The pinned scanner
+        run: |
+          set -e
+          installed=
+          trap 'if [ -z "$installed" ]; then
+                  echo "Outcome: could not scan (the pinned scanner did not install)" >>"$GITHUB_STEP_SUMMARY"
+                  exit 3
+                fi' EXIT
+          version=$(sed -n 's/^version=//p' tools/release/trivy-pin)
+          sha256=$(sed -n 's/^linux_amd64_sha256=//p' tools/release/trivy-pin)
+          archive=trivy_${version}_Linux-64bit.tar.gz
+          mkdir "$RUNNER_TEMP/trivy-download" "$RUNNER_TEMP/trivy-bin"
+          curl -fsSL -o "$RUNNER_TEMP/trivy-download/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v$version/$archive"
+          echo "$sha256  $RUNNER_TEMP/trivy-download/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy-download/$archive" -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >>"$GITHUB_PATH"
+          installed=yes
+
+      # The tag typed by hand reaches the shell through the environment only. A scheduled run has none, and
+      # then no argument at all is passed.
+      - name: Re-scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          status=0
+          sh tools/release/rescan-published.sh ${TAG:+"$TAG"} >"$RUNNER_TEMP/rescan.out" || status=$?
+          cat "$RUNNER_TEMP/rescan.out"
+          case $status in
+            0) outcome="clean" ;;
+            1) outcome="refused by the release's gate" ;;
+            2) outcome="wrong arguments" ;;
+            3) outcome="could not scan" ;;
+            *) outcome="unexpected status $status" ;;
+          esac
+          {
+            echo "## Re-scan of published release"
+            echo "Outcome: $outcome"
+            echo '```'
+            cat "$RUNNER_TEMP/rescan.out"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit "$status"

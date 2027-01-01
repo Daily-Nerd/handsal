@@ -232,6 +232,58 @@ class MacosWorkflow(unittest.TestCase):
         self.assertRegex(package, r'\.executable\(\s*name:\s*"handsal-sign-software"')
 
 
+class RescanWorkflow(unittest.TestCase):
+    """The latest published release is judged again every day, because the vulnerability database keeps changing after
+    a release is out. A red run is the only alarm, so the run must never look green when nothing was judged."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = WORKFLOWS / "rescan.yml"
+        cls.text = cls.path.read_text(encoding="utf-8") if cls.path.is_file() else ""
+
+    def test_it_runs_daily_and_by_hand_with_an_optional_tag(self):
+        self.assertRegex(self.text, r'(?m)^    - cron: "\d{1,2} \d{1,2} \* \* \*"$')
+        self.assertRegex(self.text, r"(?m)^  workflow_dispatch:\n    inputs:\n      tag:$")
+        self.assertIn("required: false", self.text)
+        self.assertNotRegex(self.text, r"(?m)^  (push|pull_request):")
+
+    def test_it_takes_the_whole_history_and_the_tags(self):
+        self.assertRegex(self.text, r"fetch-depth:\s*0\b")
+        self.assertRegex(self.text, r"fetch-tags:\s*true\b")
+
+    def test_it_uses_only_actions_the_other_workflow_pins(self):
+        used = set(USES.findall(self.text))
+        self.assertTrue(used, "no action is used")
+        self.assertLessEqual(used, set(USES.findall((WORKFLOWS / "linux-server.yml").read_text(encoding="utf-8"))))
+
+    def test_the_scanner_is_the_pinned_archive_checked_before_it_is_unpacked(self):
+        # the pin file owns the version and the hash: a copy here would stop guarding the day the pin moves
+        pin = (ROOT / "tools" / "release" / "trivy-pin").read_text(encoding="utf-8")
+        version = re.search(r"(?m)^version=(\S+)$", pin).group(1)
+        self.assertIn("tools/release/trivy-pin", self.text)
+        self.assertNotRegex(self.text, r"\b[0-9a-f]{64}\b")
+        self.assertNotIn(version, self.text)
+        self.assertNotIn("--retry", self.text)
+        self.assertIn("sha256sum -c", self.text)
+        self.assertIn("tar -x", self.text)
+        self.assertLess(self.text.index("sha256sum -c"), self.text.index("tar -x"))
+
+    def test_the_rescan_gets_the_tag_only_when_there_is_one(self):
+        """A scheduled run has no input. An empty argument is refused by the script, so none may be passed."""
+        self.assertIn('sh tools/release/rescan-published.sh ${TAG:+"$TAG"}', self.text)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", self.text)
+        # the input is text a person typed: it reaches the shell through the environment only
+        self.assertEqual(self.text.count("inputs.tag"), 1)
+        self.assertRegex(self.text, r"(?m)^\s+TAG: \$\{\{ inputs\.tag \}\}$")
+
+    def test_the_outcome_is_in_the_summary_and_nothing_is_soft(self):
+        for needed in ("GITHUB_STEP_SUMMARY", 'exit "$status"', "refused by the release's gate", "could not scan"):
+            self.assertIn(needed, self.text)
+        for soft in ("|| true", "|| echo", "|| :", "set +e", "continue-on-error"):
+            self.assertNotIn(soft, self.text)
+        self.assertNotRegex(self.text, r"(?m)^\s+if:")
+
+
 class MirroredStepsCarryTheirSetup(unittest.TestCase):
     """A job that copies steps of final-proof.sh without the setup those steps rely on fails only in CI, on a
     machine that has no leftovers. The setup lines are read from final-proof.sh, never listed here."""
