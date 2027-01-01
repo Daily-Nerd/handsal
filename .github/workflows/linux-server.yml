@@ -63,6 +63,9 @@ jobs:
       - name: The release vulnerability gate
         run: sh tools/release/test-vuln-gate.sh
 
+      - name: The tests of the re-scan of published releases
+        run: sh tools/release/test-rescan-published.sh
+
       # The tests of the PRODK scripts run against stand-ins for uv, go, node, npm, cargo and git, so they need
       # nothing from the network. Only the ceremony ran them before, so a change to final-proof.sh could break
       # them unseen until the keys were in hand.
