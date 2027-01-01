@@ -75,6 +75,11 @@ asked=${1:-}
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/handsal-rescan.XXXXXX")
 work=$(cd "$work" && pwd)
+# From here on every program the re-scan starts runs in a directory of its own, so that no ignore file or configuration
+# of the caller's directory applies to any of them. Their temporary files go there too: a relative TMPDIR of the caller
+# would name nothing from inside it.
+cd "$work"
+export TMPDIR="$work"
 
 step='1 (release)'
 gh release view ${asked:+"$asked"} -R "$repository" --json tagName,assets \
@@ -192,7 +197,7 @@ unscanned=
 judge() {
     : >"$work/gate.out"
     gate_status=0
-    TMPDIR=$work sh "$gate" "$1" "$2" "$3" >>"$work/gate.out" 2>&1 || gate_status=$?
+    sh "$gate" "$1" "$2" "$3" >>"$work/gate.out" 2>&1 || gate_status=$?
     cat "$work/gate.out" >&2
     case $gate_status in
         0) say "$1: clean" ;;
@@ -211,8 +216,6 @@ judge() {
             ;;
     esac
 }
-# A directory of the re-scan's own, so that no ignore file or configuration of the caller's directory applies.
-cd "$work"
 # Both sets are always judged, and a refusal of one wins over a gate that broke on the other.
 judge linux-x86_64 "$work/linux" "$work/assets/SHA256SUMS"
 judge macos-arm64 "$work/macos" "$work/macos.published"

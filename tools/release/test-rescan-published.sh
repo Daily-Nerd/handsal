@@ -50,14 +50,17 @@ scratch=$tmp/scratch
 script=$repo/tools/release/rescan-published.sh
 mkdir -p "$ctl" "$stubs" "$served" "$scratch"
 
-# An ignore file in the directory the re-scan is started from. The scanner must not run where it can see it.
+# An ignore file and a configuration file in the directory the re-scan is started from. The scanner must not run where
+# it can see either one.
 printf 'anything\n' >"$tmp/.trivyignore"
+printf 'db:\n  repository: example.invalid/db\n' >"$tmp/trivy.yaml"
 
 # --- the stand-ins ----------------------------------------------------------------------------------------------
 {
     printf "#!/bin/sh\nLOG='%s'\nCTL='%s'\nSERVED='%s'\n" "$log" "$ctl" "$served"
     cat <<'SH'
 printf 'gh %s\n' "$*" >>"$LOG"
+[ -z "${TMPDIR:-}" ] || [ -d "$TMPDIR" ] || echo 'TMPDIR names no directory' >>"$LOG"
 what="$1 $2"
 shift 2
 tag=v9.9.9
@@ -111,6 +114,8 @@ SH
     cat <<'SH'
 printf 'trivy %s\n' "$*" >>"$LOG"
 awk 'BEGIN { for (n in ENVIRON) if (n ~ /^TRIVY_/) print "trivy saw " n }' >>"$LOG"
+[ ! -f trivy.yaml ] || echo 'a configuration file is in the working directory' >>"$LOG"
+[ -z "${TMPDIR:-}" ] || [ -d "$TMPDIR" ] || echo 'TMPDIR names no directory' >>"$LOG"
 db_block() { # TITLE UPDATED
     printf '%s:\n  Version: 2\n  UpdatedAt: %s\n  NextUpdate: %s\n  DownloadedAt: %s\n' "$1" "$2" "$2" "$2"
 }
@@ -419,17 +424,21 @@ check "both sets are scanned" test "$(grep -c '^trivy rootfs ' "$log")" -eq 2
 check "one scan is of the Linux set" has_line "scanned linux-x86_64" "$log"
 check "one scan is of the macOS set" has_line "scanned macos-arm64" "$log"
 check "the scanner does not run where the caller's ignore file applies" lacks_fixed "an ignore file is in the working" "$log"
+check "the scanner does not run where the caller's configuration file applies" \
+    lacks_fixed "a configuration file is in the working" "$log"
 check "the database is not left stale by a flag" lacks_fixed "--skip-db-update" "$log"
 check "unfixed findings are not hidden" lacks_fixed "--ignore-unfixed" "$log"
 check "gh is asked for this repository" has_fixed "-R Daily-Nerd/handsal" "$log"
 
-# The gate makes a directory of its own under TMPDIR, after the re-scan has changed directory.
+# The re-scan changes directory, and what it starts after that, the gate among them, makes files under TMPDIR.
 reset_controls
 : >"$log"
 mkdir -p "$tmp/relative-scratch"
 (cd "$tmp" && TMPDIR=relative-scratch PATH="$stubs:$PATH" sh "$script" v9.9.9) >"$tmp/out" 2>"$tmp/err"
 status=$?
 check "a relative TMPDIR does not read as a refusal (err: $(tail -n 3 "$tmp/err" 2>/dev/null))" is_status 0
+check "with a relative TMPDIR, gh and the scanner are given a directory that exists" \
+    lacks_fixed "TMPDIR names no directory" "$log"
 
 run
 check "no argument means the latest release" is_status 0
